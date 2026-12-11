@@ -1,0 +1,68 @@
+.ops { padding: 12px 20px 24px; overflow: auto; min-height: 0; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+.tabs button { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 12px; color: var(--muted); }
+.tabs button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.small { font-size: 12px; }
+.pad { padding: 24px; }
+.card-block { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 14px; }
+.block-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.block-head h2 { font-size: 15px; }
+.controls { display: flex; gap: 12px; }
+label.inline { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+
+table.grid { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.grid th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+table.grid td { padding: 6px 8px; border-bottom: 1px solid #f2f4f7; vertical-align: top; }
+table.grid td.num, table.grid th.num { text-align: right; font-variant-numeric: tabular-nums; }
+table.grid tr.clickable { cursor: pointer; }
+table.grid tr.clickable:hover td { background: #f9fafb; }
+
+.due { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.due.overdue { background: #fef3f2; color: #b42318; }
+.due.soon { background: #fffaeb; color: #b54708; }
+.due.ok { background: #f2f4f7; color: #344054; }
+.due.paused { background: #f2f4f7; color: #667085; font-weight: 500; }
+
+.rate { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+.rate .bar { width: 80px; height: 8px; background: #f2f4f7; border-radius: 4px; overflow: hidden; }
+.rate .bar span { display: block; height: 100%; background: #f97066; }
+
+.split { display: grid; grid-template-columns: 260px 1fr; gap: 16px; align-items: start; }
+.plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.plain button { width: 100%; text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; }
+.plain button[aria-current="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.plain .name { font-weight: 600; display: block; }
+.plain .meta { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.counts { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.pill { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: #f2f4f7; color: #344054; }
+.pill.processed, .pill.delivered { background: #ecfdf3; color: #067647; }
+.pill.failed, .pill.dead { background: #fef3f2; color: #b42318; }
+.pill.ignored, .pill.skipped { background: #f2f4f7; color: #667085; }
+.pill.pending { background: #fffaeb; color: #b54708; }
+.pill.off { background: #fef3f2; color: #b42318; }
+
+.detail { min-width: 0; }
+.detail h2 { font-size: 16px; }
+.detail .about { margin: 4px 0 12px; }
+.msg-types { margin: 0 0 12px; padding-left: 18px; font-size: 12px; color: var(--muted); }
+.msg-types code { color: var(--ink); }
+pre.json { background: #f9fafb; border: 1px solid var(--line); border-radius: 6px; padding: 8px; font-size: 12px; overflow: auto; max-height: 240px; margin: 6px 0; white-space: pre-wrap; word-break: break-word; }
+.msg-row td.expand { background: #fcfcfd; }
+.outcome { font-size: 12px; }
+.outcome.failed { color: #b42318; }
+.empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
+
+.sub-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 10px; }
+.sub-card .row { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+.sub-card code { font-size: 12px; }
+
+.dead { margin-top: 8px; }
+.dead-list { margin: 4px 0 0; padding-left: 18px; font-size: 12px; }
+.dead-list li { margin: 2px 0; }
+.load-more { text-align: center; margin: 10px 0 0; }
+button.small { font-size: 12px; padding: 2px 8px; }
+
+@media (max-width: 900px) {
+  .split { grid-template-columns: 1fr; }
+}
+#at-risk, #sla-summary, .detail .card-block { overflow-x: auto; }

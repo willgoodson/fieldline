@@ -1,0 +1,70 @@
+/* Dispatch board layout. Shared styles: /shared/base.css */
+/* Week, department and search controls get their own row so the shared header (and its app links) never moves. */
+#app { grid-template-rows: auto auto 1fr; }
+.board-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.layout {
+  display: grid; min-height: 0;
+  grid-template-columns: 290px 1fr;
+  grid-template-rows: 1fr 260px;
+  grid-template-areas: "queue board" "queue map";
+}
+.queue { grid-area: queue; border-right: 1px solid var(--line); background: var(--panel); overflow: auto; padding: 12px; }
+.queue h2 { margin-bottom: 10px; }
+.count { color: var(--muted); font-weight: 400; }
+.board-wrap { grid-area: board; overflow: auto; min-height: 0; }
+.map-wrap { grid-area: map; position: relative; border-top: 1px solid var(--line); }
+#map { position: absolute; inset: 0; }
+.legend { position: absolute; z-index: 500; right: 8px; bottom: 8px; background: rgba(255,255,255,.92); border-radius: 6px; padding: 4px 8px; display: flex; gap: 10px; font-size: 12px; box-shadow: var(--shadow); }
+.dot, .ring { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
+.ring { border: 2px solid var(--ink); }
+.p-emergency { background: var(--emergency); } .p-high { background: var(--high); } .p-normal { background: var(--normal); } .p-low { background: var(--low); }
+
+/* Board grid */
+.board { display: grid; min-width: 980px; }
+.board .head, .board .crew, .board .cell { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); }
+.board .head { position: sticky; top: 0; z-index: 2; background: var(--panel); padding: 8px; font-weight: 600; }
+.board .head.today { color: var(--accent); }
+.board .crew { position: sticky; left: 0; z-index: 1; background: var(--panel); padding: 8px; }
+.board .crew small { display: block; color: var(--muted); }
+.badge { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 999px; background: #eef2ff; color: #3538cd; margin-left: 4px; }
+.board .cell { min-height: 84px; padding: 4px; display: flex; flex-direction: column; gap: 4px; background: #fbfcfd; }
+.board .cell.weekend { background: #f6f7f9; }
+.board .cell.drop { background: #e8f0fe; outline: 2px dashed var(--accent); outline-offset: -3px; }
+.empty-board { padding: 40px; color: var(--muted); }
+
+/* Cards */
+.cards { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.card {
+  background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--normal); border-radius: var(--radius);
+  padding: 6px 8px; box-shadow: var(--shadow); cursor: grab; font-size: 12px;
+}
+.card.prio-emergency { border-left-color: var(--emergency); } .card.prio-high { border-left-color: var(--high); } .card.prio-low { border-left-color: var(--low); }
+.card { list-style: none; }
+.card .top { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0 6px; font-weight: 600; }
+.card .top .when { font-weight: 400; color: var(--muted); white-space: nowrap; }
+.card .title { margin: 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card .meta { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; color: var(--muted); }
+.card.selected { outline: 2px solid var(--accent); }
+.card.dragging { opacity: 0.5; }
+.card .book { margin-top: 4px; }
+
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; grid-template-rows: auto 1fr 220px; grid-template-areas: "queue" "board" "map"; }
+  .queue { max-height: 30vh; border-right: none; border-bottom: 1px solid var(--line); }
+}
+
+/* SLA badges, queue sort, drawer forms */
+.chip.sla.soon { background: #fff4e5; color: #b54708; }
+.chip.sla.overdue { background: #fee4e2; color: #b42318; font-weight: 600; }
+.queue .sort { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; font-size: 12px; }
+.hold-form { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.hold-form input { flex: 1 1 120px; min-width: 0; }
+.form-fields { display: grid; gap: 8px; }
+.form-fields label { display: grid; gap: 4px; }
+
+/* Route ordering */
+.route-btn { align-self: flex-start; font-size: 11px; padding: 1px 8px; margin-top: auto; }
+.route-dialog { width: min(520px, 94vw); }
+.route-list { margin: 8px 0; padding-left: 22px; display: grid; gap: 6px; }
+.route-list li { display: grid; }
+.route-list li.fixed .stop { color: var(--muted); }

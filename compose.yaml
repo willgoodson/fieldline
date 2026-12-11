@@ -1,0 +1,32 @@
+# Local development services. Every host port must stay inside 57000-57500.
+services:
+  db:
+    image: docker.io/postgis/postgis:17-3.5
+    container_name: jms-postgres
+    environment:
+      POSTGRES_USER: jms
+      POSTGRES_PASSWORD: jms_dev_password
+      POSTGRES_DB: jms
+    ports:
+      - "127.0.0.1:57010:5432"
+    volumes:
+      - jms-pgdata:/var/lib/postgresql/data
+      - ./scripts/db-init:/docker-entrypoint-initdb.d:ro,Z
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jms -d jms"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  storage:
+    # S3-compatible object storage for attachments (SeaweedFS; only the S3 gateway is published).
+    image: docker.io/chrislusf/seaweedfs:latest
+    container_name: jms-storage
+    command: server -dir=/data -ip=127.0.0.1 -ip.bind=0.0.0.0 -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json
+    ports:
+      - "127.0.0.1:57020:8333"   # S3 API
+    volumes:
+      - jms-objects:/data
+      - ./scripts/storage/s3.json:/etc/seaweedfs/s3.json:ro,Z
+volumes:
+  jms-pgdata:
+  jms-objects:

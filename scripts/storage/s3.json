@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "jms",
+      "credentials": [{ "accessKey": "jms", "secretKey": "jms_dev_storage_password" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dispatch Board · Field JMS</title>
+  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="/shared/base.css">
+  <link rel="stylesheet" href="board.css">
+</head>
+<body>
+  <!-- Sign in -->
+  <section id="login" class="login" hidden>
+    <form id="login-form" class="login-card">
+      <h1>Dispatch Board</h1>
+      <p class="muted">Sign in with an API client that has the dispatcher (or admin) role.</p>
+      <label>Client ID <input name="client_id" autocomplete="username" required></label>
+      <label>Client secret <input name="client_secret" type="password" autocomplete="current-password" required></label>
+      <p id="login-error" class="error" role="alert"></p>
+      <button type="submit" class="primary">Sign in</button>
+    </form>
+  </section>
+
+  <!-- App -->
+  <div id="app" class="app" hidden>
+    <header class="topbar">
+      <h1>Dispatch</h1>
+      <nav class="apps"><a href="/board/" aria-current="page">Dispatch</a><a href="/admin/">Workflows</a><a href="/ops/">Operations</a><a href="/portal/">Field app</a></nav>
+      <span class="spacer"></span>
+      <span id="whoami" class="muted"></span>
+      <button id="refresh" title="Refresh">Refresh</button>
+      <button id="logout">Sign out</button>
+    </header>
+
+    <div class="board-toolbar" role="toolbar" aria-label="Schedule controls">
+      <div class="nav">
+        <button id="prev" aria-label="Previous week">‹</button>
+        <button id="today">Today</button>
+        <button id="next" aria-label="Next week">›</button>
+        <span id="range-label" class="range-label"></span>
+      </div>
+      <label class="inline">Department
+        <select id="dept"><option value="">All</option></select>
+      </label>
+      <input id="search" type="search" placeholder="Search job # or title" aria-label="Search jobs">
+    </div>
+
+    <main class="layout">
+      <aside class="queue" aria-labelledby="queue-title">
+        <h2 id="queue-title">Needs scheduling <span id="queue-count" class="count"></span></h2>
+        <label class="inline sort"><input type="checkbox" id="sort-urgent"> Sort by urgency</label>
+        <ul id="queue" class="cards"></ul>
+      </aside>
+
+      <section class="board-wrap" aria-label="Crew schedule">
+        <div id="board" class="board"></div>
+      </section>
+
+      <section class="map-wrap" aria-label="Map">
+        <div id="map"></div>
+        <div class="legend">
+          <span><i class="dot p-emergency"></i>Emergency</span>
+          <span><i class="dot p-high"></i>High</span>
+          <span><i class="dot p-normal"></i>Normal</span>
+          <span><i class="dot p-low"></i>Low</span>
+          <span><i class="ring"></i>Unscheduled</span>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Job drawer -->
+  <aside id="drawer" class="drawer" hidden aria-labelledby="drawer-title">
+    <header>
+      <h2 id="drawer-title"></h2>
+      <button id="drawer-close" aria-label="Close">✕</button>
+    </header>
+    <div id="drawer-body"></div>
+  </aside>
+
+  <!-- Booking dialog -->
+  <dialog id="book-dialog">
+    <form id="book-form" method="dialog">
+      <h2>Book crew</h2>
+      <p id="book-job" class="muted"></p>
+      <label>Crew <select name="crewId" required></select></label>
+      <div class="row">
+        <label>Date <input name="date" type="date" required></label>
+        <label>Start <input name="start" type="time" value="08:00" required></label>
+        <label>Hours <input name="hours" type="number" min="0.5" max="24" step="0.5" value="3" required></label>
+      </div>
+      <label>Notes <textarea name="notes" rows="2"></textarea></label>
+      <p id="book-error" class="error" role="alert"></p>
+      <menu>
+        <button value="cancel" formnovalidate>Cancel</button>
+        <button id="book-submit" value="ok" class="primary">Book</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <!-- Route dialog: suggested order for one crew's day -->
+  <dialog id="route-dialog" class="route-dialog">
+    <form id="route-form" method="dialog">
+      <h2 id="route-title">Route</h2>
+      <p id="route-summary" class="muted"></p>
+      <ol id="route-list" class="route-list"></ol>
+      <p class="muted small">Distances are straight lines between job locations, so they compare orders rather than predict drive time. Applying keeps each booking's length and only re-times bookings that are still scheduled.</p>
+      <p id="route-error" class="error" role="alert"></p>
+      <menu>
+        <button value="cancel" formnovalidate>Close</button>
+        <button id="route-apply" value="ok" class="primary">Use this order</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <dialog id="form-dialog">
+    <form id="dynamic-form" method="dialog">
+      <h2 id="form-title"></h2>
+      <div id="form-fields" class="form-fields"></div>
+      <p id="form-error" class="error" role="alert"></p>
+      <menu>
+        <button value="cancel" formnovalidate>Cancel</button>
+        <button value="ok" class="primary">Submit</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <script src="/vendor/leaflet/leaflet.js"></script>
+  <script type="module" src="board.js"></script>
+</body>
+</html>

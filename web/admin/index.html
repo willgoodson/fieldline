@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Workflows · Field JMS</title>
+  <link rel="stylesheet" href="/shared/base.css">
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+  <section id="login" class="login" hidden>
+    <form id="login-form" class="login-card">
+      <h1>Workflow admin</h1>
+      <p class="muted">Sign in with an API client that has the <code>admin:config</code> scope.</p>
+      <label>Client ID <input name="client_id" autocomplete="username" required></label>
+      <label>Client secret <input name="client_secret" type="password" autocomplete="current-password" required></label>
+      <p id="login-error" class="error" role="alert"></p>
+      <button type="submit" class="primary">Sign in</button>
+    </form>
+  </section>
+
+  <div id="app" class="app" hidden>
+    <header class="topbar">
+      <h1>Workflows</h1>
+      <nav class="apps"><a href="/board/">Dispatch</a><a href="/admin/" aria-current="page">Workflows</a><a href="/ops/">Operations</a><a href="/portal/">Field app</a></nav>
+      <span class="spacer"></span>
+      <span id="whoami" class="muted"></span>
+      <button id="logout">Sign out</button>
+    </header>
+
+    <main class="admin">
+      <aside class="wf-list" aria-labelledby="wf-list-title">
+        <h2 id="wf-list-title">Workflows</h2>
+        <ul id="workflows" class="plain"></ul>
+      </aside>
+
+      <section class="wf-main" aria-live="polite">
+        <div id="empty" class="muted pad">Pick a workflow on the left.</div>
+        <div id="detail" hidden>
+          <div class="wf-head">
+            <div>
+              <h2 id="wf-title"></h2>
+              <p id="wf-sub" class="muted small"></p>
+            </div>
+            <label class="inline">Version <select id="version"></select></label>
+          </div>
+
+          <div class="tabs" role="tablist">
+            <button role="tab" data-tab="overview" aria-selected="true">Overview</button>
+            <button role="tab" data-tab="edit" aria-selected="false">Edit draft</button>
+            <button role="tab" data-tab="jobs" aria-selected="false">In-flight jobs</button>
+          </div>
+
+          <section data-panel="overview">
+            <div id="diagram" class="diagram"></div>
+            <div id="rules" class="rules"></div>
+          </section>
+
+          <section data-panel="edit" hidden>
+            <p class="muted small">
+              The draft becomes the next version when published. Jobs already running keep their version unless you migrate them
+              (In-flight jobs tab). The definition is checked as you type.
+            </p>
+            <div class="mode-toggle" role="group" aria-label="Editor view">
+              <button type="button" id="mode-visual" aria-pressed="true">Visual</button>
+              <button type="button" id="mode-json" aria-pressed="false">JSON</button>
+            </div>
+            <div class="edit-grid visual-mode" id="edit-grid">
+              <div>
+                <label>Name <input id="draft-name"></label>
+                <div id="visual" class="ve-host"></div>
+                <label class="grow" id="json-wrap" hidden>Definition (JSON)
+                  <textarea id="draft-json" spellcheck="false" rows="28"></textarea>
+                </label>
+              </div>
+              <div>
+                <h3>Checks</h3>
+                <div id="problems" class="problems"></div>
+                <div id="preview-wrap" hidden>
+                  <h3>Preview</h3>
+                  <div id="draft-diagram" class="diagram small"></div>
+                </div>
+              </div>
+            </div>
+            <menu class="actions">
+              <button id="start-draft" type="button">Start a draft from the selected version</button>
+              <button id="save-draft" type="button">Save draft</button>
+              <button id="discard-draft" type="button">Discard draft</button>
+              <button id="publish" type="button" class="primary">Publish</button>
+              <span id="dirty-note" class="dirty" hidden>Unsaved changes</span>
+            </menu>
+          </section>
+
+          <section data-panel="jobs" hidden>
+            <table class="grid">
+              <thead><tr><th>Version</th><th>Open / active jobs</th><th>By stage</th></tr></thead>
+              <tbody id="jobs-by-version"></tbody>
+            </table>
+            <form id="migrate-form" class="migrate">
+              <h3>Move in-flight jobs to another version</h3>
+              <p class="muted small">Jobs keep their stage key when the new version has it. Map the stages it does not have. No guards or actions run, and every move is recorded in the job's history.</p>
+              <div class="row">
+                <label>From version <select name="from"></select></label>
+                <label>To version <select name="to"></select></label>
+              </div>
+              <div id="stage-map" class="stage-map"></div>
+              <menu class="actions">
+                <button type="submit" value="dry">Dry run</button>
+                <button type="submit" value="apply" class="primary" id="apply-migration" disabled>Migrate</button>
+              </menu>
+              <div id="migration-result"></div>
+            </form>
+          </section>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="publish-dialog" class="publish-dialog">
+    <form method="dialog">
+      <h3>Publish this draft?</h3>
+      <p class="muted small">New jobs will use it immediately. Jobs already running keep their version.</p>
+      <div id="publish-diff" class="diff"></div>
+      <menu class="actions">
+        <button value="cancel" type="submit">Cancel</button>
+        <button value="publish" type="submit" class="primary">Publish</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <script type="module" src="admin.js"></script>
+</body>
+</html>

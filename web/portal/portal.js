@@ -1,0 +1,828 @@
+// Field app: one phone-friendly page for every field technician, in-house or contractor.
+// Today's bookings first, alerts, directions, and the evidence a job still needs, over the public API.
+// The API scopes everything to the caller, so this page never filters for security, only for display.
+import { $, api, describeError, el, fmtDateTime, humanize, startApp, toast } from '/shared/app.js';
+import * as offline from './offline.js';
+
+const state = {
+  me: null,
+  jobs: [], // every job on this page: my bookings' jobs and other open jobs
+  openJobs: [], // open jobs for me that my crews are not booked on
+  bookings: [], // my crews' bookings, yesterday .. +8 days
+  codes: [],
+  crews: [], // every crew I can see (for crew names on bookings)
+  myCrews: [], // from /me/work: crews I belong to (all my company's crews for a contractor who is on none)
+  alerts: { unread: 0, items: [] },
+  selectedJobId: null,
+  filter: '',
+  stageFilter: '',
+  updatedAt: 0,
+  lastSync: offline.status().lastSync,
+  stale: false, // true while showing what this phone cached because there is no signal
+};
+let openSeq = 0;
+const POLL_MS = 60_000;
+const DAY = 86_400_000;
+
+const today = () => new Date().toISOString().slice(0, 10);
+const IMAGE_OR_DOC = 'image/jpeg,image/png,image/webp,image/heic,application/pdf';
+const fmtTime = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const dayStart = (offsetDays = 0) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + offsetDays); return d; };
+const addressText = (job) => (job.address ? Object.values(job.address).filter(Boolean).join(', ') : '');
+const isMobile = () => matchMedia('(max-width: 900px)').matches;
+
+// ---------------------------------------------------------------------------
+// Directions
+// ---------------------------------------------------------------------------
+
+/** First coordinate of a GeoJSON Point / LineString / Polygon (as [lon, lat]), or null. */
+function firstCoordinate(geo) {
+  let c = geo?.coordinates;
+  while (Array.isArray(c) && Array.isArray(c[0])) c = c[0];
+  return Array.isArray(c) && c.length >= 2 && Number.isFinite(c[0]) && Number.isFinite(c[1]) ? c : null;
+}
+
+function directionsUrl(job) {
+  const c = firstCoordinate(job.location);
+  const dest = c ? `${c[1]},${c[0]}` : addressText(job);
+  return dest ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}` : null;
+}
+
+function directionsLink(job, cls = 'btn') {
+  const href = directionsUrl(job);
+  return href ? el('a', { class: cls, href, target: '_blank', rel: 'noopener' }, 'Directions') : null;
+}
+
+// ---------------------------------------------------------------------------
+// Lists
+// ---------------------------------------------------------------------------
+
+async function loadLists() {
+  // The server works out "my" work: my crews, their bookings (with the full job and SLA clock) and other open jobs for me.
+  const range = `from=${encodeURIComponent(dayStart(-1).toISOString())}&to=${encodeURIComponent(dayStart(9).toISOString())}`;
+  const [work, crews] = await Promise.all([
+    offline.cachedGet(`/me/work?${range}`, 'work'),
+    offline.cachedGet('/crews?active=true', 'crews'),
+  ]);
+  state.stale = work.stale;
+  state.crews = crews.data.items;
+  state.myCrews = work.data.crews;
+  state.bookings = withQueuedStatus(work.data.bookings);
+  state.openJobs = work.data.openJobs;
+  const byId = new Map([...state.bookings.map((b) => [b.job.id, b.job]), ...state.openJobs.map((j) => [j.id, j])]);
+  state.jobs = [...byId.values()];
+  renderAll();
+  await renderUsageList();
+  state.updatedAt = work.at;
+  $('#updated').textContent = state.stale ? `No signal · showing ${fmtTime(new Date(work.at).toISOString())}` : `Updated ${fmtTime(new Date(work.at).toISOString())}`;
+  $('#updated').classList.toggle('stale', state.stale);
+}
+
+/** Booking statuses tapped while offline show straight away, before the server has them. */
+function withQueuedStatus(bookings) {
+  const queued = new Map(offline.pending().filter((c) => c.type === 'updateAssignment').map((c) => [c.assignmentId, c.payload.status]));
+  return bookings.map((b) => (queued.has(b.id) ? { ...b, status: queued.get(b.id), queued: true } : b));
+}
+
+function renderAll() {
+  renderToday();
+  renderUpcoming();
+  renderJobs();
+}
+
+const jobOf = (b) => state.jobs.find((j) => j.id === b.jobId);
+
+/** "Due in 3 h" / "Overdue 2 h" from job.stage.slaDueAt, or null when there is no clock running. */
+function slaHint(job) {
+  const due = typeof job?.stage === 'object' ? job.stage?.slaDueAt : null;
+  if (!due) return null;
+  const ms = new Date(due).getTime() - Date.now();
+  const mins = Math.round(Math.abs(ms) / 60_000);
+  const span = mins < 60 ? `${mins} min` : mins < 2880 ? `${Math.round(mins / 60)} h` : `${Math.round(mins / 1440)} d`;
+  const cls = ms < 0 ? 'sla sla-over' : ms < 2 * 3_600_000 ? 'sla sla-soon' : 'sla';
+  return el('span', { class: cls }, ms < 0 ? `Overdue ${span}` : `Due in ${span}`);
+}
+
+const stageName = (job) => (typeof job.stage === 'string' ? humanize(job.stage) : job.stage.name);
+
+/** Not started / in progress / waiting on review, from the stage category (and review-ish stage names). */
+function stageGroup(job) {
+  const st = job.stage;
+  if (typeof st !== 'object') return 'in_progress';
+  if (/review|approv/i.test(`${st.key} ${st.name}`)) return 'review';
+  return st.category === 'open' ? 'not_started' : 'in_progress';
+}
+
+/** The booking status flow: On my way, On site, Done. */
+const FLOW = {
+  scheduled: { to: 'en_route', label: 'On my way' },
+  en_route: { to: 'on_site', label: "I'm on site" },
+  on_site: { to: 'completed', label: 'Done' },
+};
+
+/** One card: tap the body to open the job; big button for the next step; Directions. */
+function card({ job, window: w, booking, sub }) {
+  const full = state.jobs.find((j) => j.id === job.id) ?? job;
+  const flow = booking ? FLOW[booking.status] : null;
+  return el('li', { class: `field-card prio-${job.priority}${booking?.status === 'completed' ? ' is-done' : ''}` },
+    el('button', { type: 'button', class: 'card-main', 'aria-current': String(job.id === state.selectedJobId), onclick: () => openJob(job.id) },
+      el('span', { class: 'top' }, el('span', {}, w ?? job.number), el('span', { class: 'muted' }, stageName(full))),
+      el('span', { class: 'sub strong' }, `${job.number} · ${job.title}`),
+      el('span', { class: 'sub' }, [humanize(job.jobType), addressText(job)].filter(Boolean).join(' · ')),
+      sub ? el('span', { class: 'sub' }, sub) : null,
+      job.onHold ? el('span', { class: 'sla sla-soon' }, 'On hold') : null,
+      slaHint(full)),
+    el('div', { class: 'card-actions' },
+      flow ? el('button', { type: 'button', class: 'primary big', onclick: () => setBookingStatus(booking, flow.to, job.id) }, flow.label)
+        : booking?.status === 'completed' ? el('span', { class: 'done-mark' }, 'Done ✓')
+          : el('button', { type: 'button', class: 'primary big', onclick: () => openJob(job.id) }, 'Open'),
+      directionsLink(job)));
+}
+
+const bookingCard = (b, withDay, stop = null) => card({
+  job: b.job,
+  booking: b,
+  window: `${withDay ? `${new Date(b.windowStart).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })} · ` : ''}${fmtTime(b.windowStart)}–${fmtTime(b.windowEnd)}`,
+  sub: [stop, b.crew.name, b.queued ? `${humanize(b.status)} (waiting for signal)` : humanize(b.status)].filter(Boolean).join(' · '),
+});
+
+/** "Stop 2 of 4": a booking's place in its crew's day (bookings are in time order, which is the route order once dispatch applies one). */
+function stopLabel(b, all) {
+  const crewDay = all.filter((x) => x.crewId === b.crewId);
+  return crewDay.length > 1 ? `Stop ${crewDay.indexOf(b) + 1} of ${crewDay.length}` : null;
+}
+
+function renderToday() {
+  const start = dayStart(0).getTime();
+  const end = dayStart(1).getTime();
+  const mine = state.bookings.filter((b) => new Date(b.windowStart).getTime() < end && new Date(b.windowEnd).getTime() > start);
+  const open = mine.filter((b) => b.status !== 'completed').length;
+  $('#today-count').textContent = mine.length ? `(${open})` : '';
+  $('#today-note').textContent = new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })
+    + (state.me.role === 'technician' && !state.myCrews.length ? ' · You are not on a crew yet, so nothing is booked to you.' : '');
+  $('#today').replaceChildren(...(mine.length ? mine.map((b) => bookingCard(b, false, stopLabel(b, mine))) : [el('li', { class: 'muted' }, 'Nothing booked for today. Check Upcoming or Open jobs.')]));
+}
+
+function renderUpcoming() {
+  const from = dayStart(1).getTime();
+  const to = dayStart(8).getTime();
+  const later = state.bookings.filter((b) => { const t = new Date(b.windowStart).getTime(); return t >= from && t < to; });
+  const items = [];
+  let lastDay = '';
+  for (const b of later) {
+    const day = new Date(b.windowStart).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
+    if (day !== lastDay) items.push(el('li', { class: 'day' }, day));
+    lastDay = day;
+    items.push(bookingCard(b));
+  }
+  $('#upcoming').replaceChildren(...(items.length ? items : [el('li', { class: 'muted' }, 'Nothing booked in the next 7 days.')]));
+}
+
+/** Open jobs for my departments or company that no crew of mine is booked on (decided by the server). */
+const otherOpenJobs = () => state.openJobs;
+
+function renderJobs() {
+  const q = state.filter.toLowerCase();
+  const all = otherOpenJobs();
+  const shown = all.filter((j) => (!q || j.number.toLowerCase().includes(q) || j.title.toLowerCase().includes(q))
+    && (!state.stageFilter || stageGroup(j) === state.stageFilter));
+  $('#jobs').replaceChildren(...(shown.length ? shown.map((j) => card({ job: j, window: j.number, sub: null })) : [el('li', { class: 'muted' }, all.length ? 'No jobs match this filter.' : 'No other open jobs for your crew or company.')]));
+  $('#jobs-count').textContent = shown.length === all.length ? `(${all.length})` : `(${shown.length} of ${all.length})`;
+}
+
+async function renderUsageList() {
+  const status = $('#usage-filter').value;
+  const [{ data }, rejected] = await Promise.all([
+    offline.cachedGet(`/usage?status=${status}&limit=500`),
+    offline.cachedGet('/usage?status=rejected&limit=500'),
+  ]);
+  const n = rejected.data.items.length;
+  $('#rejected-count').hidden = n === 0;
+  $('#rejected-count').textContent = n;
+  const recent = data.items.slice().reverse();
+  $('#usage-list').replaceChildren(...(recent.length
+    ? recent.map((u) => el('li', {}, el('button', { type: 'button', onclick: () => openJob(u.jobId, { usageId: u.id }) },
+      el('span', { class: 'top' }, el('span', {}, `${u.code} · ${u.quantity} ${u.unit}`), el('span', { class: `status-${u.status}` }, u.status)),
+      el('span', { class: 'sub' }, `${u.jobNumber} · ${u.workDate}${u.worker ? ` · ${u.worker}` : ''}`),
+      u.status === 'rejected' ? el('span', { class: 'sub status-rejected' }, `Reviewer: ${u.reviewNote}`) : null)))
+    : [el('li', { class: 'muted' }, 'Nothing here.')]));
+}
+
+// ---------------------------------------------------------------------------
+// Alerts
+// ---------------------------------------------------------------------------
+
+async function loadAlerts() {
+  try {
+    state.alerts = (await offline.cachedGet('/me/notifications?limit=30', 'alerts')).data;
+  } catch {
+    return; // alerts are a nicety: never block the page on them
+  }
+  renderAlerts();
+}
+
+function renderAlerts() {
+  const { unread, items } = state.alerts;
+  $('#bell-count').hidden = unread === 0;
+  $('#bell-count').textContent = unread > 99 ? '99+' : unread;
+  $('#bell').setAttribute('aria-label', unread ? `Alerts, ${unread} unread` : 'Alerts');
+  const urgent = items.filter((n) => n.urgent && !n.readAt);
+  const banner = $('#urgent-banner');
+  banner.hidden = urgent.length === 0;
+  banner.replaceChildren(...urgent.map((n) => el('div', { class: 'urgent-item' },
+    el('span', {}, el('strong', {}, 'URGENT '), n.jobNumber ? `${n.jobNumber}: ` : '', n.message),
+    el('button', { type: 'button', class: 'big', onclick: () => openAlert(n) }, n.jobId ? 'Open job' : 'Dismiss'))));
+  $('#alerts-read-all').disabled = unread === 0;
+  $('#alerts-list').replaceChildren(...(items.length ? items.map((n) => el('li', {}, el('button', {
+    type: 'button', class: `alert${n.readAt ? '' : ' unread'}${n.urgent ? ' urgent' : ''}`, onclick: () => openAlert(n),
+  },
+  el('span', { class: 'top' }, el('span', {}, n.jobNumber ?? 'General'), el('span', { class: 'muted' }, fmtDateTime(n.createdAt))),
+  el('span', {}, n.urgent ? `Urgent: ${n.message}` : n.message)))) : [el('li', { class: 'muted pad' }, 'No alerts.')]));
+}
+
+async function markRead(body) {
+  try {
+    await api('POST', '/me/notifications/read', body);
+  } catch (err) {
+    toast(describeError(err), 'err');
+  }
+  await loadAlerts();
+}
+
+async function openAlert(n) {
+  setAlertsOpen(false);
+  if (!n.readAt) await markRead({ ids: [n.id] });
+  if (n.jobId) openJob(n.jobId);
+}
+
+function setAlertsOpen(open) {
+  $('#alerts-panel').hidden = !open;
+  $('#bell').setAttribute('aria-expanded', String(open));
+}
+
+// ---------------------------------------------------------------------------
+// Job detail
+// ---------------------------------------------------------------------------
+
+function backButton() {
+  return el('button', { type: 'button', class: 'small back', onclick: closeJob }, '← Back');
+}
+
+function setHash(jobId) {
+  const next = jobId ? `#job=${encodeURIComponent(jobId)}` : location.pathname + location.search;
+  history.replaceState(null, '', next);
+}
+
+function closeJob() {
+  openSeq++;
+  state.selectedJobId = null;
+  setHash(null);
+  $('.portal').classList.remove('has-job');
+  $('#detail').replaceChildren(el('div', { class: 'empty muted' }, "Pick a job to see what's needed next."));
+  renderAll();
+}
+
+/** True while the user has something half-typed or chosen in the open job (so a background refresh must not rebuild it). */
+function detailDirty() {
+  if (document.querySelector('dialog[open]')) return true;
+  return [...$('#detail').querySelectorAll('input, select, textarea')].some((i) => (i.type === 'file' ? i.files.length : i.value !== '' && i.tagName !== 'SELECT'))
+    || $('#detail').contains(document.activeElement) && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName);
+}
+
+/** opts.quiet: refresh in place (no Loading flash, keep scroll, keep old content on error). opts.usageId: scroll to and highlight that T&M entry. */
+async function openJob(jobId, opts = {}) {
+  const quiet = opts.quiet && jobId === state.selectedJobId;
+  const seq = ++openSeq;
+  state.selectedJobId = jobId;
+  setHash(jobId);
+  const portal = $('.portal');
+  portal.classList.add('has-job');
+  renderAll();
+  const detail = $('#detail');
+  const scroll = detail.scrollTop;
+  if (!quiet) {
+    detail.replaceChildren(backButton(), el('p', { class: 'muted' }, 'Loading…'));
+    detail.scrollTop = 0;
+    if (isMobile()) { detail.scrollIntoView({ block: 'start' }); window.scrollTo(0, 0); }
+  }
+  try {
+    const [job, deps, asg, usage, atts, forms] = await Promise.all([
+      offline.cachedGet(`/jobs/${jobId}?include=transitions,holds`, `job:${jobId}`).then((r) => r.data),
+      offline.cachedGet(`/jobs/${jobId}/dependencies`, `job:${jobId}:deps`).then((r) => r.data),
+      offline.cachedGet(`/jobs/${jobId}/assignments`, `job:${jobId}:asg`).then((r) => withQueuedStatus(r.data.items)),
+      offline.cachedGet(`/jobs/${jobId}/usage`, `job:${jobId}:usage`).then((r) => r.data.items),
+      offline.cachedGet(`/jobs/${jobId}/attachments`, `job:${jobId}:atts`).then((r) => r.data.items),
+      offline.cachedGet(`/jobs/${jobId}/forms`, `job:${jobId}:forms`).then((r) => r.data.items),
+    ]);
+    const templates = (await offline.cachedGet(`/form-templates?jobType=${job.jobType}`, `templates:${job.jobType}`)).data.items;
+    const queuedFiles = await offline.queuedUploads(jobId).catch(() => []);
+    if (seq !== openSeq) return;
+    if (quiet && detailDirty()) return;
+    detail.replaceChildren(...[
+      backButton(),
+      el('div', { class: 'job-head' },
+        el('div', {},
+          el('h2', {}, `${job.number} · ${job.title}`),
+          el('p', { class: 'muted' }, [humanize(job.jobType), addressText(job)].filter(Boolean).join(' · ')),
+        ),
+        el('span', { class: 'stage-pill' }, job.stage.name),
+        directionsLink(job, 'btn big'),
+      ),
+      slaHint(job),
+      waitingBlock(job, queuedFiles),
+      dependencyBlock(deps),
+      stepsBlock(job),
+      missingEvidenceBlock(job, templates),
+      bookingsBlock(job, asg),
+      filesBlock(job, atts, forms, templates),
+      usageBlock(job, usage),
+    ].filter(Boolean));
+    if (quiet) detail.scrollTop = scroll;
+    if (opts.usageId) {
+      const row = detail.querySelector(`[data-usage-id="${opts.usageId}"]`);
+      const entry = usage.find((u) => u.id === opts.usageId);
+      if (row) {
+        row.classList.add('hl');
+        row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+      if (entry?.status === 'rejected') editUsage(job, entry);
+    }
+  } catch (err) {
+    if (seq !== openSeq || quiet) return;
+    detail.replaceChildren(backButton(), el('p', { class: 'error' }, describeError(err)));
+  }
+}
+
+function block(title, action, ...content) {
+  return el('section', { class: 'card-block' }, el('header', {}, el('h3', {}, title), action ?? null), ...content);
+}
+
+function dependencyBlock(deps) {
+  const waiting = deps.dependsOn.filter((d) => !d.satisfied);
+  const next = deps.blocking.filter((d) => d.category === 'open' || d.category === 'active');
+  const parts = [];
+  if (waiting.length) {
+    parts.push(el('div', { class: 'blocker' }, `Can't start yet: waiting on ${waiting.map((d) => `${d.number} (${humanize(d.jobType)}, ${d.category === 'cancelled' ? 'cancelled' : 'in progress'})`).join(', ')}.`));
+  } else if (deps.dependsOn.length) {
+    parts.push(el('div', { class: 'ready' }, 'Everything this job depends on is done.'));
+  }
+  if (next.length) parts.push(el('p', { class: 'muted small' }, `Next in line once this is done: ${next.map((d) => `${d.number} (${humanize(d.jobType)})`).join(', ')}.`));
+  return parts.length ? el('div', {}, parts) : null;
+}
+
+// Steps this login can never take (wrong role or org) are someone else's job: leave them out.
+const NOT_MINE = ['scope', 'role', 'org', 'department'];
+const myTransitions = (job) => job.transitions.filter((t) => !t.failures.some((f) => NOT_MINE.includes(f.guard)));
+
+function stepsBlock(job) {
+  const holds = job.holds.filter((h) => h.open);
+  const steps = myTransitions(job).map((t) => {
+    const onlyInput = !t.allowed && t.failures.every((f) => f.guard === 'requiredInput');
+    const can = t.allowed || onlyInput;
+    const queued = offline.pendingFor(job.id).some((c) => c.type === 'transition' && c.payload.transition === t.key);
+    return el('div', { class: `transition${t.allowed ? ' allowed' : ''}` },
+      el('strong', {}, t.name),
+      queued ? el('button', { class: 'big', type: 'button', disabled: true }, 'Saved · waiting for signal')
+        : can ? el('button', { class: 'primary big', type: 'button', onclick: () => runTransition(job, t) }, onlyInput ? `${t.name}…` : t.name)
+        : el('ul', { class: 'why' }, el('li', { class: 'muted' }, 'Not yet:'), t.failures.map((f) => el('li', {}, f.message))),
+    );
+  });
+  return block('What to do next', null,
+    holds.length ? el('div', { class: 'blocker' }, `On hold: ${holds.map((h) => `${humanize(h.type)}${h.reason ? ` (${h.reason})` : ''}`).join('; ')}`) : null,
+    steps.length ? el('div', { class: 'steps' }, steps) : el('p', { class: 'muted' }, 'Nothing for you to do on this job right now.'));
+}
+
+/** Forms and photos the blocked next steps are still waiting for, read from the step failure messages. */
+function missingEvidenceBlock(job, templates) {
+  const seen = new Set();
+  const rows = [];
+  for (const t of myTransitions(job).filter((x) => !x.allowed)) {
+    for (const f of t.failures) {
+      if (f.guard === 'formSubmitted') {
+        const key = f.details?.form;
+        if (seen.has(`form:${key}`)) continue;
+        seen.add(`form:${key}`);
+        const tpl = templates.find((x) => x.key === key);
+        rows.push(el('div', { class: 'missing' }, el('span', {}, `📝 ${tpl?.name ?? humanize(key)} (for “${t.name}”)`),
+          tpl ? el('button', { type: 'button', class: 'primary big', onclick: () => fillForm(job, tpl) }, `Fill “${tpl.name}”`) : el('span', { class: 'muted' }, 'No form available for this job type')));
+      } else if (f.guard === 'attachments') {
+        const { kind = 'photo', tag, required, have } = f.details ?? {};
+        const k = `att:${kind}:${tag ?? ''}`;
+        if (seen.has(k)) continue;
+        seen.add(k);
+        const label = `${humanize(kind)}${tag ? ` tagged “${tag}”` : ''}`;
+        rows.push(el('div', { class: 'missing' }, el('span', {}, `${kind === 'photo' ? '📷' : '📄'} ${f.message}${required ? '' : ` (${label})`} (for “${t.name}”)`),
+          uploadButton(job, { kind, tag, label: kind === 'photo' ? 'Take photo' : `Add ${humanize(kind)}`, primary: true, camera: kind === 'photo', have, required })));
+      }
+    }
+  }
+  if (!rows.length) return null;
+  return block('Still missing', null, ...rows);
+}
+
+/** Changes on this phone that the server does not have yet. */
+function waitingBlock(job, files) {
+  const cmds = offline.pendingFor(job.id);
+  if (!cmds.length && !files.length) return null;
+  return block('Waiting for signal', null,
+    el('p', { class: 'muted small' }, 'Saved on this phone. They are sent automatically when you have signal; the steps below update after that.'),
+    el('ul', { class: 'waiting' },
+      cmds.map((c) => el('li', {}, `⏳ ${c.label}`)),
+      files.map((f) => el('li', {}, `⏳ ${f.kind === 'photo' ? 'Photo' : humanize(f.kind)} ${f.name}`))));
+}
+
+/** Online: do it now. No signal: queue it as a sync command and say so. Returns true when it was handled either way. */
+async function doOrQueue(job, now, command, savedMsg) {
+  try {
+    await now();
+    return 'done';
+  } catch (err) {
+    if (!offline.isNetworkError(err)) throw err;
+    offline.enqueue({ jobId: job.id, jobNumber: job.number, ...command });
+    toast(`No signal. ${savedMsg} is saved on this phone and will be sent automatically.`, 'warn');
+    return 'queued';
+  }
+}
+
+async function runTransition(job, t) {
+  let input;
+  const missing = t.failures.filter((f) => f.guard === 'requiredInput').flatMap((f) => f.details?.missing ?? []);
+  if (missing.length) {
+    input = await askFields(t.name, missing.map((name) => ({ name, label: humanize(name), type: 'text', required: true })));
+    if (!input) return;
+  }
+  try {
+    const how = await doOrQueue(job, () => api('POST', `/jobs/${job.id}/transitions`, { transition: t.key, input }, { 'if-match': `"${job.version}"` }),
+      { type: 'transition', payload: { transition: t.key, ...(input ? { input } : {}) }, label: t.name }, `“${t.name}”`);
+    if (how === 'done') toast(`${job.number}: ${t.name}`);
+  } catch (err) {
+    toast(err.status === 412 ? 'This job changed since you opened it. Showing the latest.' : describeError(err), 'err');
+  }
+  await Promise.all([loadLists(), openJob(job.id)]);
+}
+
+/** Resolves true on OK, false on cancel. */
+function confirmDialog(title, message, okLabel) {
+  const dialog = $('#confirm-dialog');
+  $('#confirm-title').textContent = title;
+  $('#confirm-message').textContent = message;
+  $('#confirm-ok').textContent = okLabel;
+  return new Promise((resolve) => {
+    dialog.onclose = () => resolve(dialog.returnValue === 'ok');
+    dialog.returnValue = 'cancel';
+    dialog.showModal();
+  });
+}
+
+function bookingsBlock(job, asg) {
+  const live = asg.filter((a) => a.status !== 'cancelled');
+  const crewName = (id) => state.crews.find((c) => c.id === id)?.name ?? 'Crew';
+  return block('Crew booking', null, live.length
+    ? el('div', { class: 'bookings' }, live.map((a) => el('div', { class: 'booking-row' },
+      el('div', {}, el('strong', {}, crewName(a.crewId)), el('div', { class: 'muted small' }, `${fmtDateTime(a.windowStart)} – ${fmtTime(a.windowEnd)} · ${humanize(a.status)}`)),
+      FLOW[a.status] ? el('button', { class: 'primary big', type: 'button', onclick: () => setBookingStatus(a, FLOW[a.status].to, job.id) }, FLOW[a.status].label) : null)))
+    : el('p', { class: 'muted' }, 'Not booked yet. Dispatch will book a crew.'));
+}
+
+async function setBookingStatus(a, status, jobId) {
+  if (status === 'completed' && !await confirmDialog('Mark booking done?', 'This tells dispatch the crew has finished on site. It cannot be undone from here.', 'Mark done')) return;
+  try {
+    const job = state.jobs.find((j) => j.id === jobId) ?? { id: jobId, number: '' };
+    const how = await doOrQueue(job, () => api('PATCH', `/assignments/${a.id}`, { status }, { 'if-match': `"${a.version}"` }),
+      { type: 'updateAssignment', assignmentId: a.id, payload: { status }, label: `Booking: ${humanize(status)}` }, `“${humanize(status)}”`);
+    if (how === 'done') toast(`Booking marked ${humanize(status)}`);
+  } catch (err) {
+    toast(err.status === 412 ? 'This booking changed. Showing the latest.' : describeError(err), 'err');
+  }
+  await Promise.all([loadLists(), state.selectedJobId === jobId ? openJob(jobId, { quiet: true }) : null]);
+}
+
+/** A big button that opens the camera (photos) or the file picker, then uploads what was chosen. */
+function uploadButton(job, { kind, tag, label, primary = false, camera = false }) {
+  const input = el('input', {
+    type: 'file', class: 'sr-only', 'aria-label': label, multiple: !camera,
+    accept: camera ? 'image/*' : IMAGE_OR_DOC, capture: camera ? 'environment' : null,
+  });
+  const btn = el('label', { class: `btn big${primary ? ' primary' : ''}` }, label, input);
+  input.addEventListener('change', async () => {
+    const files = [...input.files];
+    if (!files.length) return;
+    btn.classList.add('busy');
+    for (const f of files) await uploadFile(job, f, kind, tag ?? '');
+    input.value = '';
+    btn.classList.remove('busy');
+    await openJob(job.id);
+  });
+  return btn;
+}
+
+function filesBlock(job, atts, forms, templates) {
+  const formButtons = templates.map((t) => el('button', { type: 'button', class: 'big', onclick: () => fillForm(job, t) }, `Fill “${t.name}”`));
+  return block('Forms & files', null,
+    el('div', { class: 'thumbs' },
+      forms.map((f) => el('span', { class: 'file' }, `📝 ${humanize(f.templateKey)} v${f.templateVersion} · ${fmtDateTime(f.submittedAt)}`)),
+      atts.map((a) => el('a', { class: 'file', href: `#`, onclick: (e) => { e.preventDefault(); download(a.id); } },
+        `${a.kind === 'photo' ? '📷' : '📄'} ${a.filename}${a.tags.length ? ` [${a.tags.join(', ')}]` : ''}`)),
+      !forms.length && !atts.length ? el('span', { class: 'muted' }, 'Nothing yet.') : null),
+    el('div', { class: 'upload-row' },
+      uploadButton(job, { kind: 'photo', label: 'Take photo', camera: true }),
+      uploadButton(job, { kind: 'as_built', label: 'Add as-built' }),
+      uploadButton(job, { kind: 'document', label: 'Add document' }),
+      formButtons));
+}
+
+async function download(id) {
+  try {
+    const { data } = await api('GET', `/attachments/${id}`);
+    window.open(data.downloadUrl, '_blank', 'noopener');
+  } catch (err) {
+    toast(describeError(err), 'err');
+  }
+}
+
+/** Upload now; with no signal, keep the file on the phone and upload it when signal is back. */
+async function uploadFile(job, file, kind, tag) {
+  try {
+    await offline.uploadNow(job.id, file, kind, tag);
+    toast(`Uploaded ${file.name}`);
+  } catch (err) {
+    if (offline.isNetworkError(err) && !err.status) {
+      try {
+        await offline.queueUpload(job.id, file, kind, tag, job.number);
+        toast(`No signal. ${file.name} is saved on this phone and will upload automatically.`, 'warn');
+      } catch {
+        toast(`${file.name}: no signal, and this phone cannot store it for later. Try again with signal.`, 'err');
+      }
+      return;
+    }
+    toast(`${file.name}: ${err.body ? describeError(err) : err.message}`, 'err');
+  }
+}
+// ---------------------------------------------------------------------------
+// Forms (rendered from the template's JSON Schema)
+// ---------------------------------------------------------------------------
+
+function fieldsFromSchema(schema, ui = {}) {
+  const labels = ui.labels ?? {};
+  const required = new Set(schema.required ?? []);
+  return Object.entries(schema.properties ?? {}).map(([name, p]) => {
+    const label = labels[name] ?? humanize(name);
+    if (p.type === 'boolean') return { name, label, type: 'boolean', required: required.has(name) };
+    if (p.enum) return { name, label, type: 'enum', options: p.enum, required: required.has(name) };
+    if (p.type === 'number' || p.type === 'integer') return { name, label, type: p.type, required: required.has(name), min: p.minimum, max: p.maximum };
+    if (p.type === 'array' || p.type === 'object') return { name, label: `${label} (JSON)`, type: 'json', required: required.has(name) };
+    return { name, label, type: ui.widgets?.[name] === 'textarea' ? 'textarea' : 'text', required: required.has(name) };
+  });
+}
+
+/** Opens a generated form and resolves with its values, or null if cancelled. */
+function askFields(title, fields) {
+  const dialog = $('#form-dialog');
+  const form = $('#dynamic-form');
+  $('#form-title').textContent = title;
+  $('#form-error').textContent = '';
+  $('#form-fields').replaceChildren(...fields.map((f) => {
+    if (f.type === 'boolean') return el('label', { class: 'check' }, el('input', { type: 'checkbox', name: f.name }), f.label);
+    if (f.type === 'enum') return el('label', {}, f.label, el('select', { name: f.name, required: f.required }, el('option', { value: '' }, '—'), f.options.map((o) => el('option', { value: JSON.stringify(o) }, String(o)))));
+    if (f.type === 'textarea' || f.type === 'json') return el('label', {}, f.label, el('textarea', { name: f.name, rows: f.type === 'json' ? 4 : 2, required: f.required }));
+    return el('label', {}, f.label, el('input', { name: f.name, type: f.type === 'text' ? 'text' : 'number', step: f.type === 'integer' ? 1 : 'any', min: f.min, max: f.max, required: f.required }));
+  }));
+  return new Promise((resolve) => {
+    form.onsubmit = (e) => {
+      if (e.submitter?.value !== 'ok') return;
+      e.preventDefault();
+      const values = {};
+      try {
+        for (const f of fields) {
+          const input = form.elements[f.name];
+          if (f.type === 'boolean') values[f.name] = input.checked;
+          else if (input.value === '') continue;
+          else if (f.type === 'enum') values[f.name] = JSON.parse(input.value);
+          else if (f.type === 'number' || f.type === 'integer') values[f.name] = Number(input.value);
+          else if (f.type === 'json') values[f.name] = JSON.parse(input.value);
+          else values[f.name] = input.value;
+        }
+      } catch {
+        $('#form-error').textContent = 'A JSON field is not valid JSON.';
+        return;
+      }
+      dialog.close();
+      resolve(values);
+    };
+    dialog.onclose = () => resolve(null);
+    dialog.showModal();
+  });
+}
+
+async function fillForm(job, template) {
+  const data = await askFields(template.name, fieldsFromSchema(template.schema, template.ui));
+  if (!data) return;
+  const payload = { templateKey: template.key, templateVersion: template.version, data, capturedAt: new Date().toISOString(), clientSubmissionId: crypto.randomUUID() };
+  try {
+    const how = await doOrQueue(job, () => api('POST', `/jobs/${job.id}/forms`, payload),
+      { type: 'submitForm', payload, label: `Form: ${template.name}` }, `“${template.name}”`);
+    if (how === 'done') toast(`${template.name} submitted`);
+  } catch (err) {
+    toast(describeError(err), 'err');
+  }
+  openJob(job.id);
+}
+
+// ---------------------------------------------------------------------------
+// Time & materials
+// ---------------------------------------------------------------------------
+
+function usageBlock(job, usage) {
+  const add = el('button', { type: 'button', class: 'small primary', onclick: () => editUsage(job) }, 'Add entry');
+  return block('Time & materials', add, usage.length
+    ? el('div', { class: 'table-wrap' }, el('table', { class: 'mini' },
+      el('thead', {}, el('tr', {}, ['Date', 'Code', 'Qty', 'Worker', 'Status', ''].map((h) => el('th', {}, h)))),
+      el('tbody', {}, usage.map((u) => el('tr', { 'data-usage-id': u.id },
+        el('td', {}, u.workDate),
+        el('td', { title: state.codes.find((c) => c.code === u.code)?.name ?? '' }, u.code),
+        el('td', {}, `${u.quantity} ${u.unit}`),
+        el('td', {}, u.worker ?? ''),
+        el('td', { class: `status-${u.status}` }, u.status, u.status === 'rejected' ? el('div', { class: 'small' }, u.reviewNote) : null),
+        el('td', {}, u.status === 'approved' ? '' : el('button', { class: 'small', type: 'button', onclick: () => editUsage(job, u) }, u.status === 'rejected' ? 'Fix' : 'Edit')),
+      )))))
+    : el('p', { class: 'muted' }, 'No entries yet. Record labor, equipment, materials and footage as you go.'));
+}
+
+function editUsage(job, entry = null) {
+  const dialog = $('#usage-dialog');
+  const form = $('#usage-form');
+  $('#usage-title').textContent = entry ? (entry.status === 'rejected' ? 'Fix and resubmit' : 'Edit entry') : 'Record time & materials';
+  $('#usage-job').textContent = `${job.number} · ${job.title}${entry?.reviewNote ? ` · Reviewer: ${entry.reviewNote}` : ''}`;
+  $('#usage-error').textContent = '';
+  const byKind = Object.groupBy ? Object.groupBy(state.codes, (c) => c.kind) : state.codes.reduce((m, c) => ((m[c.kind] ??= []).push(c), m), {});
+  form.code.replaceChildren(...Object.entries(byKind).map(([kind, codes]) => el('optgroup', { label: humanize(kind) },
+    codes.map((c) => el('option', { value: c.code, selected: entry?.code === c.code }, `${c.code} – ${c.name}`)))));
+  const syncUnit = () => { form.unit.value = state.codes.find((c) => c.code === form.code.value)?.unit ?? ''; };
+  form.code.onchange = syncUnit;
+  syncUnit();
+  const crewChoices = state.myCrews.length ? state.myCrews : state.crews;
+  form.crewId.replaceChildren(el('option', { value: '' }, '—'), ...crewChoices.map((c) => el('option', { value: c.id, selected: entry?.crewId === c.id }, c.name)));
+  if (!entry && crewChoices.length === 1) form.crewId.value = crewChoices[0].id;
+  form.quantity.value = entry?.quantity ?? '';
+  form.workDate.value = entry?.workDate ?? today();
+  form.workDate.max = today();
+  form.worker.value = entry?.worker ?? '';
+  form.notes.value = entry?.notes ?? '';
+  form.onsubmit = async (e) => {
+    if (e.submitter?.value !== 'ok') return;
+    e.preventDefault();
+    const body = {
+      code: form.code.value, quantity: Number(form.quantity.value), workDate: form.workDate.value,
+      crewId: form.crewId.value || null, worker: form.worker.value.trim() || null, notes: form.notes.value.trim() || null,
+    };
+    try {
+      let how = 'done';
+      if (entry) {
+        how = await doOrQueue(job, () => api('PATCH', `/usage/${entry.id}`, body, { 'if-match': `"${entry.version}"` }),
+          { type: 'updateUsage', usageId: entry.id, baseVersion: entry.version, payload: body, label: `T&M fix: ${body.code} × ${body.quantity}` }, 'This fix');
+      } else {
+        const payload = { ...body, clientEntryId: crypto.randomUUID() };
+        how = await doOrQueue(job, () => api('POST', `/jobs/${job.id}/usage`, payload),
+          { type: 'recordUsage', payload, label: `T&M: ${body.code} × ${body.quantity}` }, 'This entry');
+      }
+      dialog.close();
+      if (how === 'done') toast(entry ? 'Entry resubmitted for review' : 'Entry recorded');
+      await Promise.all([renderUsageList(), openJob(job.id)]);
+    } catch (err) {
+      $('#usage-error').textContent = describeError(err);
+    }
+  };
+  dialog.showModal();
+}
+
+// ---------------------------------------------------------------------------
+// Wiring
+// ---------------------------------------------------------------------------
+
+function switchTab(name) {
+  for (const b of document.querySelectorAll('[role="tab"]')) b.setAttribute('aria-selected', String(b.dataset.tab === name));
+  for (const p of document.querySelectorAll('[data-panel]')) p.hidden = p.dataset.panel !== name;
+}
+for (const b of document.querySelectorAll('[role="tab"]')) b.addEventListener('click', () => switchTab(b.dataset.tab));
+$('#job-search').addEventListener('input', (e) => { state.filter = e.target.value.trim(); renderJobs(); });
+$('#usage-filter').addEventListener('change', () => renderUsageList());
+$('#stage-filter').addEventListener('change', (e) => { state.stageFilter = e.target.value; renderJobs(); });
+$('#bell').addEventListener('click', () => setAlertsOpen($('#alerts-panel').hidden));
+$('#alerts-read-all').addEventListener('click', () => markRead({ all: true }));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setAlertsOpen(false); });
+document.addEventListener('click', (e) => { if (!$('#alerts-panel').hidden && !e.target.closest('#alerts-panel, #bell')) setAlertsOpen(false); });
+
+/** Reload the lists, alerts and (when nothing is half-typed) the open job. Quiet = background poll: skip when hidden, never toast. */
+async function refresh({ quiet = false } = {}) {
+  if (quiet && (document.hidden || $('#app').hidden || document.querySelector('dialog[open]'))) return;
+  if ($('#app').hidden) return;
+  const btn = $('#refresh');
+  btn.disabled = true;
+  try {
+    await offline.flush();
+    await Promise.all([loadLists(), loadAlerts()]);
+    if (state.selectedJobId) {
+      if (detailDirty()) { if (!quiet) toast('Lists refreshed. The open job was left alone because you have unsaved input.', 'warn'); }
+      else await openJob(state.selectedJobId, { quiet: true });
+    }
+    if (!quiet) toast(state.stale ? 'No signal. Showing what this phone saved.' : 'Refreshed', state.stale ? 'warn' : '');
+  } catch (err) {
+    if (!quiet) toast(describeError(err), 'err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+$('#refresh').addEventListener('click', () => refresh());
+setInterval(() => refresh({ quiet: true }), POLL_MS);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - state.updatedAt > POLL_MS) refresh({ quiet: true }); });
+
+const hashJob = () => new URLSearchParams(location.hash.slice(1)).get('job');
+window.addEventListener('hashchange', () => {
+  const id = hashJob();
+  if (id && id !== state.selectedJobId) openJob(id);
+  else if (!id && state.selectedJobId) closeJob();
+});
+
+// ---------------------------------------------------------------------------
+// Sync status: offline, waiting to send, refused by the server
+// ---------------------------------------------------------------------------
+
+function renderSync(st = offline.status()) {
+  const pill = $('#sync-pill');
+  pill.hidden = st.online && !st.pending;
+  pill.className = `sync-pill${st.online ? '' : ' off'}`;
+  pill.textContent = !st.online
+    ? (st.pending ? `No signal · ${st.pending} waiting` : 'No signal')
+    : `${st.pending} waiting to send`;
+  pill.title = st.pending ? 'Saved on this phone. Sent automatically when there is signal. Tap to try now.' : 'Showing what this phone saved last.';
+  const refused = offline.rejected();
+  const box = $('#sync-rejected');
+  box.hidden = !refused.length;
+  box.replaceChildren(...(refused.length ? [
+    el('div', { class: 'rej-head' },
+      el('strong', {}, `${refused.length} change${refused.length === 1 ? ' was' : 's were'} not accepted`),
+      el('button', { type: 'button', class: 'small', onclick: () => offline.dismissRejected() }, 'Dismiss all')),
+    el('ul', {}, refused.map((r) => el('li', {},
+      el('button', { type: 'button', class: 'link', onclick: () => r.jobId && openJob(r.jobId) }, `${r.jobNumber ? `${r.jobNumber}: ` : ''}${r.label ?? humanize(r.type)}`),
+      el('span', { class: 'muted small' }, ` — ${refusalText(r.error)}`),
+      el('button', { type: 'button', class: 'small', 'aria-label': 'Dismiss', onclick: () => offline.dismissRejected(r.id) }, '✕')))),
+  ] : []));
+}
+
+/** Plain words for why the server refused something done offline. */
+function refusalText(e = {}) {
+  if (e.code === 'not_assigned') return 'this job is no longer booked to your crew';
+  if (e.code === 'guard_failed' || e.details?.failures) return `the job was not ready: ${(e.details?.failures ?? []).map((f) => f.message).join('; ') || e.title}`;
+  if (e.code === 'invalid_status_change') return `the booking had already moved on (${e.title})`;
+  if (e.status === 412) return 'someone changed it while you were offline; open the job to see the latest and try again';
+  return e.title ?? 'refused by the server';
+}
+
+offline.onChange((st) => {
+  renderSync(st);
+  // Something was sent or refused: show the server's view again.
+  if (st.lastSync !== state.lastSync) {
+    state.lastSync = st.lastSync;
+    if (!$('#app').hidden && state.me) refresh({ quiet: true });
+  }
+});
+$('#sync-pill').addEventListener('click', async () => {
+  const r = await offline.flush();
+  if (r.applied) toast(`Sent ${r.applied} saved change${r.applied === 1 ? '' : 's'}`);
+  else if (!offline.status().online) toast('Still no signal. Your changes stay saved on this phone.', 'warn');
+});
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/portal/sw.js', { scope: '/portal/' }).catch(() => { /* the app still works online */ });
+
+startApp({
+  offlineMe: () => offline.cachedValue('me'),
+  // Technicians and contractors work here; so can internal staff (to see what a tech sees). Anyone who can read jobs may sign in.
+  allow: (me) => (me.scopes?.includes('jobs:read') ? null : 'This login cannot read jobs, so the field app has nothing to show.'),
+  onReady: async (me) => {
+    state.me = me;
+    offline.remember('me', me);
+    offline.pruneCache();
+    renderSync();
+    const field = me.role === 'contractor' || me.role === 'technician';
+    // Links to internal tools are for office staff only.
+    $('#apps').hidden = field;
+    await offline.flush().catch(() => null);
+    const [codes, orgs] = await Promise.all([
+      offline.cachedGet('/usage-codes?active=true', 'codes').catch(() => ({ data: { items: [] } })),
+      me.role === 'contractor' ? offline.cachedGet('/orgs', 'orgs').catch(() => ({ data: { items: [] } })) : { data: { items: [] } },
+    ]);
+    state.codes = codes.data.items;
+    await loadLists().catch((err) => toast(describeError(err), 'err'));
+    const who = $('#whoami');
+    if (me.role === 'contractor') {
+      const org = orgs.data.items.find((o) => o.id === me.orgId);
+      who.textContent = org?.name ?? me.name;
+    } else {
+      const names = state.myCrews.map((c) => c.name).join(', ');
+      who.textContent = names ? `${me.name} · ${names}` : me.name;
+    }
+    await loadAlerts();
+    const linked = hashJob();
+    if (linked) openJob(linked);
+  },
+});

@@ -3,6 +3,7 @@ import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import Type from 'typebox';
 import { errorResponses, FreeObject, IfMatchHeader, Job, Key, Nullable } from '../api/schemas.js';
 import { preconditionRequired } from '../lib/errors.js';
+import { actorOf } from '../auth/principal.js';
 import { etag, parseIfMatch } from '../jobs/routes.js';
 import type { Ctx } from '../jobs/service.js';
 import * as svc from './service.js';
@@ -47,6 +48,7 @@ const AssignmentResult = Type.Object({ assignment: Assignment, conflicts: Type.A
 export async function schedulingRoutes(base: FastifyInstance) {
   const app = base.withTypeProvider<TypeBoxTypeProvider>();
   const ctx = (req: FastifyRequest): Ctx => ({ db: app.db, principal: req.principal!, requestId: req.id });
+  const who = (req: FastifyRequest) => ({ actor: actorOf(req.principal!), requestId: req.id });
   const read = { preHandler: app.requireScope('jobs:read') };
   const write = { preHandler: app.requireScope('jobs:write') };
   const config = { preHandler: app.requireScope('admin:config') };
@@ -75,16 +77,16 @@ export async function schedulingRoutes(base: FastifyInstance) {
       body: Type.Object({ key: Type.String({ pattern: '^[a-z][a-z0-9_-]*$' }), name: Type.String({ minLength: 1 }), orgId: Type.String(), department: Type.Optional(Nullable(Key)) }),
       response: { 201: Crew, ...errorResponses(400, 401, 403, 409, 422) },
     },
-  }, async (req, reply) => reply.code(201).send(svc.crewView(await svc.createCrew(app.db, req.body))));
+  }, async (req, reply) => reply.code(201).send(svc.crewView(await svc.createCrew(app.db, req.body, who(req)))));
 
   app.patch('/crews/:id', {
     ...config,
     schema: {
       tags, summary: 'Update a crew', params: Type.Object({ id: Type.String() }),
       body: Type.Object({ name: Type.Optional(Type.String()), department: Type.Optional(Nullable(Key)), active: Type.Optional(Type.Boolean()) }, { additionalProperties: false }),
-      response: { 200: Crew, ...errorResponses(401, 403, 404, 422) },
+      response: { 200: Crew, ...errorResponses(401, 403, 404, 409, 422) },
     },
-  }, async (req) => svc.crewView(await svc.updateCrew(app.db, req.params.id, req.body)));
+  }, async (req) => svc.crewView(await svc.updateCrew(app.db, req.params.id, req.body, who(req))));
 
   app.put('/crews/:id/members/:clientId', {
     ...config,
@@ -93,12 +95,12 @@ export async function schedulingRoutes(base: FastifyInstance) {
       body: Type.Object({ isLead: Type.Optional(Type.Boolean()) }),
       response: { 200: Crew, ...errorResponses(401, 403, 404, 409) },
     },
-  }, async (req) => svc.crewView(await svc.setCrewMember(app.db, req.params.id, req.params.clientId, req.body?.isLead ?? false)));
+  }, async (req) => svc.crewView(await svc.setCrewMember(app.db, req.params.id, req.params.clientId, req.body?.isLead ?? false, who(req))));
 
   app.delete('/crews/:id/members/:clientId', {
     ...config,
     schema: { tags, summary: 'Remove a crew member', params: Type.Object({ id: Type.String(), clientId: Type.String() }), response: { 200: Crew, ...errorResponses(401, 403, 404) } },
-  }, async (req) => svc.crewView(await svc.removeCrewMember(app.db, req.params.id, req.params.clientId)));
+  }, async (req) => svc.crewView(await svc.removeCrewMember(app.db, req.params.id, req.params.clientId, who(req))));
 
   // --- Assignments ----------------------------------------------------------
 
@@ -149,6 +151,7 @@ export async function schedulingRoutes(base: FastifyInstance) {
         estimatedMinutes: Type.Optional(Nullable(Type.Integer({ minimum: 1 }))),
         status: Type.Optional(AssignmentStatus),
         notes: Type.Optional(Nullable(Type.String())),
+        reassignOrg: Type.Optional(Type.Boolean({ description: 'With crewId: move the job to the new crew\'s org when it differs (otherwise 409 org_mismatch)' })),
       }, { additionalProperties: false }),
       response: { 200: AssignmentResult, ...errorResponses(400, 401, 403, 404, 409, 412, 428) },
     },

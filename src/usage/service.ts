@@ -326,6 +326,10 @@ export interface UsageQuery {
   to?: string;
   cursor?: string;
   limit?: number;
+  /** A client id, or `me`. */
+  submittedBy?: string;
+  /** `oldest` (default, for exports) or `newest` (for people reading their own list). */
+  order?: 'oldest' | 'newest';
 }
 
 /** Export across jobs, oldest first, cursor-paged by id. Contractors only ever see their org's entries. */
@@ -334,14 +338,20 @@ export async function listUsage(q: Queryable, p: Principal, f: UsageQuery) {
   if (org && f.orgId && f.orgId !== org) return { items: [], nextCursor: null };
   const limit = Math.min(f.limit ?? 200, 1000);
   const statuses = f.status ? f.status.split(',').map((s) => s.trim()) : ['submitted', 'approved', 'rejected'];
+  const submittedBy = f.submittedBy === 'me' ? p.clientId : f.submittedBy ?? null;
+  // In-house technicians see their own entries and their crews', not the whole company's.
+  const techOnly = p.role === 'technician' ? p.clientId : null;
+  const newest = f.order === 'newest';
   const { rows } = await q.query<UsageRow & { job_number: string }>(
     `SELECT u.*, j.number AS job_number FROM (${USAGE_SELECT}) u JOIN jobs j ON j.id = u.job_id
      WHERE u.status = ANY($1) AND ($2::text IS NULL OR u.org_id = $2) AND ($3::text IS NULL OR u.job_id = $3)
        AND ($4::text IS NULL OR u.code = $4) AND ($5::text IS NULL OR u.kind = $5)
        AND ($6::date IS NULL OR u.work_date::date >= $6) AND ($7::date IS NULL OR u.work_date::date <= $7)
-       AND ($8::text IS NULL OR u.id > $8)
-     ORDER BY u.id LIMIT $9`,
-    [statuses, org ?? f.orgId ?? null, f.jobId ?? null, f.code ?? null, f.kind ?? null, f.from ?? null, f.to ?? null, f.cursor ?? null, limit + 1],
+       AND ($8::text IS NULL OR (CASE WHEN $11 THEN u.id < $8 ELSE u.id > $8 END))
+       AND ($10::text IS NULL OR u.submitted_by = $10)
+       AND ($12::text IS NULL OR u.submitted_by = $12 OR u.crew_id IN (SELECT crew_id FROM crew_members WHERE client_id = $12))
+     ORDER BY CASE WHEN $11 THEN NULL ELSE u.id END ASC, u.id DESC LIMIT $9`,
+    [statuses, org ?? f.orgId ?? null, f.jobId ?? null, f.code ?? null, f.kind ?? null, f.from ?? null, f.to ?? null, f.cursor ?? null, limit + 1, submittedBy, newest, techOnly],
   );
   const page = rows.slice(0, limit);
   return {

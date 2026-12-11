@@ -97,8 +97,35 @@ export function enqueue(cmd) {
 }
 
 export function dismissRejected(id = null) {
+  const gone = id ? rejected().filter((r) => r.id === id) : rejected();
   write(REJECTED, id ? rejected().filter((r) => r.id !== id) : []);
+  // A refused photo stays on the phone until the tech dismisses it.
+  for (const r of gone) if (r.type === 'upload') store('readwrite', (st) => st.delete(r.id)).then(() => queuedUploads()).then(emit).catch(() => {});
   emit();
+}
+
+/** Put a refused upload back in the queue (e.g. after the job was reopened). */
+export async function retryUpload(id) {
+  const u = await store('readonly', (st) => st.get(id));
+  if (u) await store('readwrite', (st) => st.put({ ...u, refused: false }));
+  write(REJECTED, rejected().filter((r) => r.id !== id));
+  await queuedUploads();
+  emit();
+  return flush();
+}
+
+/** Where the phone is, best effort: a recent fix if there is one, never more than a few seconds' wait. Null without permission. */
+export function currentPoint() {
+  if (!navigator.geolocation) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const done = (v) => { clearTimeout(timer); resolve(v); };
+    const timer = setTimeout(() => resolve(null), 4000);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => done({ type: 'Point', coordinates: [Number(pos.coords.longitude.toFixed(6)), Number(pos.coords.latitude.toFixed(6))] }),
+      () => done(null),
+      { enableHighAccuracy: false, maximumAge: 120_000, timeout: 4000 },
+    );
+  });
 }
 
 let flushing = null;
@@ -171,16 +198,16 @@ async function store(mode, fn) {
 }
 
 export const queuedUploads = async (jobId = null) => {
-  const all = (await store('readonly', (s) => s.getAll())) ?? [];
+  const all = ((await store('readonly', (s) => s.getAll())) ?? []).filter((u) => !u.refused);
   uploadCount = all.length;
   return jobId ? all.filter((u) => u.jobId === jobId) : all;
 };
 
 /** Presign with the API, PUT the bytes straight to storage, then confirm. Throws on failure. */
-export async function uploadNow(jobId, file, kind, tag, capturedAt = new Date(file.lastModified || Date.now()).toISOString()) {
+export async function uploadNow(jobId, file, kind, tag, capturedAt = new Date(file.lastModified || Date.now()).toISOString(), location = null) {
   const contentType = file.type || 'application/octet-stream';
   const { data } = await api('POST', `/jobs/${jobId}/attachments`, {
-    kind, filename: file.name, contentType, sizeBytes: file.size, tags: tag ? [tag] : [], capturedAt,
+    kind, filename: file.name, contentType, sizeBytes: file.size, tags: tag ? [tag] : [], capturedAt, ...(location ? { location } : {}),
   }, { 'idempotency-key': crypto.randomUUID() });
   const put = await fetch(data.upload.url, { method: 'PUT', headers: data.upload.headers, body: file });
   if (!put.ok) throw Object.assign(new Error(`storage refused the upload (${put.status})`), { status: put.status });
@@ -190,9 +217,9 @@ export async function uploadNow(jobId, file, kind, tag, capturedAt = new Date(fi
 }
 
 /** Keep a file on the phone to upload when there is signal again. */
-export async function queueUpload(jobId, file, kind, tag, jobNumber) {
+export async function queueUpload(jobId, file, kind, tag, jobNumber, location = null) {
   await store('readwrite', (s) => s.put({
-    id: crypto.randomUUID(), jobId, jobNumber, kind, tag, name: file.name, type: file.type, blob: file,
+    id: crypto.randomUUID(), jobId, jobNumber, kind, tag, name: file.name, type: file.type, blob: file, location,
     capturedAt: new Date(file.lastModified || Date.now()).toISOString(), queuedAt: new Date().toISOString(),
   }));
   await queuedUploads();
@@ -203,16 +230,20 @@ async function flushUploads(out) {
   let done = 0;
   for (const u of await queuedUploads()) {
     try {
-      await uploadNow(u.jobId, new File([u.blob], u.name, { type: u.type }), u.kind, u.tag, u.capturedAt);
+      await uploadNow(u.jobId, new File([u.blob], u.name, { type: u.type }), u.kind, u.tag, u.capturedAt, u.location);
       done++;
+      await store('readwrite', (s) => s.delete(u.id));
     } catch (err) {
       if (isNetworkError(err) && !err.status) { markReachable(false); break; }
+      // Signed out, rate-limited, timeouts or a server/storage hiccup: keep the photo and try again next time.
+      if (!err.status || err.status === 401 || err.status === 408 || err.status === 429 || err.status >= 500) break;
+      // A definite no (job closed, not yours any more…): tell the tech, but keep the photo until they dismiss it.
       const refused = { id: u.id, type: 'upload', jobId: u.jobId, jobNumber: u.jobNumber, label: `Upload ${u.name}`,
-        error: { status: err.status ?? 0, code: err.body?.code ?? 'upload_failed', title: err.body?.title ?? err.message }, refusedAt: new Date().toISOString() };
+        error: { status: err.status, code: err.body?.code ?? 'upload_failed', title: err.body?.title ?? err.message }, refusedAt: new Date().toISOString() };
       write(REJECTED, [...rejected(), refused]);
       out.rejected.push(refused);
+      await store('readwrite', (s) => s.put({ ...u, refused: true }));
     }
-    await store('readwrite', (s) => s.delete(u.id));
   }
   await queuedUploads();
   return done;

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { caller, orgId, point, setupTestEnv, type Caller, type TestEnv } from './helpers.js';
+import { caller, makeCrew, orgId, point, setupTestEnv, slot, type Caller, type TestEnv } from './helpers.js';
 import { DROP_INSTALL_WORKFLOW } from '../src/seed/fiber.js';
 
 describe('platform guarantees', () => {
@@ -179,6 +179,10 @@ describe('platform guarantees', () => {
       const go = (c: Caller, t: string, input?: object) => c.req('POST', `/jobs/${id}/transitions`, { transition: t, input });
       const lead = await caller(env, 'department_lead', { scopes: ['jobs:read', 'jobs:write', 'jobs:transition'] });
 
+      const notYet = (await go(noc, 'dispatch')).json();
+      expect(notYet.details.failures.map((f: { guard: string }) => f.guard)).toEqual(['hasAssignment']);
+      const utility = (await admin.req('GET', '/orgs')).json().items.find((o: { key: string }) => o.key === 'utility').id;
+      await noc.req('POST', `/jobs/${id}/assignments`, { crewId: await makeCrew(env, admin, 'cut-crew', utility), ...slot(1) });
       expect((await go(noc, 'dispatch')).json()).toMatchObject({ stage: { key: 'dispatched' }, onHold: false });
       expect((await go(lead, 'arrive')).json().stage.key).toBe('on_site');
       const noForm = (await go(lead, 'begin_restoration', { cut_cause: 'dig_in', fiber_count: 144 })).json();

@@ -15,11 +15,11 @@ npm run db:up                 # PostGIS on 127.0.0.1:57010 and object storage on
 npm run db:seed               # migrations + fiber departments, job types, workflows, form templates
 npm run demo                  # optional: crews, logins, ~13 jobs around Austin, TX and a build project
 npm run client:create -- --name my-admin --role admin   # prints client_id / client_secret once
-npm run dev                   # API on http://127.0.0.1:57000: /docs, /board, /admin, /ops, /portal
+npm run dev                   # API on http://127.0.0.1:57000: /docs, /board, /admin, /ops, /setup, /portal
 npm run mock-systems          # optional: a mock 811 center and billing system on :57040 for the demo
 ```
 
-The demo script writes its logins to `.demo-credentials.json` (git-ignored, never printed). Sign in with `demo-dispatcher` on `/board`, `demo-admin` on `/admin` (workflows) and `/ops` (SLA, integrations, webhooks), and `demo-lonestar-tech` on `/portal`, the field app (a contractor tech; in-house techs use it too). The three pages share one sign-in per browser tab. After changing a seeded workflow, run `npm run db:seed -- --upgrade-workflows` to publish it as a new version; existing jobs stay on the version they started with.
+The demo script writes its logins to `.demo-credentials.json` (git-ignored, never printed). Sign in with `demo-dispatcher` on `/board`, `demo-admin` on `/admin` (workflows), `/setup` (people, crews, departments, companies) and `/ops` (SLA, integrations, webhooks), and `demo-lonestar-tech` on `/portal`, the field app (a contractor tech; in-house techs use it too). The pages share one sign-in per browser tab. After changing a seeded workflow, run `npm run db:seed -- --upgrade-workflows` to publish it as a new version; existing jobs stay on the version they started with.
 
 Get a token, then call the API:
 
@@ -44,7 +44,7 @@ curl -s -X PUT http://127.0.0.1:57000/jobs/by-external-ref/bss/SO-88231 \
 | Integration safety | `Idempotency-Key` on every mutation. `ETag` / `If-Match` optimistic concurrency (required on PATCH). Upsert by external id. |
 | Events | Append-only event log that serves as the audit trail, the change feed (`GET /events`) and the transactional outbox. Events use the CloudEvents 1.0 format. |
 | Webhooks | Signed per the [Standard Webhooks](https://www.standardwebhooks.com) spec. Retries with exponential backoff (about 3 h), then dead-letter, with a redeliver endpoint. |
-| Auth | OAuth2 client credentials (JWT), with scopes per resource and action. Roles are checked by workflow transitions. Contractors see only their org's jobs. Department leads and technicians act only in their own departments. |
+| Auth | OAuth2 client credentials (JWT), with scopes per resource and action. Roles are checked by workflow transitions. Contractors see only their org's jobs. Department leads act only on jobs in their own departments. Techs and contractors may edit only a job's notes and details, and techs only on jobs booked to their crew. They can put a job on hold and lift holds they added themselves; holds from the workflow or the office (such as an 811 locate) are cleared by the office or the integration. |
 
 ## What Phase 2 includes
 
@@ -82,6 +82,15 @@ curl -s -X PUT http://127.0.0.1:57000/jobs/by-external-ref/bss/SO-88231 \
 
 The demo creates the three integrations and two mock-backed subscriptions, and sends four BSS orders (one ignored, one failing for the replay demo). With `npm run mock-systems` running, order SO-DEMO-1001 goes through the 811 round trip on its own: locate request, ticket, partial answer, all marked, hold cleared, job ready. Secrets for this are in `.demo-integrations.json` (git-ignored).
 
+## Running it day to day (no API calls needed)
+
+| Who | Where | What |
+|---|---|---|
+| Admin | `/setup` | **People**: add a person (role, company, departments; permissions follow the role), with the sign-in secret shown once; edit, reset a secret, deactivate. An admin can't lock themselves out. **Crews**: add, rename, set department, add and remove members, make a lead, deactivate (refused while the crew has live bookings). **Departments** and **Companies**: add, rename, delete (refused, with the reason, while anything still uses them). Crew changes are in the audit log (`crew.created`, `crew.updated`). |
+| Admin | `/admin` | **+ New** workflow, blank or copied from another; it starts as a draft. **Retire** stops new jobs on a workflow (running jobs carry on) and switches its job types off; **Restore** undoes it. **Delete** only works for a workflow no job ever used. The **Job types** tab adds, edits, switches off and deletes job types, including their fields (JSON Schema). |
+| Dispatcher | `/board` | **+ New job** from a call: type, title, notes, address, a pin on the map, and any job fields. **T&M to review** approves or rejects time & materials in bulk; the job drawer does it one entry at a time, next to the job's history. Steps that only need job fields ask for them with typed inputs (dates, numbers, choices), and **Edit details** fills in any field. Moving work to another company's crew asks first, then moves the job. |
+| Field tech | `/portal` | Steps that need fields ask for them the same way. Forms with a list (OTDR fibers) get a row-per-fiber table. A job shows the office's notes, why QA or a lead sent it back, its details and recent history. **Can't finish…** puts the job on hold with a reason dispatch sees right away. Photos carry the phone's location, and a photo the server refuses stays on the phone until the tech retries or discards it. Today's and tomorrow's jobs are saved on the phone in the background, so they open with no signal. |
+
 ## Workflow actions: alert people, send work to other systems
 
 Workflows can alert people and hand work to other systems as part of a step, through two actions:
@@ -96,7 +105,7 @@ The seeded fiber workflows use them:
   - the booked crew is alerted when scheduled, when locates are marked, and when QA sends the job back;
   - the locate request goes to `onecall`;
   - closing sends the job to `billing`.
-- **Fiber cut:** dispatch and the NOC are alerted, `oncall` is paged on report, and the dispatched crew gets an emergency alert.
+- **Fiber cut:** dispatch and the NOC are alerted, `oncall` is paged on report, and the dispatched crew gets an emergency alert (Dispatch needs a crew booked first, so the alert always reaches someone).
 - **Build work:** accepted work is sent to `billing`.
 
 ## Integrating a service
@@ -116,7 +125,7 @@ Event types: `job.created`, `job.updated`, `job.assigned`, `job.stage_changed`, 
 ## Development
 
 ```bash
-npm test               # 106 tests against the jms_test database and a jms-test-attachments bucket
+npm test               # 120 tests against the jms_test database and a jms-test-attachments bucket
 npm run typecheck
 npm run build && npm start
 npm run openapi:export # writes openapi/openapi.json

@@ -1,8 +1,8 @@
 // Service worker for the field app: keeps the app's own files on the phone so it opens with no signal.
 // Network first (so a new version shows as soon as there is signal), falling back to the saved copy.
 // API calls are not touched here: the app caches its own data (offline.js) and queues changes.
-const CACHE = 'jms-field-shell-v1';
-const SHELL = ['/portal/', '/portal/portal.js', '/portal/offline.js', '/portal/portal.css', '/shared/app.js', '/shared/base.css'];
+const CACHE = 'jms-field-shell-v2';
+const SHELL = ['/portal/', '/portal/portal.js', '/portal/offline.js', '/portal/portal.css', '/shared/app.js', '/shared/fields.js', '/shared/base.css'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

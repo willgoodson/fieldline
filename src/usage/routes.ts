@@ -133,7 +133,7 @@ export async function usageRoutes(base: FastifyInstance) {
     ...read,
     schema: {
       tags, summary: 'Export time & materials across jobs (billing, contractor pay)',
-      description: 'Oldest first, paged with `cursor`. Filter `status=approved` for what is ready to bill or pay. Contractors only see their own org.',
+      description: 'Oldest first (or `order=newest`), paged with `cursor`. Filter `status=approved` for what is ready to bill or pay. Contractors only see their own org; technicians their own and their crews\' entries.',
       querystring: Type.Object({
         status: Type.Optional(Type.String({ description: 'Comma-separated: submitted, approved, rejected. Default: all three' })),
         orgId: Type.Optional(Type.String()),
@@ -144,6 +144,8 @@ export async function usageRoutes(base: FastifyInstance) {
         to: Type.Optional(DateOnly),
         cursor: Type.Optional(Type.String()),
         limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 1000 })),
+        submittedBy: Type.Optional(Type.String({ description: 'A client id, or `me`' })),
+        order: Type.Optional(Type.Union([Type.Literal('oldest'), Type.Literal('newest')], { description: 'Default oldest (exports); newest for reading lists' })),
       }),
       response: {
         200: Type.Object({ items: Type.Array(Type.Intersect([UsageEntry, Type.Object({ jobNumber: Type.String() })])), nextCursor: Nullable(Type.String()) }),

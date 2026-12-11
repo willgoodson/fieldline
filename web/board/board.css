@@ -68,3 +68,28 @@
 .route-list { margin: 8px 0; padding-left: 22px; display: grid; gap: 6px; }
 .route-list li { display: grid; }
 .route-list li.fixed .stop { color: var(--muted); }
+
+/* New job */
+.board-toolbar .spacer { flex: 1; }
+dialog.wide { width: min(640px, 96vw); }
+#new-job-form { display: grid; gap: 10px; }
+#new-job-form .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#new-job-form .row3 { display: grid; grid-template-columns: 2fr 1.2fr .6fr; gap: 8px; }
+#pick-map { height: 220px; border: 1px solid var(--line); border-radius: 8px; margin-top: 4px; }
+#new-job-form details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+#new-job-fields { margin-top: 8px; }
+a.btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; color: inherit; text-decoration: none; background: var(--panel); font-size: 13px; }
+.count-badge { background: #b42318; color: #fff; border-radius: 999px; padding: 0 7px; font-size: 11px; }
+.bad { color: #b42318; }
+.ok { color: #067647; }
+.section.history summary { cursor: pointer; }
+
+/* T&M review */
+.review-tools { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.review-tools .spacer { flex: 1; }
+.review-scroll { max-height: 55vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+.review-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.review-table th { position: sticky; top: 0; background: var(--panel); text-align: left; font-size: 12px; color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.review-table td { padding: 6px 8px; border-bottom: 1px solid #f2f4f7; vertical-align: top; }
+.review-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.review-table button.link { background: none; border: none; padding: 0; color: var(--accent); cursor: pointer; }

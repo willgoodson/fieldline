@@ -25,8 +25,21 @@ const pairs = (arr) => arr.map((x) => [x, humanize(x)]);
 
 // ---- Type catalogues: label, default, and form fields (custom forms are handled by name) ----
 
+/** Fields of the job types that use this workflow (all job types when none do yet): [key, label]. */
+function jobFieldOptions(lookups) {
+  const mine = lookups.jobTypes.filter((j) => j.workflowKey === lookups.workflowKey);
+  const seen = new Map();
+  for (const jt of mine.length ? mine : lookups.jobTypes) {
+    for (const [k, p] of Object.entries(jt.customFieldSchema?.properties ?? {})) {
+      if (!seen.has(k)) seen.set(k, `${p.title ?? k.replaceAll('_', ' ')}${mine.length ? '' : ` (${jt.name})`}`);
+    }
+  }
+  return [...seen];
+}
+
 const GUARDS = {
-  requiredFields: { label: 'Job fields filled in', make: () => ({ type: 'requiredFields', fields: ['title'] }), fields: [{ name: 'fields', label: 'Job fields (comma separated)', kind: 'csv' }] },
+  requiredFields: { label: 'Job fields filled in', make: (c) => ({ type: 'requiredFields', fields: [jobFieldOptions(c.lookups)[0]?.[0] ?? 'notes'] }), fields: [
+    { name: 'fields', label: 'Job fields that must be filled in (the step asks for any that are empty)', kind: 'multi', options: 'jobFields' }] },
   requiredInput: { label: 'Ask the person for input', make: () => ({ type: 'requiredInput', fields: ['reason'] }), fields: [{ name: 'fields', label: 'Inputs asked for (comma separated)', kind: 'csv' }] },
   noOpenHolds: { label: 'No open holds', make: () => ({ type: 'noOpenHolds' }), fields: [{ name: 'holdTypes', label: 'Only these hold types (comma separated, blank = all)', kind: 'csv' }] },
   tasksComplete: { label: 'All tasks done', make: () => ({ type: 'tasksComplete' }), fields: [
@@ -480,6 +493,7 @@ export function createVisualEditor({ host, deps }) {
     if (name === 'forms') return lookups.forms.map((f) => [f.key, f.name]);
     if (name === 'jobTypes') return lookups.jobTypes.map((j) => [j.key, j.name]);
     if (name === 'targets') return lookups.targets.map((t) => [t.key, t.name || t.key]);
+    if (name === 'jobFields') return jobFieldOptions(lookups);
     return name;
   };
 

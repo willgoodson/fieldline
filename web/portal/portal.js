@@ -3,6 +3,7 @@
 // The API scopes everything to the caller, so this page never filters for security, only for display.
 import { $, api, describeError, el, fmtDateTime, humanize, startApp, toast } from '/shared/app.js';
 import * as offline from './offline.js';
+import { askFields, failureText, fieldsFromSchema, fieldsStepNeeds, stepFieldSpecs } from '/shared/fields.js';
 
 const state = {
   me: null,
@@ -24,7 +25,8 @@ let openSeq = 0;
 const POLL_MS = 60_000;
 const DAY = 86_400_000;
 
-const today = () => new Date().toISOString().slice(0, 10);
+// The phone's own calendar date (not UTC: in the evening UTC is already tomorrow).
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const IMAGE_OR_DOC = 'image/jpeg,image/png,image/webp,image/heic,application/pdf';
 const fmtTime = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const dayStart = (offsetDays = 0) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + offsetDays); return d; };
@@ -76,6 +78,47 @@ async function loadLists() {
   state.updatedAt = work.at;
   $('#updated').textContent = state.stale ? `No signal · showing ${fmtTime(new Date(work.at).toISOString())}` : `Updated ${fmtTime(new Date(work.at).toISOString())}`;
   $('#updated').classList.toggle('stale', state.stale);
+  if (!state.stale) prefetchSoon();
+}
+
+/** The same requests openJob makes (same cache keys), so a job opens with no signal. */
+function jobRequests(jobId, jobType) {
+  return [
+    [`/jobs/${jobId}?include=transitions,holds`, `job:${jobId}`],
+    [`/jobs/${jobId}/dependencies`, `job:${jobId}:deps`],
+    [`/jobs/${jobId}/assignments`, `job:${jobId}:asg`],
+    [`/jobs/${jobId}/usage`, `job:${jobId}:usage`],
+    [`/jobs/${jobId}/attachments`, `job:${jobId}:atts`],
+    [`/jobs/${jobId}/forms`, `job:${jobId}:forms`],
+    [`/jobs/${jobId}/history?limit=500`, `job:${jobId}:history`],
+    [`/form-templates?jobType=${jobType}`, `templates:${jobType}`],
+    [`/job-types/${jobType}`, `jobtype:${jobType}`],
+  ];
+}
+
+let lastPrefetch = 0;
+/**
+ * With signal, save today's and tomorrow's booked jobs on the phone (at most every 10 minutes), so they open in a
+ * dead zone even if the tech never opened them. Quietly stops at the first network error.
+ */
+async function prefetchSoon() {
+  if (Date.now() - lastPrefetch < 10 * 60_000) return;
+  lastPrefetch = Date.now();
+  const until = dayStart(2).getTime();
+  const jobs = state.bookings.filter((b) => b.status !== 'cancelled' && b.status !== 'completed' && Date.parse(b.windowStart) < until)
+    .map((b) => b.job).filter((j, i, a) => a.findIndex((x) => x.id === j.id) === i).slice(0, 15);
+  const seenTypes = new Set();
+  try {
+    for (const j of jobs) {
+      const reqs = jobRequests(j.id, j.jobType).filter(([path]) => {
+        if (!path.startsWith('/form-templates') && !path.startsWith('/job-types')) return true;
+        if (seenTypes.has(path)) return false;
+        seenTypes.add(path);
+        return true;
+      });
+      await Promise.all(reqs.map(([path, key]) => offline.cachedGet(path, key).catch((err) => { if (err.offline) throw err; })));
+    }
+  } catch { /* lost signal part-way: what was saved stays saved */ }
 }
 
 /** Booking statuses tapped while offline show straight away, before the server has them. */
@@ -193,13 +236,13 @@ function renderJobs() {
 async function renderUsageList() {
   const status = $('#usage-filter').value;
   const [{ data }, rejected] = await Promise.all([
-    offline.cachedGet(`/usage?status=${status}&limit=500`),
-    offline.cachedGet('/usage?status=rejected&limit=500'),
+    offline.cachedGet(`/usage?status=${status}&order=newest&limit=200`),
+    offline.cachedGet('/usage?status=rejected&submittedBy=me&limit=200'),
   ]);
   const n = rejected.data.items.length;
   $('#rejected-count').hidden = n === 0;
   $('#rejected-count').textContent = n;
-  const recent = data.items.slice().reverse();
+  const recent = data.items;
   $('#usage-list').replaceChildren(...(recent.length
     ? recent.map((u) => el('li', {}, el('button', { type: 'button', onclick: () => openJob(u.jobId, { usageId: u.id }) },
       el('span', { class: 'top' }, el('span', {}, `${u.code} · ${u.quantity} ${u.unit}`), el('span', { class: `status-${u.status}` }, u.status)),
@@ -315,7 +358,10 @@ async function openJob(jobId, opts = {}) {
       offline.cachedGet(`/jobs/${jobId}/forms`, `job:${jobId}:forms`).then((r) => r.data.items),
     ]);
     const templates = (await offline.cachedGet(`/form-templates?jobType=${job.jobType}`, `templates:${job.jobType}`)).data.items;
+    const jobType = await offline.cachedGet(`/job-types/${job.jobType}`, `jobtype:${job.jobType}`).then((r) => r.data).catch(() => null);
+    const schema = jobType?.customFieldSchema;
     const queuedFiles = await offline.queuedUploads(jobId).catch(() => []);
+    const history = await offline.cachedGet(`/jobs/${jobId}/history?limit=500`, `job:${jobId}:history`).then((r) => r.data.events).catch(() => []);
     if (seq !== openSeq) return;
     if (quiet && detailDirty()) return;
     detail.replaceChildren(...[
@@ -329,9 +375,10 @@ async function openJob(jobId, opts = {}) {
         directionsLink(job, 'btn big'),
       ),
       slaHint(job),
+      notesBlock(job, schema, history),
       waitingBlock(job, queuedFiles),
       dependencyBlock(deps),
-      stepsBlock(job),
+      stepsBlock(job, schema),
       missingEvidenceBlock(job, templates),
       bookingsBlock(job, asg),
       filesBlock(job, atts, forms, templates),
@@ -351,6 +398,77 @@ async function openJob(jobId, opts = {}) {
     if (seq !== openSeq || quiet) return;
     detail.replaceChildren(backButton(), el('p', { class: 'error' }, describeError(err)));
   }
+}
+
+// Fields worth showing a tech up front: why the work came back, and how it should be done.
+const BACK_NOTES = ['qa_rejection_reason', 'review_notes', 'qa_notes', 'rejection_reason'];
+
+/** What the office wrote: the job notes, why it came back (if it did), the job's details, and its recent history. */
+function notesBlock(job, schema, history) {
+  const specs = schema ? fieldsFromSchema(schema) : [];
+  const label = (k) => specs.find((f) => f.name === k)?.label ?? humanize(k);
+  const show = (k, v) => {
+    const f = specs.find((x) => x.name === k);
+    if (typeof v === 'boolean') return v ? 'Yes' : 'No';
+    if (f?.type === 'datetime') return fmtDateTime(v);
+    if (f?.type === 'enum') return humanize(String(v));
+    if (typeof v === 'object') return Array.isArray(v) ? `${v.length} item(s)` : '…';
+    return String(v);
+  };
+  const cd = job.customData ?? {};
+  const BACK_LABELS = { qa_rejection_reason: 'QA sent this back', review_notes: 'Review notes', qa_notes: 'QA notes', rejection_reason: 'Sent back' };
+  const back = BACK_NOTES.filter((k) => cd[k]).map((k) => el('div', { class: 'blocker' }, el('strong', {}, `${BACK_LABELS[k] ?? label(k)}: `), String(cd[k])));
+  const details = Object.entries(cd).filter(([k, v]) => !BACK_NOTES.includes(k) && v !== null && v !== '' && k !== 'cancel_reason');
+  const recent = history.filter((e) => ['job.stage_changed', 'hold.added', 'hold.cleared', 'job.created'].includes(e.type)).slice(-5).reverse();
+  const what = (e) => (e.type === 'job.stage_changed' ? `${humanize(e.data.transition)} → ${humanize(e.data.to)}`
+    : e.type === 'hold.added' ? `On hold: ${humanize(e.data.hold?.type)}${e.data.hold?.reason ? ` (${e.data.hold.reason})` : ''}`
+      : e.type === 'hold.cleared' ? `Hold lifted: ${humanize(e.data.hold?.type)}` : 'Job created');
+  if (!job.description && !back.length && !details.length && !recent.length) return null;
+  return block('About this job', null,
+    ...back,
+    job.description ? el('p', { class: 'job-notes' }, job.description) : null,
+    details.length ? el('dl', { class: 'kv' }, ...details.flatMap(([k, v]) => [el('dt', {}, label(k)), el('dd', {}, show(k, v))])) : null,
+    recent.length ? el('details', {}, el('summary', { class: 'muted small' }, 'Recent history'),
+      el('ul', { class: 'history' }, recent.map((e) => el('li', {}, el('span', { class: 'muted small' }, `${fmtDateTime(e.time)} · ${e.data?.actor?.name ?? 'system'}: `), what(e))))) : null);
+}
+
+const PROBLEMS = [
+  ['customer_unavailable', 'Customer not home / not available'],
+  ['no_access', "Can't get access (gate, dog, locked)"],
+  ['material_backorder', 'Missing material'],
+  ['safety_issue', 'Unsafe to work'],
+  ['weather', 'Weather'],
+  ['needs_engineering', 'Needs engineering / different plan'],
+  ['other', 'Something else'],
+];
+
+/** "Can't finish": put the job on hold with a reason dispatch can act on. Queues offline like everything else. */
+async function reportProblem(job) {
+  const values = await askFields(`${job.number}: can't finish`, [
+    { name: 'type', label: "What's stopping you?", type: 'enum', options: PROBLEMS.map(([k]) => k), optionLabels: Object.fromEntries(PROBLEMS), required: true },
+    { name: 'reason', label: 'Details for dispatch', type: 'textarea', required: true },
+  ], { okLabel: 'Put on hold', intro: 'Dispatch sees this right away. You can lift the hold yourself once it is sorted.' });
+  if (!values) return;
+  const payload = { type: values.type, reason: values.reason };
+  try {
+    const how = await doOrQueue(job, () => api('POST', `/jobs/${job.id}/holds`, payload),
+      { type: 'addHold', payload, label: `On hold: ${humanize(values.type)}` }, 'The hold');
+    if (how === 'done') toast(`${job.number} is on hold: dispatch can see why`);
+  } catch (err) {
+    toast(describeError(err), 'err');
+  }
+  await Promise.all([loadLists(), openJob(job.id)]);
+}
+
+async function liftHold(job, h) {
+  try {
+    const how = await doOrQueue(job, () => api('POST', `/jobs/${job.id}/holds/clear`, { holdIds: [h.id] }),
+      { type: 'clearHolds', payload: { holdIds: [h.id] }, label: `Hold lifted: ${humanize(h.type)}` }, 'Lifting the hold');
+    if (how === 'done') toast('Hold lifted');
+  } catch (err) {
+    toast(describeError(err), 'err');
+  }
+  await Promise.all([loadLists(), openJob(job.id)]);
 }
 
 function block(title, action, ...content) {
@@ -374,21 +492,25 @@ function dependencyBlock(deps) {
 const NOT_MINE = ['scope', 'role', 'org', 'department'];
 const myTransitions = (job) => job.transitions.filter((t) => !t.failures.some((f) => NOT_MINE.includes(f.guard)));
 
-function stepsBlock(job) {
+function stepsBlock(job, schema) {
   const holds = job.holds.filter((h) => h.open);
   const steps = myTransitions(job).map((t) => {
-    const onlyInput = !t.allowed && t.failures.every((f) => f.guard === 'requiredInput');
+    const onlyInput = !!fieldsStepNeeds(t);
     const can = t.allowed || onlyInput;
     const queued = offline.pendingFor(job.id).some((c) => c.type === 'transition' && c.payload.transition === t.key);
     return el('div', { class: `transition${t.allowed ? ' allowed' : ''}` },
       el('strong', {}, t.name),
       queued ? el('button', { class: 'big', type: 'button', disabled: true }, 'Saved · waiting for signal')
-        : can ? el('button', { class: 'primary big', type: 'button', onclick: () => runTransition(job, t) }, onlyInput ? `${t.name}…` : t.name)
-        : el('ul', { class: 'why' }, el('li', { class: 'muted' }, 'Not yet:'), t.failures.map((f) => el('li', {}, f.message))),
+        : can ? el('button', { class: 'primary big', type: 'button', onclick: () => runTransition(job, t, schema) }, onlyInput ? `${t.name}…` : t.name)
+        : el('ul', { class: 'why' }, el('li', { class: 'muted' }, 'Not yet:'), t.failures.map((f) => el('li', {}, failureText(f, schema)))),
+      onlyInput && !queued ? el('p', { class: 'muted small' }, t.failures.map((f) => failureText(f, schema)).join('; ')) : null,
     );
   });
-  return block('What to do next', null,
-    holds.length ? el('div', { class: 'blocker' }, `On hold: ${holds.map((h) => `${humanize(h.type)}${h.reason ? ` (${h.reason})` : ''}`).join('; ')}`) : null,
+  const closed = ['done', 'cancelled'].includes(job.stage.category);
+  return block('What to do next', closed ? null : el('button', { type: 'button', class: 'small', onclick: () => reportProblem(job) }, "Can't finish…"),
+    ...holds.map((h) => el('div', { class: 'blocker hold-row' },
+      el('span', {}, `On hold: ${humanize(h.type)}${h.reason ? ` (${h.reason})` : ''}`),
+      h.createdBy === state.me.clientId ? el('button', { type: 'button', class: 'small', onclick: () => liftHold(job, h) }, 'Lift hold') : null)),
     steps.length ? el('div', { class: 'steps' }, steps) : el('p', { class: 'muted' }, 'Nothing for you to do on this job right now.'));
 }
 
@@ -444,11 +566,11 @@ async function doOrQueue(job, now, command, savedMsg) {
   }
 }
 
-async function runTransition(job, t) {
+async function runTransition(job, t, schema) {
   let input;
-  const missing = t.failures.filter((f) => f.guard === 'requiredInput').flatMap((f) => f.details?.missing ?? []);
-  if (missing.length) {
-    input = await askFields(t.name, missing.map((name) => ({ name, label: humanize(name), type: 'text', required: true })));
+  const needs = fieldsStepNeeds(t);
+  if (needs?.length) {
+    input = await askFields(t.name, stepFieldSpecs(needs, schema), { initial: job.customData, okLabel: t.name });
     if (!input) return;
   }
   try {
@@ -542,14 +664,16 @@ async function download(id) {
 
 /** Upload now; with no signal, keep the file on the phone and upload it when signal is back. */
 async function uploadFile(job, file, kind, tag) {
+  const location = kind === 'photo' ? await offline.currentPoint() : null;
   try {
-    await offline.uploadNow(job.id, file, kind, tag);
+    await offline.uploadNow(job.id, file, kind, tag, undefined, location);
     toast(`Uploaded ${file.name}`);
   } catch (err) {
-    if (offline.isNetworkError(err) && !err.status) {
+    const retryLater = (offline.isNetworkError(err) && !err.status) || err.status === 408 || err.status === 429 || err.status >= 500;
+    if (retryLater) {
       try {
-        await offline.queueUpload(job.id, file, kind, tag, job.number);
-        toast(`No signal. ${file.name} is saved on this phone and will upload automatically.`, 'warn');
+        await offline.queueUpload(job.id, file, kind, tag, job.number, location);
+        toast(err.status ? `${file.name} couldn't upload right now; it's saved on this phone and will retry.` : `No signal. ${file.name} is saved on this phone and will upload automatically.`, 'warn');
       } catch {
         toast(`${file.name}: no signal, and this phone cannot store it for later. Try again with signal.`, 'err');
       }
@@ -562,62 +686,11 @@ async function uploadFile(job, file, kind, tag) {
 // Forms (rendered from the template's JSON Schema)
 // ---------------------------------------------------------------------------
 
-function fieldsFromSchema(schema, ui = {}) {
-  const labels = ui.labels ?? {};
-  const required = new Set(schema.required ?? []);
-  return Object.entries(schema.properties ?? {}).map(([name, p]) => {
-    const label = labels[name] ?? humanize(name);
-    if (p.type === 'boolean') return { name, label, type: 'boolean', required: required.has(name) };
-    if (p.enum) return { name, label, type: 'enum', options: p.enum, required: required.has(name) };
-    if (p.type === 'number' || p.type === 'integer') return { name, label, type: p.type, required: required.has(name), min: p.minimum, max: p.maximum };
-    if (p.type === 'array' || p.type === 'object') return { name, label: `${label} (JSON)`, type: 'json', required: required.has(name) };
-    return { name, label, type: ui.widgets?.[name] === 'textarea' ? 'textarea' : 'text', required: required.has(name) };
-  });
-}
-
-/** Opens a generated form and resolves with its values, or null if cancelled. */
-function askFields(title, fields) {
-  const dialog = $('#form-dialog');
-  const form = $('#dynamic-form');
-  $('#form-title').textContent = title;
-  $('#form-error').textContent = '';
-  $('#form-fields').replaceChildren(...fields.map((f) => {
-    if (f.type === 'boolean') return el('label', { class: 'check' }, el('input', { type: 'checkbox', name: f.name }), f.label);
-    if (f.type === 'enum') return el('label', {}, f.label, el('select', { name: f.name, required: f.required }, el('option', { value: '' }, '—'), f.options.map((o) => el('option', { value: JSON.stringify(o) }, String(o)))));
-    if (f.type === 'textarea' || f.type === 'json') return el('label', {}, f.label, el('textarea', { name: f.name, rows: f.type === 'json' ? 4 : 2, required: f.required }));
-    return el('label', {}, f.label, el('input', { name: f.name, type: f.type === 'text' ? 'text' : 'number', step: f.type === 'integer' ? 1 : 'any', min: f.min, max: f.max, required: f.required }));
-  }));
-  return new Promise((resolve) => {
-    form.onsubmit = (e) => {
-      if (e.submitter?.value !== 'ok') return;
-      e.preventDefault();
-      const values = {};
-      try {
-        for (const f of fields) {
-          const input = form.elements[f.name];
-          if (f.type === 'boolean') values[f.name] = input.checked;
-          else if (input.value === '') continue;
-          else if (f.type === 'enum') values[f.name] = JSON.parse(input.value);
-          else if (f.type === 'number' || f.type === 'integer') values[f.name] = Number(input.value);
-          else if (f.type === 'json') values[f.name] = JSON.parse(input.value);
-          else values[f.name] = input.value;
-        }
-      } catch {
-        $('#form-error').textContent = 'A JSON field is not valid JSON.';
-        return;
-      }
-      dialog.close();
-      resolve(values);
-    };
-    dialog.onclose = () => resolve(null);
-    dialog.showModal();
-  });
-}
-
 async function fillForm(job, template) {
-  const data = await askFields(template.name, fieldsFromSchema(template.schema, template.ui));
+  const data = await askFields(template.name, fieldsFromSchema(template.schema, template.ui), { okLabel: 'Submit' });
   if (!data) return;
-  const payload = { templateKey: template.key, templateVersion: template.version, data, capturedAt: new Date().toISOString(), clientSubmissionId: crypto.randomUUID() };
+  const location = await offline.currentPoint();
+  const payload = { templateKey: template.key, templateVersion: template.version, data, capturedAt: new Date().toISOString(), clientSubmissionId: crypto.randomUUID(), ...(location ? { location } : {}) };
   try {
     const how = await doOrQueue(job, () => api('POST', `/jobs/${job.id}/forms`, payload),
       { type: 'submitForm', payload, label: `Form: ${template.name}` }, `“${template.name}”`);
@@ -643,7 +716,7 @@ function usageBlock(job, usage) {
         el('td', {}, `${u.quantity} ${u.unit}`),
         el('td', {}, u.worker ?? ''),
         el('td', { class: `status-${u.status}` }, u.status, u.status === 'rejected' ? el('div', { class: 'small' }, u.reviewNote) : null),
-        el('td', {}, u.status === 'approved' ? '' : el('button', { class: 'small', type: 'button', onclick: () => editUsage(job, u) }, u.status === 'rejected' ? 'Fix' : 'Edit')),
+        el('td', {}, u.status === 'approved' || u.submittedBy !== state.me.clientId ? '' : el('button', { class: 'small', type: 'button', onclick: () => editUsage(job, u) }, u.status === 'rejected' ? 'Fix' : 'Edit')),
       )))))
     : el('p', { class: 'muted' }, 'No entries yet. Record labor, equipment, materials and footage as you go.'));
 }
@@ -761,17 +834,22 @@ function renderSync(st = offline.status()) {
   box.replaceChildren(...(refused.length ? [
     el('div', { class: 'rej-head' },
       el('strong', {}, `${refused.length} change${refused.length === 1 ? ' was' : 's were'} not accepted`),
-      el('button', { type: 'button', class: 'small', onclick: () => offline.dismissRejected() }, 'Dismiss all')),
+      el('button', { type: 'button', class: 'small', onclick: () => {
+        if (!refused.some((r) => r.type === 'upload') || confirm('Dismiss all? Photos that were never uploaded are deleted from the phone.')) offline.dismissRejected();
+      } }, 'Dismiss all')),
     el('ul', {}, refused.map((r) => el('li', {},
       el('button', { type: 'button', class: 'link', onclick: () => r.jobId && openJob(r.jobId) }, `${r.jobNumber ? `${r.jobNumber}: ` : ''}${r.label ?? humanize(r.type)}`),
       el('span', { class: 'muted small' }, ` — ${refusalText(r.error)}`),
-      el('button', { type: 'button', class: 'small', 'aria-label': 'Dismiss', onclick: () => offline.dismissRejected(r.id) }, '✕')))),
+      r.type === 'upload' ? el('button', { type: 'button', class: 'small', title: 'The photo is still on this phone', onclick: () => offline.retryUpload(r.id) }, 'Try again') : null,
+      el('button', { type: 'button', class: 'small', 'aria-label': r.type === 'upload' ? 'Discard photo' : 'Dismiss', title: r.type === 'upload' ? 'Delete it from this phone' : 'Dismiss', onclick: () => {
+        if (r.type !== 'upload' || confirm('Delete this photo from the phone? It was never uploaded.')) offline.dismissRejected(r.id);
+      } }, '✕')))),
   ] : []));
 }
 
 /** Plain words for why the server refused something done offline. */
 function refusalText(e = {}) {
-  if (e.code === 'not_assigned') return 'this job is no longer booked to your crew';
+  if (e.code === 'not_assigned') return "this job isn't booked to your crew (it was moved, or never booked to you); ask dispatch";
   if (e.code === 'guard_failed' || e.details?.failures) return `the job was not ready: ${(e.details?.failures ?? []).map((f) => f.message).join('; ') || e.title}`;
   if (e.code === 'invalid_status_change') return `the booking had already moved on (${e.title})`;
   if (e.status === 412) return 'someone changed it while you were offline; open the job to see the latest and try again';

@@ -1,6 +1,6 @@
-import { withTx, type Queryable, type Tx } from '../db/pool.js';
+import { withTx, type Db, type Queryable, type Tx } from '../db/pool.js';
 import { actorOf, orgScope, type Principal } from '../auth/principal.js';
-import { emitEvent } from '../events/emit.js';
+import { emitEvent, type Actor } from '../events/emit.js';
 import { newId } from '../lib/ids.js';
 import { badRequest, conflict, forbidden, notFound, preconditionFailed } from '../lib/errors.js';
 import { isTerminal } from '../workflow/definition.js';
@@ -95,39 +95,82 @@ export async function getCrew(q: Queryable, id: string, p?: Principal): Promise<
   return crew;
 }
 
-export async function createCrew(q: Queryable, input: { key: string; name: string; orgId: string; department?: string | null }) {
-  const id = newId('crw');
-  await q.query('INSERT INTO crews (id, key, name, org_id, department) VALUES ($1, $2, $3, $4, $5)', [id, input.key, input.name, input.orgId, input.department ?? null]);
-  return getCrew(q, id);
+/** Who did it, for the audit trail. */
+interface Who { actor: Actor; requestId?: string }
+
+const crewEvent = async (tx: Tx, type: 'crew.created' | 'crew.updated', crewId: string, who: Who, extra: Record<string, unknown> = {}) => {
+  const crew = await getCrew(tx, crewId);
+  await emitEvent(tx, { type, subject: `crew:${crewId}`, actor: who.actor, requestId: who.requestId, data: { crew: crewView(crew), ...extra } });
+  return crew;
+};
+
+export async function createCrew(db: Db, input: { key: string; name: string; orgId: string; department?: string | null }, who: Who) {
+  return withTx(db, async (tx) => {
+    const id = newId('crw');
+    try {
+      await tx.query('INSERT INTO crews (id, key, name, org_id, department) VALUES ($1, $2, $3, $4, $5)', [id, input.key, input.name, input.orgId, input.department ?? null]);
+    } catch (err) {
+      if ((err as { code?: string }).code === '23505') throw conflict('already_exists', `crew '${input.key}' already exists`);
+      throw err;
+    }
+    return crewEvent(tx, 'crew.created', id, who);
+  });
 }
 
-export async function updateCrew(q: Queryable, id: string, patch: { name?: string; department?: string | null; active?: boolean }) {
-  const { rowCount } = await q.query(
-    `UPDATE crews SET name = COALESCE($2, name), department = CASE WHEN $5 THEN $3 ELSE department END, active = COALESCE($4, active) WHERE id = $1`,
-    [id, patch.name ?? null, patch.department ?? null, patch.active ?? null, patch.department !== undefined],
-  );
-  if (!rowCount) throw notFound('Crew');
-  return getCrew(q, id);
+export async function updateCrew(db: Db, id: string, patch: { name?: string; department?: string | null; active?: boolean }, who: Who) {
+  return withTx(db, async (tx) => {
+    const before = await getCrew(tx, id);
+    if (patch.active === false && before.active) {
+      // A crew that is switched off disappears from the board, and its bookings with it: move them first.
+      const { rows } = await tx.query<{ number: string }>(
+        `SELECT j.number FROM assignments a JOIN jobs j ON j.id = a.job_id
+         WHERE a.crew_id = $1 AND a.status IN ('scheduled', 'en_route', 'on_site') ORDER BY a.window_start LIMIT 20`,
+        [id],
+      );
+      if (rows.length) {
+        throw conflict('crew_has_bookings', `${before.name} still has ${rows.length === 20 ? '20+' : rows.length} live booking(s) (${rows.slice(0, 5).map((r) => r.number).join(', ')}${rows.length > 5 ? '…' : ''}). Move or cancel them on the dispatch board first.`, { jobs: rows.map((r) => r.number) });
+      }
+    }
+    await tx.query(
+      `UPDATE crews SET name = COALESCE($2, name), department = CASE WHEN $5 THEN $3 ELSE department END, active = COALESCE($4, active) WHERE id = $1`,
+      [id, patch.name ?? null, patch.department ?? null, patch.active ?? null, patch.department !== undefined],
+    );
+    const changes: Record<string, { from: unknown; to: unknown }> = {};
+    if (patch.name !== undefined && patch.name !== before.name) changes.name = { from: before.name, to: patch.name };
+    if (patch.department !== undefined && patch.department !== before.department) changes.department = { from: before.department, to: patch.department };
+    if (patch.active !== undefined && patch.active !== before.active) changes.active = { from: before.active, to: patch.active };
+    if (!Object.keys(changes).length) return before;
+    return crewEvent(tx, 'crew.updated', id, who, { changes });
+  });
 }
 
-export async function setCrewMember(q: Queryable, crewId: string, clientId: string, isLead: boolean) {
-  const crew = await getCrew(q, crewId);
-  const { rows } = await q.query<{ role: string; org_id: string | null }>('SELECT role, org_id FROM api_clients WHERE id = $1', [clientId]);
-  const client = rows[0];
-  if (!client) throw notFound('Client');
-  if (client.role === 'contractor' && client.org_id !== crew.org_id) throw conflict('org_mismatch', "a contractor can only join their own org's crews");
-  await q.query(
-    `INSERT INTO crew_members (crew_id, client_id, is_lead) VALUES ($1, $2, $3)
-     ON CONFLICT (crew_id, client_id) DO UPDATE SET is_lead = EXCLUDED.is_lead`,
-    [crewId, clientId, isLead],
-  );
-  return getCrew(q, crewId);
+export async function setCrewMember(db: Db, crewId: string, clientId: string, isLead: boolean, who: Who) {
+  return withTx(db, async (tx) => {
+    const crew = await getCrew(tx, crewId);
+    const { rows } = await tx.query<{ role: string; org_id: string | null; name: string; active: boolean }>('SELECT role, org_id, name, active FROM api_clients WHERE id = $1', [clientId]);
+    const client = rows[0];
+    if (!client) throw notFound('Client');
+    if (client.role === 'contractor' && client.org_id !== crew.org_id) throw conflict('org_mismatch', "a contractor can only join their own org's crews");
+    if (!client.active) throw conflict('client_inactive', `${client.name} is deactivated`);
+    const was = crew.members.find((m) => m.clientId === clientId);
+    if (was && was.isLead === isLead) return crew;
+    await tx.query(
+      `INSERT INTO crew_members (crew_id, client_id, is_lead) VALUES ($1, $2, $3)
+       ON CONFLICT (crew_id, client_id) DO UPDATE SET is_lead = EXCLUDED.is_lead`,
+      [crewId, clientId, isLead],
+    );
+    return crewEvent(tx, 'crew.updated', crewId, who, { member: { clientId, name: client.name, change: was ? (isLead ? 'made_lead' : 'lead_removed') : 'added' } });
+  });
 }
 
-export async function removeCrewMember(q: Queryable, crewId: string, clientId: string) {
-  const { rowCount } = await q.query('DELETE FROM crew_members WHERE crew_id = $1 AND client_id = $2', [crewId, clientId]);
-  if (!rowCount) throw notFound('Crew member');
-  return getCrew(q, crewId);
+export async function removeCrewMember(db: Db, crewId: string, clientId: string, who: Who) {
+  return withTx(db, async (tx) => {
+    const { rows } = await tx.query<{ name: string }>(
+      `DELETE FROM crew_members m USING api_clients c WHERE m.crew_id = $1 AND m.client_id = $2 AND c.id = m.client_id RETURNING c.name`, [crewId, clientId],
+    );
+    if (!rows[0]) throw notFound('Crew member');
+    return crewEvent(tx, 'crew.updated', crewId, who, { member: { clientId, name: rows[0].name, change: 'removed' } });
+  });
 }
 
 async function isCrewMember(q: Queryable, crewId: string, clientId: string): Promise<boolean> {
@@ -209,6 +252,8 @@ export interface UpdateAssignmentInput {
   estimatedMinutes?: number | null;
   status?: AssignmentStatus;
   notes?: string | null;
+  /** Moving to a crew from a different org moves the job to that org too (as when booking). */
+  reassignOrg?: boolean;
 }
 
 export async function getAssignment(q: Queryable, id: string, p: Principal): Promise<AssignmentRow> {
@@ -218,9 +263,14 @@ export async function getAssignment(q: Queryable, id: string, p: Principal): Pro
   return rows[0];
 }
 
-export async function updateAssignment(ctx: Ctx, id: string, patch: UpdateAssignmentInput, expectedVersion?: number) {
+export function updateAssignment(ctx: Ctx, id: string, patch: UpdateAssignmentInput, expectedVersion?: number) {
+  return withTx(ctx.db, (tx) => updateAssignmentTx(ctx, tx, id, patch, expectedVersion));
+}
+
+/** updateAssignment inside a caller's transaction (e.g. re-timing a whole day at once). */
+export async function updateAssignmentTx(ctx: Ctx, tx: Tx, id: string, patch: UpdateAssignmentInput, expectedVersion?: number) {
   const p = ctx.principal;
-  return withTx(ctx.db, async (tx) => {
+  {
     const { rows } = await tx.query<AssignmentRow>('SELECT * FROM assignments WHERE id = $1 FOR UPDATE', [id]);
     const current = rows[0];
     if (!current) throw notFound('Assignment');
@@ -228,7 +278,7 @@ export async function updateAssignment(ctx: Ctx, id: string, patch: UpdateAssign
     if (expectedVersion !== undefined && expectedVersion !== current.version) {
       throw preconditionFailed(`assignment is at version ${current.version}, request expected ${expectedVersion}`, { currentVersion: current.version });
     }
-    const planning = ['crewId', 'windowStart', 'windowEnd', 'estimatedMinutes'].some((k) => k in patch);
+    const planning = ['crewId', 'windowStart', 'windowEnd', 'estimatedMinutes', 'reassignOrg'].some((k) => k in patch);
     if (!PLANNERS.has(p.role)) {
       // Crew members report progress on their own bookings; they cannot re-plan them.
       if (planning) throw forbidden('only planners can move or re-crew an assignment');
@@ -244,7 +294,15 @@ export async function updateAssignment(ctx: Ctx, id: string, patch: UpdateAssign
       const crew = await getCrew(tx, patch.crewId);
       const job = await fetchJob(tx, current.job_id);
       if (!crew.active) throw conflict('crew_inactive', `crew '${crew.key}' is inactive`);
-      if (job.assigned_org_id && job.assigned_org_id !== crew.org_id) throw conflict('org_mismatch', "the new crew belongs to a different org than the job");
+      if (job.assigned_org_id !== crew.org_id) {
+        if (job.assigned_org_id && !patch.reassignOrg) {
+          throw conflict('org_mismatch', "the new crew belongs to a different org than the job; pass reassignOrg: true to move the job to the crew's org", {
+            jobOrgId: job.assigned_org_id, crewOrgId: crew.org_id,
+          });
+        }
+        await tx.query('UPDATE jobs SET assigned_org_id = $2, version = version + 1, updated_at = now() WHERE id = $1', [job.id, crew.org_id]);
+        await ev(ctx, tx, 'job.assigned', job.id, { job: jobView(await fetchJob(tx, job.id)), assignedOrgId: crew.org_id, previousOrgId: job.assigned_org_id });
+      }
     }
     const [start, end] = parseWindow(patch.windowStart ?? current.window_start.toISOString(), patch.windowEnd ?? current.window_end.toISOString());
 
@@ -268,7 +326,7 @@ export async function updateAssignment(ctx: Ctx, id: string, patch: UpdateAssign
       await ev(ctx, tx, next.status === 'cancelled' ? 'assignment.cancelled' : 'assignment.updated', next.job_id, { assignment: after, changes, conflicts });
     }
     return { assignment: next, conflicts };
-  });
+  }
 }
 
 export async function listJobAssignments(q: Queryable, jobId: string, p: Principal) {

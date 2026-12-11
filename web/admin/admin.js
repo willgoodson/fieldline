@@ -190,15 +190,28 @@ function jobTypesNote(w) {
   return names.length === 1 && norm(names[0]).startsWith(norm(w.name)) ? '' : `Used for ${names.join(', ')}`;
 }
 
+/** 'published' | 'retired' | 'draft-only': where a workflow stands as a whole. */
+function lifecycle(w) {
+  if (w.versions.some((v) => v.status === 'published')) return 'published';
+  if (w.versions.some((v) => v.status === 'retired')) return 'retired';
+  return 'draft-only';
+}
+
 function renderLists() {
+  if (!state.workflows.length) {
+    $('#workflows').replaceChildren(el('li', { class: 'muted small' }, 'No workflows yet. Create one with + New.'));
+    return;
+  }
   $('#workflows').replaceChildren(...state.workflows.map((w) => {
     const published = w.versions.filter((v) => v.status === 'published');
     const hasDraft = w.versions.some((v) => v.status === 'draft');
-    const note = jobTypesNote(w);
+    const stage = lifecycle(w);
+    const note = stage === 'retired' ? '' : jobTypesNote(w);
+    const status = stage === 'retired' ? 'retired' : `${published.length ? `v${published.at(-1).version}` : 'not published yet'}${hasDraft ? ' · draft' : ''}`;
     return el('li', {}, el('button', {
       type: 'button', 'aria-current': String(w.key === state.key), onclick: () => openWorkflow(w.key),
     }, w.name,
-    el('span', { class: 'meta' }, `${published.length ? `v${published.at(-1).version}` : 'not published'}${hasDraft ? ' · draft' : ''}`),
+    el('span', { class: `meta${stage === 'retired' ? ' retired' : ''}` }, status),
     note ? el('span', { class: 'meta' }, note) : null));
   }));
 }
@@ -218,22 +231,223 @@ async function selectWorkflow(key, prefer) {
   state.lastDryRun = null;
   const wf = state.workflows.find((w) => w.key === key);
   state.versions = wf.versions;
-  const published = wf.versions.filter((v) => v.status === 'published');
+  const published = wf.versions.filter((v) => v.status !== 'draft'); // published or retired: both can be viewed
   const hasDraft = wf.versions.some((v) => v.status === 'draft');
   // The draft lives in the Edit draft tab; the Version list only offers it when nothing is published yet.
   if (prefer === 'draft' && published.length) prefer = undefined;
   state.selected = prefer ?? published.at(-1)?.version ?? (hasDraft ? 'draft' : null);
+  renderLifecycle(wf);
+  if (state.lookups.departments.length) visual.setLookups({ ...state.lookups, jobTypes: state.jobTypes, workflowKey: key });
   renderLists();
   $('#empty').hidden = true;
   $('#detail').hidden = false;
   $('#wf-title').textContent = wf.name;
   $('#wf-sub').textContent = key; // job types are already shown under the name in the list
   $('#version').replaceChildren(
-    ...published.map((v) => el('option', { value: v.version, selected: v.version === state.selected }, `v${v.version} · published ${fmtDateTime(v.publishedAt)}`)),
+    ...published.map((v) => el('option', { value: v.version, selected: v.version === state.selected }, `v${v.version} · ${v.status === 'retired' ? 'retired' : `published ${fmtDateTime(v.publishedAt)}`}`)),
     ...(hasDraft && !published.length ? [el('option', { value: 'draft', selected: state.selected === 'draft' }, 'Draft (unpublished)')] : []),
   );
   await renderSelected();
   await renderJobs();
+  renderJobTypes();
+}
+
+// ---------------------------------------------------------------------------
+// Adding and removing workflows and job types
+// ---------------------------------------------------------------------------
+
+function renderLifecycle(wf) {
+  const stage = lifecycle(wf);
+  const pill = $('#wf-status');
+  pill.hidden = stage === 'published';
+  pill.className = `status-pill ${stage}`;
+  pill.textContent = stage === 'retired' ? 'Retired: no new jobs' : 'Not published yet';
+  $('#retire-wf').hidden = stage !== 'published';
+  $('#restore-wf').hidden = stage !== 'retired';
+}
+
+async function afterChange(key, prefer) {
+  await loadLists();
+  if (key && state.workflows.some((w) => w.key === key)) await selectWorkflow(key, prefer);
+  else {
+    state.key = null;
+    $('#detail').hidden = true;
+    $('#empty').hidden = false;
+    renderLists();
+  }
+}
+
+/** A minimal working workflow: new → in progress → done, plus cancel from anywhere. */
+const BLANK = () => ({
+  initialStage: 'new',
+  stages: [
+    { key: 'new', name: 'New', category: 'open' },
+    { key: 'in_progress', name: 'In progress', category: 'active' },
+    { key: 'done', name: 'Done', category: 'done' },
+    { key: 'cancelled', name: 'Cancelled', category: 'cancelled' },
+  ],
+  transitions: [
+    { key: 'start', name: 'Start work', from: ['new'], to: 'in_progress' },
+    { key: 'complete', name: 'Complete', from: ['in_progress'], to: 'done' },
+    { key: 'cancel', name: 'Cancel', from: ['*'], to: 'cancelled', guards: [{ type: 'requiredInput', fields: ['cancel_reason'] }] },
+  ],
+});
+
+const keyFrom = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').replace(/^(\d)/, 'w_$1').slice(0, 60);
+
+function newWorkflow() {
+  if (!confirmLeave()) return;
+  const dialog = $('#new-wf-dialog');
+  const form = $('#new-wf-form');
+  form.reset();
+  $('#new-wf-error').textContent = '';
+  form.from.replaceChildren(el('option', { value: '' }, 'Blank: New → In progress → Done'),
+    ...state.workflows.map((w) => el('option', { value: w.key }, `Copy of ${w.name}`)));
+  let keyEdited = false;
+  form.key.oninput = () => { keyEdited = true; };
+  form.name.oninput = () => { if (!keyEdited) form.key.value = keyFrom(form.name.value); };
+  form.onsubmit = async (e) => {
+    if (e.submitter?.value !== 'ok') return;
+    e.preventDefault();
+    const key = form.key.value.trim();
+    if (state.workflows.some((w) => w.key === key)) { $('#new-wf-error').textContent = `A workflow with key '${key}' already exists.`; return; }
+    try {
+      let definition = BLANK();
+      if (form.from.value) {
+        const src = state.workflows.find((w) => w.key === form.from.value);
+        const v = src.versions.filter((x) => x.status !== 'draft').at(-1);
+        const row = v ? (await api('GET', `/workflows/${src.key}/versions/${v.version}`)).data : (await api('GET', `/workflows/${src.key}/draft`)).data;
+        definition = row.definition;
+      }
+      await api('PUT', `/workflows/${key}/draft`, { name: form.name.value.trim(), definition });
+      dialog.close();
+      toast(`Created a draft of ${form.name.value.trim()}. Publish it to use it.`);
+      await afterChange(key, 'draft');
+      switchTab('edit');
+    } catch (err) {
+      $('#new-wf-error').textContent = describeError(err);
+    }
+  };
+  dialog.showModal();
+}
+
+async function retireWorkflow() {
+  const wf = state.workflows.find((w) => w.key === state.key);
+  const types = state.jobTypes.filter((t) => t.workflowKey === wf.key && t.active).map((t) => t.name);
+  const msg = `Retire ${wf.name}? No new jobs can start on it. Jobs already running carry on to the end.`
+    + (types.length ? `\n\nThese job types will be switched off: ${types.join(', ')}.` : '') + '\n\nYou can restore it later.';
+  if (!confirm(msg)) return;
+  try {
+    const { data } = await api('POST', `/workflows/${wf.key}/retire`);
+    toast(`${wf.name} retired${data.openJobs ? `; ${data.openJobs} running job(s) carry on` : ''}`);
+    await afterChange(wf.key);
+  } catch (err) {
+    toast(describeError(err), 'err');
+  }
+}
+
+async function restoreWorkflow() {
+  const wf = state.workflows.find((w) => w.key === state.key);
+  try {
+    await api('POST', `/workflows/${wf.key}/restore`);
+    const off = state.jobTypes.filter((t) => t.workflowKey === wf.key && !t.active).length;
+    toast(`${wf.name} restored.${off ? ' Its job types are still switched off: turn them on in the Job types tab.' : ''}`, off ? 'warn' : '');
+    await afterChange(wf.key);
+    if (off) switchTab('types');
+  } catch (err) {
+    toast(describeError(err), 'err');
+  }
+}
+
+async function deleteWorkflow() {
+  const wf = state.workflows.find((w) => w.key === state.key);
+  if (!confirm(`Delete ${wf.name} and all its versions? This can't be undone.`)) return;
+  try {
+    await api('DELETE', `/workflows/${wf.key}`);
+    toast(`${wf.name} deleted`);
+    state.savedText = $('#draft-json').value; // nothing left to lose
+    await afterChange(null);
+  } catch (err) {
+    toast(describeError(err), 'err');
+  }
+}
+
+function renderJobTypes() {
+  const mine = state.jobTypes.filter((t) => t.workflowKey === state.key);
+  $('#types-count').textContent = mine.length ? `(${mine.length})` : '';
+  const retired = lifecycle(state.workflows.find((w) => w.key === state.key)) !== 'published';
+  $('#add-job-type').disabled = retired;
+  $('#add-job-type').title = retired ? 'Publish or restore this workflow before adding job types to it' : '';
+  $('#job-types-table').replaceChildren(...(mine.length ? mine.map((t) => el('tr', {},
+    el('td', {}, el('strong', {}, t.name), el('div', { class: 'muted small' }, [t.key, t.description].filter(Boolean).join(' · '))),
+    el('td', {}, humanize(t.defaultPriority)),
+    el('td', {}, t.active ? 'In use' : el('span', { class: 'bad' }, 'Switched off')),
+    el('td', { class: 'row-actions' },
+      el('button', { type: 'button', class: 'small', onclick: () => editJobType(t) }, 'Edit'),
+      el('button', { type: 'button', class: 'small', disabled: !t.active && retired, onclick: () => setJobTypeActive(t, !t.active) }, t.active ? 'Switch off' : 'Switch on'),
+      el('button', { type: 'button', class: 'small danger', onclick: () => deleteJobType(t) }, 'Delete')),
+  )) : [el('tr', {}, el('td', { colspan: 4, class: 'muted' }, 'No job type uses this workflow yet, so no jobs can be created on it. Add one below.'))]));
+}
+
+function editJobType(t = null) {
+  const dialog = $('#jt-dialog');
+  const form = $('#jt-form');
+  form.reset();
+  $('#jt-error').textContent = '';
+  $('#jt-title').textContent = t ? `Edit ${t.name}` : 'Add job type';
+  form.workflowKey.replaceChildren(...state.workflows.filter((w) => lifecycle(w) === 'published' || w.key === t?.workflowKey)
+    .map((w) => el('option', { value: w.key, selected: w.key === (t?.workflowKey ?? state.key) }, w.name)));
+  form.name.value = t?.name ?? '';
+  form.key.value = t?.key ?? '';
+  form.key.readOnly = !!t;
+  form.description.value = t?.description ?? '';
+  form.defaultPriority.value = t?.defaultPriority ?? 'normal';
+  form.customFieldSchema.value = JSON.stringify(t?.customFieldSchema ?? { type: 'object' }, null, 2);
+  let keyEdited = !!t;
+  form.key.oninput = () => { keyEdited = true; };
+  form.name.oninput = () => { if (!keyEdited) form.key.value = keyFrom(form.name.value); };
+  form.onsubmit = async (e) => {
+    if (e.submitter?.value !== 'ok') return;
+    e.preventDefault();
+    let schema;
+    try { schema = JSON.parse(form.customFieldSchema.value || '{"type":"object"}'); } catch (err) { $('#jt-error').textContent = `Job fields: not valid JSON (${err.message})`; return; }
+    const body = { name: form.name.value.trim(), description: form.description.value.trim() || undefined, workflowKey: form.workflowKey.value, defaultPriority: form.defaultPriority.value, customFieldSchema: schema };
+    try {
+      if (t) await api('PATCH', `/job-types/${t.key}`, body);
+      else await api('POST', '/job-types', { key: form.key.value.trim(), ...body });
+      dialog.close();
+      toast(t ? `${body.name} saved` : `${body.name} added: dispatch can now create these jobs`);
+      await afterChange(state.key);
+      switchTab('types');
+    } catch (err) {
+      $('#jt-error').textContent = describeError(err);
+    }
+  };
+  dialog.showModal();
+}
+
+async function setJobTypeActive(t, active) {
+  if (!active && !confirm(`Switch off ${t.name}? No new ${t.name} jobs can be created. Jobs already open carry on.`)) return;
+  try {
+    await api('PATCH', `/job-types/${t.key}`, { active });
+    toast(`${t.name} switched ${active ? 'on' : 'off'}`);
+    await afterChange(state.key);
+    switchTab('types');
+  } catch (err) {
+    toast(describeError(err), 'err');
+  }
+}
+
+async function deleteJobType(t) {
+  if (!confirm(`Delete the job type ${t.name}? This can't be undone.`)) return;
+  try {
+    await api('DELETE', `/job-types/${t.key}`);
+    toast(`${t.name} deleted`);
+    await afterChange(state.key);
+    switchTab('types');
+  } catch (err) {
+    toast(describeError(err), 'err');
+  }
 }
 
 async function renderSelected() {
@@ -279,7 +493,7 @@ const visual = createVisualEditor({
 async function loadLookups() {
   const get = async (path) => { try { return (await api('GET', path)).data.items; } catch { return []; } };
   const [departments, targets, forms] = await Promise.all([get('/departments'), get('/action-targets'), get('/form-templates')]);
-  state.lookups = { departments, targets, forms, jobTypes: state.jobTypes };
+  state.lookups = { departments, targets, forms, jobTypes: state.jobTypes, workflowKey: state.key };
   visual.setLookups(state.lookups);
 }
 
@@ -711,6 +925,11 @@ function switchTab(name) {
 }
 
 for (const b of document.querySelectorAll('[role="tab"]')) b.addEventListener('click', () => switchTab(b.dataset.tab));
+$('#new-workflow').addEventListener('click', newWorkflow);
+$('#retire-wf').addEventListener('click', retireWorkflow);
+$('#restore-wf').addEventListener('click', restoreWorkflow);
+$('#delete-wf').addEventListener('click', deleteWorkflow);
+$('#add-job-type').addEventListener('click', () => editJobType());
 $('#version').addEventListener('change', async (e) => {
   if (!confirmLeave()) {
     e.target.value = String(state.selected);

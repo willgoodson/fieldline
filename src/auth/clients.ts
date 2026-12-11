@@ -64,17 +64,29 @@ export async function createClient(q: Queryable, c: NewClient) {
 export async function updateClient(
   q: Queryable,
   id: string,
-  patch: { active?: boolean; scopes?: string[]; role?: Role; departments?: string[]; name?: string },
+  patch: { active?: boolean; scopes?: string[]; role?: Role; departments?: string[]; name?: string; orgId?: string | null },
 ) {
   if (patch.scopes) checkScopes(patch.scopes);
+  const { rows: cur } = await q.query<ClientRow>('SELECT * FROM api_clients WHERE id = $1', [id]);
+  if (!cur[0]) return null;
+  const role = patch.role ?? cur[0].role;
+  const orgId = 'orgId' in patch ? patch.orgId ?? null : cur[0].org_id;
+  if (role === 'contractor' && !orgId) throw badRequest('org_required', 'contractor clients must belong to an org');
   const { rows } = await q.query<ClientRow>(
     `UPDATE api_clients SET
        active = COALESCE($2, active), scopes = COALESCE($3, scopes), role = COALESCE($4, role),
-       departments = COALESCE($5, departments), name = COALESCE($6, name)
+       departments = COALESCE($5, departments), name = COALESCE($6, name), org_id = $7
      WHERE id = $1 RETURNING *`,
-    [id, patch.active ?? null, patch.scopes ?? null, patch.role ?? null, patch.departments ?? null, patch.name ?? null],
+    [id, patch.active ?? null, patch.scopes ?? null, patch.role ?? null, patch.departments ?? null, patch.name ?? null, orgId],
   );
   return rows[0] ? clientView(rows[0]) : null;
+}
+
+/** Issues a new secret (shown exactly once); the old one stops working immediately. Tokens already issued expire on their own. */
+export async function resetSecret(q: Queryable, id: string) {
+  const secret = randomSecret();
+  const { rows } = await q.query<ClientRow>('UPDATE api_clients SET secret_hash = $2 WHERE id = $1 RETURNING *', [id, await hashSecret(secret)]);
+  return rows[0] ? { client: clientView(rows[0]), secret } : null;
 }
 
 export async function listClients(q: Queryable) {

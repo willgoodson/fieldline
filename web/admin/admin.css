@@ -134,3 +134,14 @@ table.grid th { color: var(--muted); font-weight: 600; font-size: 12px; }
 .ve-probs { display: grid; gap: 2px; margin-bottom: 6px; }
 .ve-probs .bad { color: var(--emergency); }
 @media (max-width: 1000px) { .ve { grid-template-columns: 1fr; } }
+
+/* Adding and removing workflows and job types */
+.wf-list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wf-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.status-pill { border-radius: 999px; padding: 2px 10px; font-size: 12px; background: #f2f4f7; color: #344054; }
+.status-pill.retired { background: #fef3f2; color: #b42318; }
+.status-pill.draft-only { background: #fffaeb; color: #93370d; }
+button.danger { color: #b42318; border-color: #fda29b; }
+.wf-list .meta.retired { color: #b42318; }
+#jt-dialog, #new-wf-dialog { width: min(560px, 94vw); }
+#jt-dialog textarea { font-family: var(--mono, monospace); font-size: 12px; }

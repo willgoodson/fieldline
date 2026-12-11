@@ -1,7 +1,7 @@
 import { Ajv, type ValidateFunction } from 'ajv';
 import addFormatsModule from 'ajv-formats';
 import type { TSchema } from 'typebox';
-import { runAll, type Db } from '../db/pool.js';
+import { runAll, withTx, type Db } from '../db/pool.js';
 import type { Principal } from '../auth/principal.js';
 import { ApiError, badRequest } from '../lib/errors.js';
 import { fetchJob, holdView, jobView, listHolds, listTasks, taskView } from '../jobs/repo.js';
@@ -205,6 +205,15 @@ async function targetJobId(db: Db, c: Command): Promise<string | undefined> {
  * wins per field), with a warning when the job changed while offline.
  */
 export async function applyCommands(ctx: jobs.Ctx, commands: Command[], validators: Record<CommandType, ValidateFunction>): Promise<CommandResult[]> {
+  // One replay at a time per client: two tabs or a retry racing the first attempt must not both apply a command.
+  // The lock is held by this transaction (on its own connection) while the commands run; commit releases it.
+  return withTx(ctx.db, async (lock) => {
+    await lock.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`sync:${ctx.principal.clientId}`]);
+    return applyCommandsLocked(ctx, commands, validators);
+  });
+}
+
+async function applyCommandsLocked(ctx: jobs.Ctx, commands: Command[], validators: Record<CommandType, ValidateFunction>): Promise<CommandResult[]> {
   const p = ctx.principal;
   const results: CommandResult[] = [];
   const scope = PLANNERS.has(p.role) ? null : new Set(await scheduling.myJobIds(ctx.db, p.clientId));
@@ -227,7 +236,7 @@ export async function applyCommands(ctx: jobs.Ctx, commands: Command[], validato
       if (!p.scopes.includes(SCOPE_FOR[c.type])) throw new ApiError(403, 'forbidden', `missing scope: ${SCOPE_FOR[c.type]}`);
       const target = await targetJobId(ctx.db, c);
       if (!target) throw new ApiError(404, 'not_found', 'command target not found');
-      if (scope && !scope.has(target)) throw new ApiError(403, 'not_assigned', 'this job is no longer booked to your crew');
+      if (scope && !scope.has(target)) throw new ApiError(403, 'not_assigned', 'this job is not booked to your crew');
       const jobId = (await execute(ctx, c, warnings)) ?? target;
       const job = await fetchJob(ctx.db, jobId);
       result = { id: c.id, type: c.type, status: 'applied', duplicate: false, warnings, job: { id: job.id, version: job.version, stage: job.stage } };

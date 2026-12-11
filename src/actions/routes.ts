@@ -62,7 +62,7 @@ export async function actionRoutes(base: FastifyInstance) {
   const tags = ['configuration'];
 
   app.get('/action-targets', {
-    preHandler: app.requireScope('jobs:read'),
+    ...config, // URLs and transform settings are internal setup, not for contractors or techs
     schema: { tags, summary: 'Targets that workflow send and notify actions can name', response: { 200: Type.Object({ items: Type.Array(Target) }), ...errorResponses(401, 403) } },
   }, async () => {
     const { rows } = await app.db.query<TargetRow>('SELECT * FROM webhook_subscriptions WHERE target_key IS NOT NULL ORDER BY target_key');

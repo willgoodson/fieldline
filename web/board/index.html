@@ -25,7 +25,7 @@
   <div id="app" class="app" hidden>
     <header class="topbar">
       <h1>Dispatch</h1>
-      <nav class="apps"><a href="/board/" aria-current="page">Dispatch</a><a href="/admin/">Workflows</a><a href="/ops/">Operations</a><a href="/portal/">Field app</a></nav>
+      <nav class="apps"><a href="/board/" aria-current="page">Dispatch</a><a href="/admin/">Workflows</a><a href="/ops/">Operations</a><a href="/setup/">Setup</a><a href="/portal/">Field app</a></nav>
       <span class="spacer"></span>
       <span id="whoami" class="muted"></span>
       <button id="refresh" title="Refresh">Refresh</button>
@@ -43,6 +43,9 @@
         <select id="dept"><option value="">All</option></select>
       </label>
       <input id="search" type="search" placeholder="Search job # or title" aria-label="Search jobs">
+      <span class="spacer"></span>
+      <a id="review-link" class="btn" href="#" hidden>T&amp;M to review <span id="review-count" class="count-badge"></span></a>
+      <button id="new-job" class="primary" type="button">+ New job</button>
     </div>
 
     <main class="layout">
@@ -110,6 +113,57 @@
         <button value="cancel" formnovalidate>Close</button>
         <button id="route-apply" value="ok" class="primary">Use this order</button>
       </menu>
+    </form>
+  </dialog>
+
+  <dialog id="new-job-dialog" class="wide">
+    <form id="new-job-form" method="dialog">
+      <h2>New job</h2>
+      <div class="row2">
+        <label>Job type <select name="jobType" required></select></label>
+        <label>Priority
+          <select name="priority"><option value="">Job type default</option><option value="emergency">Emergency</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select>
+        </label>
+      </div>
+      <label>Title <input name="title" required maxlength="300" placeholder="e.g. Fiber cut at 5th &amp; Lamar"></label>
+      <label>Notes <textarea name="description" rows="2" placeholder="What the caller said, access notes…"></textarea></label>
+      <div class="row3">
+        <label>Street <input name="line1"></label>
+        <label>City <input name="city"></label>
+        <label>State <input name="state" maxlength="20"></label>
+      </div>
+      <div class="pick-map-wrap">
+        <span class="muted small" id="pick-hint">Click the map to place the job (needed for routing and the field app's directions).</span>
+        <div id="pick-map"></div>
+      </div>
+      <details id="new-job-fields-box">
+        <summary>Job details (optional now; steps ask for them when needed)</summary>
+        <div id="new-job-fields" class="form-fields"></div>
+      </details>
+      <p id="new-job-error" class="error" role="alert"></p>
+      <menu>
+        <button value="cancel" formnovalidate>Cancel</button>
+        <button value="ok" class="primary">Create job</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <dialog id="review-dialog" class="wide">
+    <form id="review-form" method="dialog">
+      <h2>Time &amp; materials to review</h2>
+      <p class="muted small">Approved entries go to billing and contractor pay. Rejected ones go back to whoever entered them, with your note.</p>
+      <div class="review-tools">
+        <label class="inline"><input type="checkbox" id="review-all"> Select all</label>
+        <span class="spacer"></span>
+        <button type="button" id="review-reject" class="small">Reject selected…</button>
+        <button type="button" id="review-approve" class="small primary">Approve selected</button>
+      </div>
+      <div class="review-scroll"><table class="review-table">
+        <thead><tr><th></th><th>Job</th><th>Date</th><th>Item</th><th class="num">Qty</th><th>Who</th><th>Notes</th></tr></thead>
+        <tbody id="review-rows"></tbody>
+      </table></div>
+      <p id="review-more" class="muted small" hidden></p>
+      <menu><button value="cancel">Close</button></menu>
     </form>
   </dialog>
 

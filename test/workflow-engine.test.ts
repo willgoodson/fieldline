@@ -133,7 +133,7 @@ describe('field evidence guards', () => {
       attachments: [{ kind: 'photo', tags: ['ont'], storedAt: after }, { kind: 'photo', tags: ['nid'], storedAt: after }],
     }));
     expect(r.failures.map((f) => f.message)).toEqual([
-      'no crew is assigned',
+      'book a crew first',
       "form 'site_safety' has not been submitted in this stage",
       "needs 2 photo tagged 'ont'(s), has 1",
     ]);

@@ -55,7 +55,9 @@ describe('workflow actions: send and notify', () => {
     const again = await admin.req('PUT', '/action-targets/billing', { name: 'Billing', url: `http://127.0.0.1:${RECEIVER_PORT}/billing` });
     expect(again.statusCode).toBe(200);
     expect(again.json()).toMatchObject({ secret: null, target: { key: 'billing', name: 'Billing', transform: 'billing.v1' } });
-    expect((await dispatcher.req('GET', '/action-targets')).json().items.map((t: { key: string }) => t.key)).toEqual(['billing', 'oncall', 'onecall']);
+    expect((await admin.req('GET', '/action-targets')).json().items.map((t: { key: string }) => t.key)).toEqual(['billing', 'oncall', 'onecall']);
+    // Target URLs and transform settings are internal setup: not for dispatchers, techs or contractors.
+    expect((await dispatcher.req('GET', '/action-targets')).statusCode).toBe(403);
     expect((await dispatcher.req('PUT', '/action-targets/x', { name: 'x', url: 'http://x' })).statusCode).toBe(403);
   });
 

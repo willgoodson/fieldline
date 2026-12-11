@@ -1,8 +1,8 @@
-import type { Queryable } from '../db/pool.js';
+import { withTx, type Queryable } from '../db/pool.js';
 import type { Principal } from '../auth/principal.js';
 import { badRequest, conflict, forbidden } from '../lib/errors.js';
 import type { Ctx } from '../jobs/service.js';
-import { getCrew, updateAssignment } from './service.js';
+import { getCrew, updateAssignmentTx } from './service.js';
 
 /**
  * Route ordering for one crew's day.
@@ -188,11 +188,16 @@ export async function applyRoute(ctx: Ctx, crewId: string, r: RouteRange & { ord
   });
   // Move bookings in an order that never leaves two of them sharing a slot mid-way: the ones moving later go first.
   moves.sort((a, b) => (b.start - new Date(b.stop.windowStart).getTime()) - (a.start - new Date(a.stop.windowStart).getTime()));
-  const updated = [];
-  for (const m of moves) {
-    if (m.start === new Date(m.stop.windowStart).getTime() && m.end === new Date(m.stop.windowEnd).getTime()) continue;
-    updated.push(await updateAssignment(ctx, m.stop.assignmentId,
-      { windowStart: new Date(m.start).toISOString(), windowEnd: new Date(m.end).toISOString() }, m.stop.version));
-  }
+  // All or nothing: if any booking changed meanwhile (412), none move and the dispatcher asks for a fresh route.
+  const updated = await withTx(ctx.db, async (tx) => {
+    await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`crew-day:${crewId}`]);
+    const out = [];
+    for (const m of moves) {
+      if (m.start === new Date(m.stop.windowStart).getTime() && m.end === new Date(m.stop.windowEnd).getTime()) continue;
+      out.push(await updateAssignmentTx(ctx, tx, m.stop.assignmentId,
+        { windowStart: new Date(m.start).toISOString(), windowEnd: new Date(m.end).toISOString() }, m.stop.version));
+    }
+    return out;
+  });
   return { moved: updated.length, route: await suggestRoute(ctx.db, ctx.principal, crewId, r) };
 }

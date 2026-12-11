@@ -120,3 +120,22 @@ export async function updateJobType(
   if (!rows[0]) throw notFound(`Job type '${key}'`);
   return rows[0];
 }
+
+/**
+ * Delete a job type nobody has used. Once a job exists with this type, switch it off instead (PATCH active=false),
+ * so the job's history still makes sense. A type that a published workflow names (child jobs, child-job guards) can't go either.
+ */
+export async function deleteJobType(q: Queryable, key: string): Promise<void> {
+  await getJobType(q, key);
+  const { rows: [use] } = await q.query<{ jobs: number; workflows: string[] }>(
+    `SELECT (SELECT count(*)::int FROM jobs WHERE job_type = $1) AS jobs,
+            COALESCE((SELECT array_agg(DISTINCT key ORDER BY key) FROM workflows
+                      WHERE status <> 'retired'
+                        AND (jsonb_path_exists(definition, '$.**.jobType ? (@ == $k)', jsonb_build_object('k', $1::text))
+                          OR jsonb_path_exists(definition, '$.**.jobTypes[*] ? (@ == $k)', jsonb_build_object('k', $1::text)))), '{}') AS workflows`,
+    [key],
+  );
+  if (use!.jobs) throw conflict('job_type_in_use', `${use!.jobs} job(s) use '${key}'. Switch it off instead, so their history stays intact.`, { jobs: use!.jobs });
+  if (use!.workflows.length) throw conflict('job_type_in_use', `workflow(s) ${use!.workflows.join(', ')} create or check '${key}' jobs. Change those first.`, { workflows: use!.workflows });
+  await q.query('DELETE FROM job_types WHERE key = $1', [key]);
+}

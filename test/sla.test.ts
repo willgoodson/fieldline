@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { caller, eventTypes, orgId, point, setupTestEnv, type Caller, type TestEnv } from './helpers.js';
+import { caller, eventTypes, makeCrew, orgId, point, setupTestEnv, slot, type Caller, type TestEnv } from './helpers.js';
 import { notifyBreaches } from '../src/sla/clock.js';
 
 describe('Phase 4: SLA clock and reports', () => {
@@ -72,6 +72,9 @@ describe('Phase 4: SLA clock and reports', () => {
     expect(ev.data).toMatchObject({ stage: 'reported', department: 'noc' });
     expect(ev.data.overdueMinutes).toBeGreaterThanOrEqual(29);
 
+    // The emergency alert goes to the booked crew, so a crew is booked first.
+    const utility = (await admin.req('GET', '/orgs')).json().items.find((o: { key: string }) => o.key === 'utility').id;
+    await dispatcher.req('POST', `/jobs/${cut.id}/assignments`, { crewId: await makeCrew(env, admin, 'sla-crew', utility), ...slot(1) });
     const moved = await dispatcher.req('POST', `/jobs/${cut.id}/transitions`, { transition: 'dispatch' });
     expect(moved.statusCode).toBe(200);
     const history = (await dispatcher.req('GET', `/jobs/${cut.id}/stage-history`)).json().items;

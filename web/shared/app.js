@@ -1,4 +1,4 @@
-// Shared helpers for the JMS web clients (dispatch board, workflow admin, contractor portal).
+// Shared helpers for the JMS web clients (dispatch board, workflow admin, operations, setup, field app).
 // Every page is a plain client of the public API: no private endpoints.
 
 export const $ = (sel, root = document) => root.querySelector(sel);

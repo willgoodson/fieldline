@@ -89,7 +89,7 @@ function checkGuard(g: GuardDef, ctx: GuardContext): GuardFailure | null {
     case 'assignedOrg':
       return ctx.job.assignedOrgId ? null : { guard: g.type, message: 'job is not assigned to an organization' };
     case 'hasAssignment':
-      return ctx.activeAssignments > 0 ? null : { guard: g.type, message: 'no crew is assigned' };
+      return ctx.activeAssignments > 0 ? null : { guard: g.type, message: 'book a crew first' };
     case 'formSubmitted': {
       const since = (g.scope ?? 'job') === 'stage' ? ctx.job.stageEnteredAt.getTime() : -Infinity;
       const found = ctx.forms.some((f) => f.templateKey === g.form && f.submittedAt.getTime() >= since);

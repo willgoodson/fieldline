@@ -1,5 +1,13 @@
 // Dispatch board: a thin client of the public JMS API (no private endpoints).
 import { $, api, describeError, el, fmtDateTime, humanize, startApp, toast } from '/shared/app.js';
+import { askFields, failureText, fieldControl, fieldsFromSchema, fieldsStepNeeds, readFields, stepFieldSpecs } from '/shared/fields.js';
+
+const jobTypeCache = new Map();
+/** The job type (with its field schema), fetched once per page load. */
+async function jobTypeOf(key) {
+  if (!jobTypeCache.has(key)) jobTypeCache.set(key, api('GET', `/job-types/${key}`).then((r) => r.data).catch(() => null));
+  return jobTypeCache.get(key);
+}
 
 const DAY = 86_400_000;
 
@@ -69,7 +77,7 @@ async function load() {
   const [crews, schedule, queue] = await Promise.all([
     api('GET', `/crews?active=true${dept}`),
     api('GET', `/schedule?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}${dept}`),
-    api('GET', `/jobs?hasAssignment=false&category=open,active&limit=200${q}`),
+    api('GET', `/jobs?hasAssignment=false&category=open,active&limit=200${q}${dept}`),
   ]);
   state.crews = crews.data.items;
   state.items = schedule.data.items;
@@ -151,7 +159,7 @@ function renderBoard() {
   for (const d of days) nodes.push(el('div', { class: `head${sameDay(d, today) ? ' today' : ''}` }, fmtDay(d)));
 
   if (!state.crews.length) {
-    board.replaceChildren(...nodes, el('div', { class: 'empty-board', style: 'grid-column: 1 / -1' }, 'No active crews. Create crews with POST /crews.'));
+    board.replaceChildren(...nodes, el('div', { class: 'empty-board', style: 'grid-column: 1 / -1' }, el('span', {}, 'No active crews yet. ', el('a', { href: '/setup/#crews' }, 'Add crews in Setup'), '.')));
     return;
   }
   for (const crew of state.crews) {
@@ -259,15 +267,30 @@ async function onDrop(e, crewId, day) {
     if (crewId !== item.crewId) body.crewId = crewId;
     if (body.windowStart === item.windowStart && !body.crewId) return;
     try {
-      const { data } = await api('PATCH', `/assignments/${item.id}`, body, { 'if-match': `"${item.version}"` });
+      const send = (extra = {}) => api('PATCH', `/assignments/${item.id}`, { ...body, ...extra }, { 'if-match': `"${item.version}"` });
+      let res;
+      try {
+        res = await send();
+      } catch (err) {
+        if (err.body?.code !== 'org_mismatch' || !(await confirmOrgMove(item.job, crewId))) throw err;
+        res = await send({ reassignOrg: true });
+      }
       toast(`Moved ${item.job.number}`);
-      warnConflicts(data.conflicts);
+      warnConflicts(res.data.conflicts);
     } catch (err) {
       if (err.status === 412) toast('Someone else changed that booking. Reloaded the board.', 'warn');
-      else toast(`Could not move ${item.job.number}: ${describeError(err)}`, 'err');
+      else if (err.body?.code !== 'org_mismatch') toast(`Could not move ${item.job.number}: ${describeError(err)}`, 'err');
     }
     await load();
   }
+}
+
+/** The job is with one company and the crew is another's: ask before moving the job over. */
+async function confirmOrgMove(job, crewId) {
+  const crew = state.crews.find((c) => c.id === crewId);
+  state.orgs ??= await api('GET', '/orgs').then((r) => r.data.items).catch(() => []);
+  const org = state.orgs.find((o) => o.id === crew?.orgId)?.name ?? "the crew's company";
+  return confirm(`${job.number} is with another company. Move it to ${org}? They'll see it and can work it; the other company no longer will.`);
 }
 
 function warnConflicts(conflicts) {
@@ -291,13 +314,21 @@ function openBooking(job, crewId, day) {
     const end = new Date(start.getTime() + Number(form.hours.value) * 3_600_000);
     $('#book-submit').disabled = true;
     try {
-      const { data } = await api('POST', `/jobs/${job.id}/assignments`, {
+      const book = (extra = {}) => api('POST', `/jobs/${job.id}/assignments`, {
         crewId: form.crewId.value,
         windowStart: start.toISOString(),
         windowEnd: end.toISOString(),
         estimatedMinutes: Math.round(Number(form.hours.value) * 60),
         notes: form.notes.value || null,
+        ...extra,
       }, { 'idempotency-key': crypto.randomUUID() });
+      let data;
+      try {
+        ({ data } = await book());
+      } catch (err) {
+        if (err.body?.code !== 'org_mismatch' || !(await confirmOrgMove(job, form.crewId.value))) throw err;
+        ({ data } = await book({ reassignOrg: true }));
+      }
       dialog.close();
       toast(`Booked ${job.number}`);
       warnConflicts(data.conflicts);
@@ -306,7 +337,7 @@ function openBooking(job, crewId, day) {
       if (state.selectedJobId === job.id && !$('#drawer').hidden) openDrawer(job.id);
     } catch (err) {
       $('#book-error').textContent = err.body?.code === 'org_mismatch'
-        ? 'This job belongs to a different org than that crew. Reassign the job first.'
+        ? 'Not booked: the job stays with its current company. Pick one of their crews, or book again and move it.'
         : describeError(err);
     } finally {
       $('#book-submit').disabled = false;
@@ -380,10 +411,14 @@ async function openDrawer(jobId) {
   const body = $('#drawer-body');
   body.replaceChildren(el('p', { class: 'muted' }, 'Loading…'));
   try {
-    const [{ data: job }, { data: asg }] = await Promise.all([
+    const [{ data: job }, { data: asg }, usage, history] = await Promise.all([
       api('GET', `/jobs/${jobId}?include=tasks,holds,transitions`),
       api('GET', `/jobs/${jobId}/assignments`),
+      api('GET', `/jobs/${jobId}/usage`).then((r) => r.data.items).catch(() => []),
+      api('GET', `/jobs/${jobId}/history?limit=500`).then((r) => r.data.events).catch(() => []),
     ]);
+    const jt = await jobTypeOf(job.jobType);
+    const schema = jt?.customFieldSchema;
     $('#drawer-title').textContent = `${job.number}`;
     const crewName = (id) => state.crews.find((c) => c.id === id)?.name ?? id;
     const openHolds = job.holds.filter((h) => h.open);
@@ -398,7 +433,9 @@ async function openDrawer(jobId) {
           el('dt', {}, 'Address'), el('dd', {}, job.address ? Object.values(job.address).join(', ') : '—'),
           el('dt', {}, 'External'), el('dd', {}, job.externalRefs.map((r) => `${r.system}:${r.externalId}`).join(', ') || '—'),
         ),
+        job.description ? el('p', { class: 'job-description' }, job.description) : null,
       ),
+      detailsSection(job, jt),
       section('Crew bookings', asg.items.length
         ? el('ul', { class: 'list' }, asg.items.map((a) => el('li', {},
           `${crewName(a.crewId)} · ${new Date(a.windowStart).toLocaleString()} → ${fmtTime(new Date(a.windowEnd))} · ${humanize(a.status)} `,
@@ -410,14 +447,15 @@ async function openDrawer(jobId) {
         el('button', { class: 'small', type: 'button', style: 'margin-top:6px', onclick: () => openBooking(job, state.crews[0]?.id, new Date()) }, 'Book…')),
       section('Next steps', job.transitions.length
         ? el('div', { style: 'display:grid;gap:6px' }, job.transitions.map((t) => {
-          const onlyInput = !t.allowed && t.failures.length > 0 && t.failures.every((f) => f.guard === 'requiredInput');
+          const onlyInput = !!fieldsStepNeeds(t);
           const canRun = t.allowed || onlyInput;
           return el('div', { class: `transition${t.allowed ? ' allowed' : ''}` },
             el('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px' },
               el('strong', {}, t.name),
-              canRun ? el('button', { class: 'small primary', type: 'button', onclick: () => runTransition(job, t) }, onlyInput ? 'Do it…' : 'Do it') : el('span', { class: 'muted' }, 'blocked'),
+              canRun ? el('button', { class: 'small primary', type: 'button', onclick: () => runTransition(job, t, schema) }, onlyInput ? 'Fill in & do it…' : 'Do it') : el('span', { class: 'muted' }, 'blocked'),
             ),
-            canRun ? null : el('ul', { class: 'why' }, t.failures.map((f) => el('li', {}, f.message))),
+            onlyInput ? el('p', { class: 'muted small' }, t.failures.map((f) => failureText(f, schema)).join('; ')) : null,
+            canRun ? null : el('ul', { class: 'why' }, t.failures.map((f) => el('li', {}, failureText(f, schema)))),
           );
         }))
         : el('p', { class: 'muted' }, 'This job is finished.')),
@@ -427,6 +465,8 @@ async function openDrawer(jobId) {
           el('button', { class: 'small', type: 'button', onclick: () => clearHold(job, h) }, 'Clear'))))
         : el('p', { class: 'muted' }, 'None'),
         holdForm(job)),
+      usageSection(job, usage),
+      historySection(history),
       section(`Tasks (${job.tasks.filter((t) => t.status === 'open' || t.status === 'in_progress').length} open)`, job.tasks.length
         ? el('ul', { class: 'list' }, job.tasks.map((t) => el('li', {},
           `[${humanize(t.status)}] ${t.title} · ${t.department} `,
@@ -438,12 +478,62 @@ async function openDrawer(jobId) {
   }
 }
 
+function usageSection(job, usage) {
+  const waiting = usage.filter((u) => u.status === 'submitted');
+  const canReview = REVIEWERS.includes(state.me?.role);
+  const review = async (u, decision) => {
+    let note = null;
+    if (decision === 'reject') {
+      note = prompt(`Why is ${humanize(u.code)} × ${u.quantity} rejected? The person who entered it sees this.`);
+      if (!note?.trim()) return;
+    }
+    try {
+      await api('POST', `/usage/${u.id}/review`, { decision, note });
+      toast(`${humanize(u.code)} ${decision === 'approve' ? 'approved' : 'rejected'}`);
+    } catch (err) { toast(describeError(err), 'err'); }
+    await Promise.all([refreshReviewCount(), openDrawer(job.id)]);
+  };
+  return section(`Time & materials (${usage.length}${waiting.length ? `, ${waiting.length} to review` : ''})`, usage.length
+    ? el('ul', { class: 'list' }, usage.map((u) => el('li', {},
+      `${u.workDate} · ${humanize(u.code)} × ${u.quantity} ${u.unit}${u.worker ? ` · ${u.worker}` : ''} · `,
+      el('span', { class: u.status === 'rejected' ? 'bad' : u.status === 'approved' ? 'ok' : 'muted' }, humanize(u.status)),
+      u.reviewNote ? el('span', { class: 'muted' }, ` (${u.reviewNote})`) : null,
+      canReview && u.status === 'submitted' ? el('span', {}, ' ',
+        el('button', { class: 'small primary', type: 'button', onclick: () => review(u, 'approve') }, 'Approve'), ' ',
+        el('button', { class: 'small', type: 'button', onclick: () => review(u, 'reject') }, 'Reject…')) : null,
+      canReview && u.status === 'approved' ? el('span', {}, ' ', el('button', { class: 'small', type: 'button', onclick: () => review(u, 'reject') }, 'Un-approve…')) : null)))
+    : el('p', { class: 'muted' }, 'None recorded.'));
+}
+
+function historySection(events) {
+  const describe = (e) => {
+    const d = e.data ?? {};
+    switch (e.type) {
+      case 'job.stage_changed': return `${humanize(d.transition ?? 'moved')}: ${humanize(d.from?.name ?? d.from ?? '')} → ${humanize(d.to?.name ?? d.to ?? '')}`;
+      case 'job.created': return 'Created';
+      case 'job.updated': return `Edited ${Object.keys(d.changes ?? {}).map(humanize).join(', ')}`;
+      case 'hold.added': return `Hold added: ${humanize(d.hold?.type)}${d.hold?.reason ? ` (${d.hold.reason})` : ''}`;
+      case 'hold.cleared': return `Hold cleared: ${humanize(d.hold?.type)}`;
+      default: return humanize(e.type.replace('.', ' '));
+    }
+  };
+  const recent = events.slice(-15).reverse();
+  return el('details', { class: 'section history' },
+    el('summary', {}, el('h3', { style: 'display:inline' }, `History (${events.length})`)),
+    recent.length ? el('ul', { class: 'list' }, recent.map((e) => el('li', {},
+      el('span', { class: 'muted small' }, `${fmtDateTime(e.time)} · ${e.data?.actor?.name ?? 'system'}: `), describe(e))))
+      : el('p', { class: 'muted' }, 'Nothing yet.'));
+}
+
 function section(title, content) {
   return el('div', { class: 'section' }, el('h3', {}, title), content);
 }
 
 function holdForm(job) {
-  const type = el('input', { name: 'type', placeholder: 'hold type, e.g. permit_pending', required: true, pattern: '[a-z][a-z0-9_]*', 'aria-label': 'Hold type' });
+  // Known types first (workflow guards match on the exact key); a new key is still allowed for one-offs.
+  const KNOWN = ['locate_pending', 'permit_pending', 'customer_unavailable', 'no_access', 'material_backorder', 'weather', 'safety_issue', 'needs_engineering', 'other'];
+  const type = el('input', { name: 'type', list: 'hold-types', placeholder: 'Pick or type a hold type', required: true, pattern: '[a-z][a-z0-9_ ]*', 'aria-label': 'Hold type' });
+  if (!document.getElementById('hold-types')) document.body.append(el('datalist', { id: 'hold-types' }, ...KNOWN.map((k) => el('option', { value: k }, humanize(k)))));
   const reason = el('input', { name: 'reason', placeholder: 'reason (optional)', 'aria-label': 'Hold reason' });
   return el('form', {
     class: 'hold-form',
@@ -487,41 +577,44 @@ function setJobParam(id) {
   history.replaceState(null, '', url);
 }
 
-/** Opens a generated form and resolves with its values, or null if cancelled. */
-function askFields(title, fields) {
-  const dialog = $('#form-dialog');
-  const form = $('#dynamic-form');
-  $('#form-title').textContent = title;
-  $('#form-error').textContent = '';
-  $('#form-fields').replaceChildren(...fields.map((f) => el('label', {}, f.label, el('input', { name: f.name, type: 'text', required: f.required }))));
-  return new Promise((resolve) => {
-    form.onsubmit = (e) => {
-      if (e.submitter?.value !== 'ok') return;
-      e.preventDefault();
-      const values = {};
-      for (const f of fields) {
-        const v = form.elements[f.name].value;
-        if (v !== '') values[f.name] = v;
-      }
-      dialog.onclose = null;
-      dialog.close();
-      resolve(values);
-    };
-    dialog.onclose = () => resolve(null);
-    dialog.showModal();
-  });
-}
-
-async function runTransition(job, t) {
+async function runTransition(job, t, schema) {
   let input;
-  const missing = t.failures.filter((f) => f.guard === 'requiredInput').flatMap((f) => f.details?.missing ?? []);
-  if (missing.length) {
-    input = await askFields(t.name, missing.map((name) => ({ name, label: humanize(name), required: true })));
+  const needs = fieldsStepNeeds(t);
+  if (needs?.length) {
+    input = await askFields(t.name, stepFieldSpecs(needs, schema), { initial: job.customData, intro: 'These are saved on the job as part of this step.', okLabel: t.name });
     if (!input) return;
   }
   try {
     await api('POST', `/jobs/${job.id}/transitions`, { transition: t.key, input }, { 'if-match': `"${job.version}"` });
     toast(`${job.number}: ${t.name}`);
+  } catch (err) {
+    toast(err.status === 412 ? 'The job changed since you opened it. Showing the latest.' : describeError(err), 'err');
+  }
+  await Promise.all([load(), openDrawer(job.id)]);
+}
+
+/** The job type's own fields (customData): what's filled in, and an Edit form for all of them. */
+function detailsSection(job, jt) {
+  const specs = jt ? fieldsFromSchema(jt.customFieldSchema) : [];
+  const filled = specs.filter((f) => job.customData[f.name] !== undefined && job.customData[f.name] !== null && job.customData[f.name] !== '');
+  const show = (f, v) => (f.type === 'boolean' ? (v ? 'Yes' : 'No') : f.type === 'enum' ? humanize(String(v))
+    : f.type === 'datetime' ? fmtDateTime(v) : Array.isArray(v) || typeof v === 'object' ? `${Array.isArray(v) ? v.length : 1} item(s)` : String(v));
+  return section('Job details', el('div', {},
+    filled.length
+      ? el('dl', { class: 'kv' }, ...filled.flatMap((f) => [el('dt', {}, f.label), el('dd', {}, show(f, job.customData[f.name]))]))
+      : el('p', { class: 'muted' }, specs.length ? 'Nothing filled in yet.' : 'This job type has no extra fields.'),
+    specs.length ? el('button', { class: 'small', type: 'button', onclick: () => editDetails(job, specs) }, 'Edit details…') : null));
+}
+
+async function editDetails(job, specs) {
+  const values = await askFields(`${job.number}: details`, specs.map((f) => ({ ...f, required: false })), { initial: job.customData, okLabel: 'Save' });
+  if (!values) return;
+  // Merge patch: fields that were emptied are removed.
+  const patch = { ...values };
+  for (const f of specs) if (!(f.name in values) && job.customData[f.name] !== undefined) patch[f.name] = null;
+  try {
+    await api('PATCH', `/jobs/${job.id}`, { customData: patch }, { 'if-match': `"${job.version}"` });
+    toast(`${job.number}: details saved`);
   } catch (err) {
     toast(err.status === 412 ? 'The job changed since you opened it. Showing the latest.' : describeError(err), 'err');
   }
@@ -550,7 +643,7 @@ async function watchChanges() {
     if ($('#app').hidden || document.hidden) continue;
     try {
       if (!canFeed) { await load(); continue; }
-      const types = 'job.*,assignment.*,hold.*';
+      const types = 'job.*,assignment.*,hold.*,task.*,form.*,attachment.*,usage.*,crew.*';
       if (state.cursor === null) {
         state.cursor = (await api('GET', '/events/head')).data.sequence;
         continue;
@@ -559,7 +652,8 @@ async function watchChanges() {
       if (data.events.length) {
         state.cursor = data.nextCursor;
         await load();
-        if (state.selectedJobId && data.events.some((e) => e.subject === state.selectedJobId) && !$('#drawer').hidden) openDrawer(state.selectedJobId);
+        if (data.events.some((e) => e.type.startsWith('usage.'))) refreshReviewCount();
+        if (state.selectedJobId && data.events.some((e) => e.subject === state.selectedJobId || e.data?.job?.id === state.selectedJobId) && !$('#drawer').hidden) openDrawer(state.selectedJobId);
       }
     } catch { /* transient; try again next tick */ }
   }
@@ -569,8 +663,144 @@ async function watchChanges() {
 // Wiring
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// New job (a call from a customer, the NOC, a crew)
+// ---------------------------------------------------------------------------
+
+async function newJob() {
+  const dialog = $('#new-job-dialog');
+  const form = $('#new-job-form');
+  if (dialog.open) return;
+  form.reset();
+  $('#new-job-error').textContent = '';
+  let types;
+  try {
+    types = (await api('GET', '/job-types')).data.items.filter((t) => t.active);
+  } catch (err) {
+    toast(describeError(err), 'err');
+    return;
+  }
+  if (!types.length) { toast('No job types yet: add one under Workflows → Job types.', 'warn'); return; }
+  form.jobType.replaceChildren(...types.map((t) => el('option', { value: t.key }, t.name)));
+  let specs = [];
+  const showFields = () => {
+    const jt = types.find((t) => t.key === form.jobType.value);
+    specs = fieldsFromSchema(jt?.customFieldSchema ?? {}).map((f) => ({ ...f, required: false }));
+    $('#new-job-fields-box').hidden = !specs.length;
+    $('#new-job-fields').replaceChildren(...specs.map((f) => fieldControl(f)));
+  };
+  form.jobType.onchange = showFields;
+  showFields();
+
+  // A small map to drop the pin on.
+  let point = null;
+  dialog.showModal();
+  if (window.L) {
+    // Start where the work is: around the jobs on the board, else the US.
+    const pts = [...state.queue, ...state.items.map((i) => i.job)].map((j) => centroid(j?.location)).filter(Boolean);
+    if (!state.pickMap) {
+      state.pickMap = L.map('pick-map');
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(state.pickMap);
+    }
+    setTimeout(() => {
+      state.pickMap.invalidateSize();
+      if (pts.length > 1) state.pickMap.fitBounds(pts, { padding: [20, 20], maxZoom: 13 });
+      else if (pts.length) state.pickMap.setView(pts[0], 12);
+      else state.pickMap.setView([39.5, -98.35], 4);
+    }, 30);
+    state.pickMarker?.remove();
+    state.pickMarker = null;
+    state.pickMap.off('click');
+    state.pickMap.on('click', (e) => {
+      point = { type: 'Point', coordinates: [Number(e.latlng.lng.toFixed(6)), Number(e.latlng.lat.toFixed(6))] };
+      state.pickMarker ??= L.marker(e.latlng).addTo(state.pickMap);
+      state.pickMarker.setLatLng(e.latlng);
+      $('#pick-hint').textContent = `Pinned at ${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}. Click again to move it.`;
+    });
+  } else {
+    $('#pick-map').hidden = true;
+  }
+  $('#pick-hint').textContent = "Click the map to place the job (needed for routing and the field app's directions).";
+
+  form.onsubmit = async (e) => {
+    if (e.submitter?.value !== 'ok') return;
+    e.preventDefault();
+    let customData;
+    try { customData = readFields(form, specs); } catch (err) { $('#new-job-error').textContent = err.message; return; }
+    const address = Object.fromEntries(['line1', 'city', 'state'].map((k) => [k, form[k].value.trim()]).filter(([, v]) => v));
+    const body = {
+      jobType: form.jobType.value, title: form.title.value.trim(), description: form.description.value.trim() || null,
+      ...(form.priority.value ? { priority: form.priority.value } : {}),
+      ...(Object.keys(address).length ? { address } : {}), ...(point ? { location: point } : {}),
+      ...(Object.keys(customData).length ? { customData } : {}),
+    };
+    try {
+      const { data: job } = await api('POST', '/jobs', body, { 'idempotency-key': crypto.randomUUID() });
+      dialog.close();
+      toast(`Created ${job.number}${point ? '' : ' (no map location yet)'}`, point ? '' : 'warn');
+      await load();
+      openDrawer(job.id);
+    } catch (err) {
+      $('#new-job-error').textContent = describeError(err);
+    }
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Time & materials review
+// ---------------------------------------------------------------------------
+
+const REVIEWERS = ['admin', 'dispatcher', 'department_lead'];
+
+async function refreshReviewCount() {
+  if (!REVIEWERS.includes(state.me?.role)) return;
+  try {
+    const { data } = await api('GET', '/usage?status=submitted&limit=1000');
+    state.review = data.items;
+    $('#review-link').hidden = !data.items.length;
+    $('#review-count').textContent = data.items.length >= 1000 ? '999+' : String(data.items.length);
+  } catch { /* the badge is a convenience */ }
+}
+
+function openReview() {
+  const rows = state.review ?? [];
+  const crewName = (id) => state.crews.find((c) => c.id === id)?.name;
+  $('#review-all').checked = false;
+  $('#review-rows').replaceChildren(...(rows.length ? rows.map((u) => el('tr', {},
+    el('td', {}, el('input', { type: 'checkbox', value: u.id, 'aria-label': `Select ${u.jobNumber} ${u.code}` })),
+    el('td', {}, el('button', { type: 'button', class: 'link', onclick: () => { $('#review-dialog').close(); openDrawer(u.jobId); } }, u.jobNumber)),
+    el('td', {}, u.workDate),
+    el('td', {}, `${humanize(u.code)}`, el('div', { class: 'muted small' }, humanize(u.kind))),
+    el('td', { class: 'num' }, `${u.quantity} ${u.unit}`),
+    el('td', {}, u.worker ?? crewName(u.crewId) ?? '—'),
+    el('td', {}, u.notes ?? ''),
+  )) : [el('tr', {}, el('td', { colspan: 7, class: 'muted' }, 'Nothing waiting for review.'))]));
+  $('#review-dialog').showModal();
+}
+
+async function reviewSelected(decision) {
+  const ids = [...$('#review-rows').querySelectorAll('input:checked')].map((i) => i.value);
+  if (!ids.length) { toast('Select entries first', 'warn'); return; }
+  let note = null;
+  if (decision === 'reject') {
+    note = prompt(`Why are these ${ids.length} entries rejected? The person who entered them sees this note.`);
+    if (!note?.trim()) return;
+  }
+  try {
+    const { data } = await api('POST', '/usage/review', { ids, decision, note });
+    const failed = data.results.filter((r) => r.error);
+    toast(`${ids.length - failed.length} ${decision === 'approve' ? 'approved' : 'rejected'}${failed.length ? `, ${failed.length} not: ${failed[0].error.detail}` : ''}`, failed.length ? 'warn' : '');
+  } catch (err) {
+    toast(describeError(err), 'err');
+  }
+  await refreshReviewCount();
+  openReview();
+}
+
 async function onReady(me) {
   state.me = me;
+  $('#new-job').hidden = !me.scopes.includes('jobs:write');
+  refreshReviewCount();
   try {
     const depts = (await api('GET', '/departments')).data.items;
     $('#dept').replaceChildren(el('option', { value: '' }, 'All'), ...depts.map((d) => el('option', { value: d.key }, d.name)));
@@ -581,7 +811,12 @@ async function onReady(me) {
   watchChanges();
 }
 
-$('#refresh').addEventListener('click', () => load());
+$('#refresh').addEventListener('click', () => { load(); refreshReviewCount(); });
+$('#new-job').addEventListener('click', newJob);
+$('#review-link').addEventListener('click', (e) => { e.preventDefault(); openReview(); });
+$('#review-approve').addEventListener('click', () => reviewSelected('approve'));
+$('#review-reject').addEventListener('click', () => reviewSelected('reject'));
+$('#review-all').addEventListener('change', (e) => { for (const i of $('#review-rows').querySelectorAll('input[type=checkbox]')) i.checked = e.target.checked; });
 $('#prev').addEventListener('click', () => { state.weekStart = addDays(state.weekStart, -7); load(); });
 $('#next').addEventListener('click', () => { state.weekStart = addDays(state.weekStart, 7); load(); });
 $('#today').addEventListener('click', () => { state.weekStart = startOfWeek(new Date()); load(); });
@@ -595,4 +830,8 @@ $('#drawer-close').addEventListener('click', () => { $('#drawer').hidden = true;
 $('#sort-urgent').addEventListener('change', (e) => { state.urgent = e.target.checked; renderQueue(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#drawer').hidden && !$('#book-dialog').open) $('#drawer-close').click(); });
 
-startApp({ onReady });
+startApp({
+  onReady,
+  allow: (me) => (['admin', 'dispatcher', 'department_lead', 'read_only'].includes(me.role)
+    ? null : 'The dispatch board is for dispatchers and department leads. Field techs and contractors: use the Field app.'),
+});

@@ -149,3 +149,61 @@ export async function jobsByVersion(q: Queryable, key: string) {
   }
   return [...versions.values()];
 }
+
+// ---------------------------------------------------------------------------
+// Lifecycle: retire, restore, delete
+// ---------------------------------------------------------------------------
+
+/**
+ * Retire a workflow: no new jobs can start on it. Jobs already running keep their version and carry on.
+ * The job types that use it are switched off at the same time, so nobody picks a job type that would fail.
+ */
+export async function retireWorkflow(tx: Tx, key: string, actor: Actor, requestId?: string) {
+  const { rows } = await tx.query<{ version: number }>(
+    `UPDATE workflows SET status = 'retired' WHERE key = $1 AND status = 'published' RETURNING version`, [key],
+  );
+  if (!rows.length) {
+    if (!(await tx.query('SELECT 1 FROM workflows WHERE key = $1', [key])).rowCount) throw notFound(`Workflow '${key}'`);
+    throw conflict('not_published', `workflow '${key}' has no published version to retire`);
+  }
+  const { rows: types } = await tx.query<{ key: string }>(
+    `UPDATE job_types SET active = false, updated_at = now() WHERE workflow_key = $1 AND active RETURNING key`, [key],
+  );
+  const { rows: open } = await tx.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM jobs j JOIN workflows w ON w.id = j.workflow_id WHERE w.key = $1 AND j.stage_category IN ('open', 'active')`, [key],
+  );
+  await emitEvent(tx, {
+    type: 'workflow.retired', subject: `workflow:${key}`, actor, requestId,
+    data: { workflow: { key, versions: rows.map((r) => r.version) }, deactivatedJobTypes: types.map((t) => t.key), openJobs: open[0]!.n },
+  });
+  return { key, retiredVersions: rows.map((r) => r.version).sort((a, b) => a - b), deactivatedJobTypes: types.map((t) => t.key), openJobs: open[0]!.n };
+}
+
+/** Undo a retire: its versions are published again. Job types stay switched off until an admin turns them back on. */
+export async function restoreWorkflow(tx: Tx, key: string, actor: Actor, requestId?: string) {
+  const { rows } = await tx.query<{ version: number }>(
+    `UPDATE workflows SET status = 'published' WHERE key = $1 AND status = 'retired' RETURNING version`, [key],
+  );
+  if (!rows.length) throw conflict('not_retired', `workflow '${key}' is not retired`);
+  await emitEvent(tx, { type: 'workflow.restored', subject: `workflow:${key}`, actor, requestId, data: { workflow: { key, versions: rows.map((r) => r.version) } } });
+  return { key, restoredVersions: rows.map((r) => r.version).sort((a, b) => a - b) };
+}
+
+/**
+ * Delete a workflow and all its versions. Only allowed while nothing depends on it: no job was ever created on it
+ * (the audit trail needs the version a job ran under) and no job type points at it. Otherwise retire it.
+ */
+export async function deleteWorkflow(tx: Tx, key: string, actor: Actor, requestId?: string) {
+  await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`workflow:${key}`]);
+  if (!(await tx.query('SELECT 1 FROM workflows WHERE key = $1', [key])).rowCount) throw notFound(`Workflow '${key}'`);
+  const { rows: [use] } = await tx.query<{ jobs: number; types: string[] }>(
+    `SELECT (SELECT count(*)::int FROM jobs j JOIN workflows w ON w.id = j.workflow_id WHERE w.key = $1) AS jobs,
+            COALESCE((SELECT array_agg(key ORDER BY key) FROM job_types WHERE workflow_key = $1), '{}') AS types`, [key],
+  );
+  if (use!.jobs || use!.types.length) {
+    const why = [use!.jobs ? `${use!.jobs} job(s) were created on it` : '', use!.types.length ? `job type(s) ${use!.types.join(', ')} use it` : ''].filter(Boolean).join(' and ');
+    throw conflict('workflow_in_use', `cannot delete '${key}': ${why}. Retire it instead, or move the job types to another workflow first.`, { jobs: use!.jobs, jobTypes: use!.types });
+  }
+  const { rowCount } = await tx.query('DELETE FROM workflows WHERE key = $1', [key]);
+  await emitEvent(tx, { type: 'workflow.deleted', subject: `workflow:${key}`, actor, requestId, data: { workflow: { key, versions: rowCount } } });
+}

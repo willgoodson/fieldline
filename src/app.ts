@@ -103,11 +103,11 @@ export async function buildApp(opts: { config: Config; db: Db; storage?: ObjectS
   });
   await app.register(swaggerUi, { routePrefix: '/docs' });
 
-  // Web clients of this same API (dispatch board, workflow admin, contractor portal), plus shared code and the map library.
+  // Web clients of this same API (dispatch board, workflow admin, operations, setup, field app), plus shared code and the map library.
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const leafletDir = path.join(path.dirname(createRequire(import.meta.url).resolve('leaflet/package.json')), 'dist');
   let decorateReply = true;
-  for (const ui of ['board', 'admin', 'portal', 'ops', 'shared']) {
+  for (const ui of ['board', 'admin', 'portal', 'ops', 'setup', 'shared']) {
     await app.register(fastifyStatic, { root: path.join(root, 'web', ui), prefix: `/${ui}/`, decorateReply });
     decorateReply = false;
     if (ui !== 'shared') app.get(`/${ui}`, { schema: { hide: true } }, (_req, reply) => reply.redirect(`/${ui}/`));

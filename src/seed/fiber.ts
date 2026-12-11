@@ -145,9 +145,9 @@ export const FIBER_CUT_WORKFLOW: WorkflowDefinition = {
   transitions: [
     {
       key: 'dispatch', name: 'Dispatch crew (emergency)', from: ['reported'], to: 'dispatched',
-      description: 'Emergency work: the locate is requested but does not block dispatch.',
+      description: 'Emergency work: the locate is requested but does not block dispatch. Book the crew first: the alert goes to them.',
       roles: ['dispatcher', 'department_lead', 'service'],
-      guards: [{ type: 'hasLocation' }],
+      guards: [{ type: 'hasLocation' }, { type: 'hasAssignment' }],
       actions: [
         { type: 'createTask', department: 'locates', title: 'File emergency 811 locate', dueInHours: 1 },
         { type: 'notify', to: { assignedCrew: true }, message: 'EMERGENCY: fiber cut {number} at {address}. Head out now.', urgent: true, target: 'oncall' },

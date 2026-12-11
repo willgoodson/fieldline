@@ -68,7 +68,23 @@ export interface TransitionInput {
   comment?: string;
 }
 
-const CONTRACTOR_EDITABLE = new Set(['description', 'customData']);
+/** What people in the field may change on a job: notes and the job's own fields. Everything else is the office's. */
+const FIELD_EDITABLE = new Set(['description', 'customData']);
+const FIELD_ROLES = new Set(['technician', 'contractor']);
+
+/** Technicians act on jobs booked to their crews; department leads on jobs in their own departments. Contractors are already org-scoped. */
+async function assertMayChangeJob(tx: Tx, p: Principal, job: JobRow, what: string) {
+  if (p.role === 'technician') {
+    const { rowCount } = await tx.query(
+      `SELECT 1 FROM assignments a JOIN crew_members m ON m.crew_id = a.crew_id WHERE a.job_id = $1 AND m.client_id = $2 AND a.status <> 'cancelled' LIMIT 1`,
+      [job.id, p.clientId],
+    );
+    if (!rowCount) throw forbidden(`only a crew booked on this job can ${what}`);
+  }
+  if (p.role === 'department_lead' && p.departments.length && job.department && !p.departments.includes(job.department)) {
+    throw forbidden(`this job is with department '${job.department}', not yours`);
+  }
+}
 
 const ev = (ctx: Ctx, tx: Tx, type: string, jobId: string | null, data: Record<string, unknown>) =>
   emitEvent(tx, { type, jobId, actor: actorOf(ctx.principal), requestId: ctx.requestId, data });
@@ -315,12 +331,13 @@ export function createJob(ctx: Ctx, input: CreateJobInput): Promise<JobRow> {
 
 async function updateJobTx(ctx: Ctx, tx: Tx, id: string, patch: UpdateJobInput, expectedVersion?: number): Promise<JobRow> {
   const p = ctx.principal;
-  if (p.role === 'contractor') {
-    const blocked = Object.keys(patch).filter((k) => !CONTRACTOR_EDITABLE.has(k));
-    if (blocked.length) throw forbidden(`contractors may not change: ${blocked.join(', ')}`);
+  if (FIELD_ROLES.has(p.role)) {
+    const blocked = Object.keys(patch).filter((k) => !FIELD_EDITABLE.has(k));
+    if (blocked.length) throw forbidden(`${p.role}s may only change the notes and job details, not: ${blocked.join(', ')}`);
   }
   const job = await lockJob(tx, id, p);
   checkVersion(job, expectedVersion);
+  await assertMayChangeJob(tx, p, job, 'edit it');
   if (isTerminal(job.stage_category)) throw conflict('job_closed', `job is ${job.stage_category}; it can no longer be edited`);
 
   const sets: string[] = [];
@@ -648,6 +665,7 @@ export async function addHold(ctx: Ctx, jobId: string, input: AddHoldInput): Pro
   return withTx(ctx.db, async (tx) => {
     const job = await lockJob(tx, jobId, ctx.principal);
     if (isTerminal(job.stage_category)) throw conflict('job_closed', `job is ${job.stage_category}`);
+    await assertMayChangeJob(tx, ctx.principal, job, 'put it on hold');
     const { rows } = await tx.query<HoldRow>(
       `INSERT INTO holds (id, job_id, type, reason, owner_department, expected_clear_at, created_by)
        VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
@@ -663,13 +681,28 @@ export async function addHold(ctx: Ctx, jobId: string, input: AddHoldInput): Pro
 export async function clearHolds(ctx: Ctx, jobId: string, sel: { holdIds?: string[]; types?: string[]; note?: string | null }): Promise<HoldRow[]> {
   if (!sel.holdIds?.length && !sel.types?.length) throw badRequest('selector_required', 'give holdIds and/or types');
   return withTx(ctx.db, async (tx) => {
-    await lockJob(tx, jobId, ctx.principal);
+    const p = ctx.principal;
+    const job = await lockJob(tx, jobId, p);
+    await assertMayChangeJob(tx, p, job, 'clear its holds');
+    // People in the field may only lift holds they put on themselves (e.g. "customer not home").
+    // Holds from the workflow or the office, such as an 811 locate, are cleared by the office or the integration.
+    const fieldOnly = FIELD_ROLES.has(p.role);
+    if (fieldOnly) {
+      const { rows: others } = await tx.query<{ type: string }>(
+        `SELECT type FROM holds WHERE job_id = $1 AND cleared_at IS NULL AND created_by <> $4
+           AND (($2::text[] IS NOT NULL AND id = ANY($2)) OR ($3::text[] IS NOT NULL AND type = ANY($3)))`,
+        [jobId, sel.holdIds?.length ? sel.holdIds : null, sel.types?.length ? sel.types : null, p.clientId],
+      );
+      if (others.length) {
+        throw forbidden(`only the office can clear ${[...new Set(others.map((o) => o.type.replaceAll('_', ' ')))].join(', ')}: you can clear holds you added yourself`);
+      }
+    }
     const { rows } = await tx.query<HoldRow>(
       `UPDATE holds SET cleared_at = now(), cleared_by = $4, clear_note = $5
        WHERE job_id = $1 AND cleared_at IS NULL
          AND (($2::text[] IS NOT NULL AND id = ANY($2)) OR ($3::text[] IS NOT NULL AND type = ANY($3)))
        RETURNING *`,
-      [jobId, sel.holdIds?.length ? sel.holdIds : null, sel.types?.length ? sel.types : null, ctx.principal.clientId, sel.note ?? null],
+      [jobId, sel.holdIds?.length ? sel.holdIds : null, sel.types?.length ? sel.types : null, p.clientId, sel.note ?? null],
     );
     if (!rows.length) throw conflict('no_matching_holds', 'no open holds matched');
     await bumpVersion(tx, jobId);

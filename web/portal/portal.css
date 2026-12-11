@@ -125,3 +125,9 @@ button.alert .top { display: flex; justify-content: space-between; gap: 8px; fon
 .sync-rejected button.link { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; }
 .waiting { margin: 0; padding-left: 18px; }
 #updated.stale { color: #93370d; font-weight: 600; }
+
+/* About this job, problems */
+.job-notes { white-space: pre-wrap; margin: 0 0 8px; }
+.hold-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+ul.history { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 4px; font-size: 13px; }
+.card-block .kv { margin: 6px 0; }

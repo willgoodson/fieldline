@@ -179,7 +179,7 @@ export const ListJobsQuery = Type.Object({
   parentId: Type.Optional(Type.String()),
   externalRef: Type.Optional(Type.String({ description: 'system:externalId, e.g. bss:SO-88231' })),
   onHold: Type.Optional(Type.Boolean()),
-  hasAssignment: Type.Optional(Type.Boolean({ description: 'false = jobs that still need a crew booked' })),
+  hasAssignment: Type.Optional(Type.Boolean({ description: 'false = jobs with no live booking (scheduled, en route or on site): they still need a crew' })),
   q: Type.Optional(Type.String({ maxLength: 100, description: 'Search job number or title' })),
   createdAfter: Type.Optional(DateTime),
   createdBefore: Type.Optional(DateTime),

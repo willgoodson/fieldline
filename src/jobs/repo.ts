@@ -168,7 +168,8 @@ export async function listJobs(q: Queryable, f: JobFilters, principal: Principal
     where.push(`${f.onHold ? '' : 'NOT '}EXISTS (SELECT 1 FROM holds h WHERE h.job_id = j.id AND h.cleared_at IS NULL)`);
   }
   if (f.hasAssignment !== undefined) {
-    where.push(`${f.hasAssignment ? '' : 'NOT '}EXISTS (SELECT 1 FROM assignments a WHERE a.job_id = j.id AND a.status <> 'cancelled')`);
+    // A live booking: one still to come or under way. A completed visit doesn't count (e.g. QA sent the work back).
+    where.push(`${f.hasAssignment ? '' : 'NOT '}EXISTS (SELECT 1 FROM assignments a WHERE a.job_id = j.id AND a.status IN ('scheduled', 'en_route', 'on_site'))`);
   }
   if (f.q) add((p) => `(j.number ILIKE ${p} OR j.title ILIKE ${p})`, `%${f.q.replace(/[\\%_]/g, '\\$&')}%`);
   if (f.externalRef) {

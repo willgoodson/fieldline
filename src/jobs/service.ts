@@ -1,3 +1,4 @@
+import { resolveAudience, writeNotifications } from '../comments/alerts.js';
 import { isDeepStrictEqual } from 'node:util';
 import { runAll, withTx, type Db, type Tx } from '../db/pool.js';
 import { actorOf, type Principal } from '../auth/principal.js';
@@ -21,6 +22,7 @@ import {
   taskView,
   type HoldRow,
   type JobRow,
+  type SiteContact,
   type TaskRow,
 } from './repo.js';
 
@@ -47,6 +49,7 @@ export interface CreateJobInput {
   assignedOrgId?: string | null;
   customData?: Record<string, unknown>;
   externalRefs?: ExternalRefInput[];
+  siteContact?: SiteContact | null;
 }
 
 export interface UpdateJobInput {
@@ -57,6 +60,7 @@ export interface UpdateJobInput {
   address?: Record<string, unknown> | null;
   parentId?: string | null;
   assignedOrgId?: string | null;
+  siteContact?: SiteContact | null;
   /** JSON Merge Patch applied to the existing custom data. */
   customData?: Record<string, unknown>;
 }
@@ -84,6 +88,14 @@ async function assertMayChangeJob(tx: Tx, p: Principal, job: JobRow, what: strin
   if (p.role === 'department_lead' && p.departments.length && job.department && !p.departments.includes(job.department)) {
     throw forbidden(`this job is with department '${job.department}', not yours`);
   }
+}
+
+/** Trims the contact; one with nothing in it is stored as no contact. */
+function normalizeContact(c: SiteContact | null | undefined): SiteContact | null {
+  if (!c) return null;
+  const v = (x: string | null | undefined) => (typeof x === 'string' && x.trim() ? x.trim() : null);
+  const out = { name: v(c.name), phone: v(c.phone), notes: v(c.notes) };
+  return out.name || out.phone || out.notes ? out : null;
 }
 
 const ev = (ctx: Ctx, tx: Tx, type: string, jobId: string | null, data: Record<string, unknown>) =>
@@ -126,33 +138,26 @@ async function assertNoParentCycle(tx: Tx, jobId: string, parentId: string) {
 // Workflow actions
 // ---------------------------------------------------------------------------
 
+/** An address object as one line, in postal order (jsonb keeps keys sorted, so plain values read city-first). */
+function addressLine(a: unknown): string {
+  if (!a || typeof a !== 'object') return '';
+  const o = a as Record<string, unknown>;
+  const order = ['line1', 'line2', 'street', 'unit', 'city', 'state', 'postcode', 'zip', 'country'];
+  const keys = [...order.filter((k) => k in o), ...Object.keys(o).filter((k) => !order.includes(k))];
+  return keys.map((k) => o[k]).filter((v) => typeof v === 'string' || typeof v === 'number').map(String).filter((v) => v.trim()).join(', ');
+}
+
 /** Resolves a notify action's audience to people and puts the alert in their inbox. */
 async function notify(ctx: Ctx, tx: Tx, jobId: string, a: Extract<ActionDef, { type: 'notify' }>) {
   const job = await fetchJob(tx, jobId);
   const fill = (t: string) => t
     .replaceAll('{number}', job.number).replaceAll('{title}', job.title).replaceAll('{stage}', job.stage_name)
-    .replaceAll('{address}', job.address ? Object.values(job.address).filter((v) => typeof v === 'string').join(', ') : '');
+    .replaceAll('{address}', addressLine(job.address));
   const message = fill(a.message);
-  // Contractors only ever hear about jobs assigned to their own org.
-  const { rows } = await tx.query<{ id: string }>(
-    `SELECT DISTINCT c.id FROM api_clients c
-     WHERE c.active AND (c.role <> 'contractor' OR c.org_id = $5)
-       AND (
-         ($2 AND c.id IN (SELECT m.client_id FROM assignments a JOIN crew_members m ON m.crew_id = a.crew_id
-                          WHERE a.job_id = $1 AND a.status NOT IN ('cancelled', 'completed')))
-         OR (c.departments && $3::text[])
-         OR (c.role = ANY($4::text[]))
-       )`,
-    [jobId, a.to.assignedCrew === true, a.to.departments ?? [], a.to.roles ?? [], job.assigned_org_id],
-  );
-  if (rows.length) {
-    await tx.query(
-      `INSERT INTO notifications (id, recipient, job_id, message, urgent)
-       SELECT r.id, r.recipient, $2, $3, $4 FROM unnest($1::text[], $5::text[]) AS r(recipient, id)`,
-      [rows.map((r) => r.id), jobId, message, a.urgent === true, rows.map(() => newId('ntf'))],
-    );
-  }
-  await ev(ctx, tx, 'job.notified', jobId, { message, urgent: a.urgent === true, audience: a.to, recipients: rows.length, target: a.target ?? null, job: jobView(job) });
+  // One audience rule for workflow alerts and job notes (contractors only hear about their own org's jobs).
+  const recipients = await resolveAudience(tx, job, a.to);
+  await writeNotifications(tx, recipients, jobId, message, a.urgent === true);
+  await ev(ctx, tx, 'job.notified', jobId, { message, urgent: a.urgent === true, audience: a.to, recipients: recipients.length, target: a.target ?? null, job: jobView(job) });
 }
 
 async function runActions(ctx: Ctx, tx: Tx, job: { id: string; stage: string }, actions: ActionDef[] | undefined) {
@@ -305,15 +310,15 @@ async function createJobTx(ctx: Ctx, tx: Tx, input: CreateJobInput, opts: { spaw
   const number = `JOB-${new Date().getUTCFullYear()}-${String(seq[0]!.n).padStart(6, '0')}`;
   await tx.query(
     `INSERT INTO jobs (id, number, job_type, workflow_id, stage, stage_category, department, sla_due_at, title, description,
-                       priority, location, address, parent_id, assigned_org_id, custom_data, created_by, spawn_key)
+                       priority, location, address, parent_id, assigned_org_id, custom_data, created_by, spawn_key, site_contact)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
              CASE WHEN $12::text IS NULL THEN NULL ELSE ST_SetSRID(ST_GeomFromGeoJSON($12::text), 4326) END,
-             $13, $14, $15, $16, $17, $18)`,
+             $13, $14, $15, $16, $17, $18, $19)`,
     [
       id, number, jt.key, wf.id, initial.key, initial.category, initial.department ?? null, slaDue(def, initial.key),
       input.title, input.description ?? null, input.priority ?? jt.default_priority,
       input.location == null ? null : JSON.stringify(input.location), input.address ?? null,
-      input.parentId ?? null, assignedOrgId, customData, p.clientId, opts.spawnKey ?? null,
+      input.parentId ?? null, assignedOrgId, customData, p.clientId, opts.spawnKey ?? null, normalizeContact(input.siteContact),
     ],
   );
   for (const r of input.externalRefs ?? []) await insertExternalRef(tx, id, r);
@@ -367,6 +372,7 @@ async function updateJobTx(ctx: Ctx, tx: Tx, id: string, patch: UpdateJobInput, 
     }
     set('parent_id', 'parentId', job.parent_id, patch.parentId);
   }
+  if (patch.siteContact !== undefined) set('site_contact', 'siteContact', job.site_contact, normalizeContact(patch.siteContact));
   if (patch.assignedOrgId !== undefined) set('assigned_org_id', 'assignedOrgId', job.assigned_org_id, patch.assignedOrgId);
   if (patch.customData !== undefined) {
     const merged = mergePatch(job.custom_data, patch.customData);
@@ -574,17 +580,33 @@ export interface CreateTaskInput {
   dueAt?: string | null;
 }
 
-function assertTaskAccess(p: Principal, department: string) {
-  if ((p.role === 'technician' || p.role === 'department_lead') && p.departments.length && !p.departments.includes(department)) {
+/**
+ * Field roles and department leads work only their own departments' tasks (when they have departments).
+ * A technician also needs a crew of theirs booked on the job, the same rule as for editing the job, unless the
+ * task is their department's work and no crew of that department is booked on the job: work handed out by
+ * department rather than by booking (an 811 locate, say) stays with that department's people.
+ */
+async function assertTaskAccess(tx: Tx, p: Principal, job: JobRow, department: string, what: string) {
+  if (['technician', 'contractor', 'department_lead'].includes(p.role) && p.departments.length && !p.departments.includes(department)) {
     throw forbidden(`task belongs to department '${department}'`);
   }
+  if (p.role !== 'technician') return;
+  if (p.departments.includes(department)) {
+    const { rowCount } = await tx.query(
+      `SELECT 1 FROM assignments a JOIN crews c ON c.id = a.crew_id
+        WHERE a.job_id = $1 AND a.status <> 'cancelled' AND c.department = $2 LIMIT 1`,
+      [job.id, department],
+    );
+    if (!rowCount) return;
+  }
+  await assertMayChangeJob(tx, p, job, what);
 }
 
 export async function createTask(ctx: Ctx, jobId: string, input: CreateTaskInput): Promise<TaskRow> {
   return withTx(ctx.db, async (tx) => {
     const job = await lockJob(tx, jobId, ctx.principal);
     if (isTerminal(job.stage_category)) throw conflict('job_closed', `job is ${job.stage_category}`);
-    assertTaskAccess(ctx.principal, input.department);
+    await assertTaskAccess(tx, ctx.principal, job, input.department, 'add tasks to it');
     const { rows } = await tx.query<TaskRow>(
       `INSERT INTO tasks (id, job_id, department, title, description, status, assignee, due_at, stage, created_by)
        VALUES ($1, $2, $3, $4, $5, 'open', $6, $7, $8, $9) RETURNING *`,
@@ -615,8 +637,8 @@ export async function updateTask(ctx: Ctx, taskId: string, patch: UpdateTaskInpu
     const { rows } = await tx.query<TaskRow>('SELECT * FROM tasks WHERE id = $1 FOR UPDATE', [taskId]);
     const task = rows[0];
     if (!task) throw notFound('Task');
-    await fetchJob(tx, task.job_id, ctx.principal);
-    assertTaskAccess(ctx.principal, task.department);
+    const job = await fetchJob(tx, task.job_id, ctx.principal);
+    await assertTaskAccess(tx, ctx.principal, job, task.department, 'change its tasks');
     if (expectedVersion !== undefined && expectedVersion !== task.version) {
       throw preconditionFailed(`task is at version ${task.version}, request expected ${expectedVersion}`, { currentVersion: task.version });
     }

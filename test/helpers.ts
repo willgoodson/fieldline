@@ -11,12 +11,13 @@ import { createObjectStore, type ObjectStore } from '../src/attachments/storage.
 
 export const TEST_DB_URL = process.env.TEST_DATABASE_URL!;
 
-const TABLES = [
-  'notifications', 'integration_messages', 'integrations', 'job_stage_history', 'usage_entries', 'usage_codes', 'job_dependencies',
-  'sync_commands', 'attachments', 'form_submissions', 'form_templates', 'assignments', 'crew_members', 'crews',
-  'webhook_deliveries', 'webhook_subscriptions', 'idempotency_keys', 'events', 'holds', 'tasks',
-  'job_external_refs', 'jobs', 'job_types', 'workflows', 'api_clients', 'orgs', 'departments',
-];
+/** Every table the migrations made, except bookkeeping ones, so new migrations need no edit here. */
+async function appTables(db: Db): Promise<string[]> {
+  const { rows } = await db.query<{ t: string }>(
+    `SELECT quote_ident(tablename) AS t FROM pg_tables
+      WHERE schemaname = 'public' AND tablename NOT IN ('schema_migrations', 'spatial_ref_sys', 'outbox_relay_state')`);
+  return rows.map((r) => r.t);
+}
 
 export interface TestEnv {
   app: FastifyInstance;
@@ -27,10 +28,10 @@ export interface TestEnv {
 
 /** Fresh schema contents + seed for each test file. Refuses to run against a non-test database. */
 export async function setupTestEnv(): Promise<TestEnv> {
-  if (!/\/jms_test(\?|$)/.test(TEST_DB_URL)) throw new Error(`refusing to reset non-test database ${TEST_DB_URL}`);
+  if (!/\/jms_test(_\d+)?(\?|$)/.test(TEST_DB_URL)) throw new Error(`refusing to reset non-test database ${TEST_DB_URL}`);
   const db = createPool(TEST_DB_URL);
   await migrate(db);
-  await db.query(`TRUNCATE ${TABLES.join(', ')} RESTART IDENTITY CASCADE`);
+  await db.query(`TRUNCATE ${(await appTables(db)).join(', ')} RESTART IDENTITY CASCADE`);
   await db.query('ALTER SEQUENCE job_number_seq RESTART');
   await db.query('UPDATE outbox_relay_state SET last_seq = 0');
   await seedFiber(db);
@@ -42,7 +43,7 @@ export async function setupTestEnv(): Promise<TestEnv> {
   const storage = createObjectStore({
     endpoint: process.env.TEST_S3_ENDPOINT!,
     region: 'us-east-1',
-    bucket: 'jms-test-attachments',
+    bucket: process.env.TEST_S3_BUCKET ?? 'jms-test-attachments',
     accessKeyId: 'jms',
     secretAccessKey: 'jms_dev_storage_password',
     forcePathStyle: true,

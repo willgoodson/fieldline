@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Operations · Field JMS</title>
+  <script src="/shared/theme.js"></script>
   <link rel="stylesheet" href="/shared/base.css">
   <link rel="stylesheet" href="ops.css">
 </head>
@@ -11,7 +12,7 @@
   <section id="login" class="login" hidden>
     <form id="login-form" class="login-card">
       <h1>Operations</h1>
-      <p class="muted">Sign in with an API client that has <code>reports:read</code>, <code>integrations:manage</code> or <code>webhooks:manage</code>.</p>
+      <p class="muted">Sign in with an API client that has <code>reports:read</code>, <code>integrations:manage</code>, <code>webhooks:manage</code> or <code>admin:config</code>.</p>
       <label>Client ID <input name="client_id" autocomplete="username" required></label>
       <label>Client secret <input name="client_secret" type="password" autocomplete="current-password" required></label>
       <p id="login-error" class="error" role="alert"></p>
@@ -22,7 +23,7 @@
   <div id="app" class="app" hidden>
     <header class="topbar">
       <h1>Operations</h1>
-      <nav class="apps"><a href="/board/">Dispatch</a><a href="/admin/">Workflows</a><a href="/ops/" aria-current="page">Operations</a><a href="/setup/">Setup</a><a href="/portal/">Field app</a></nav>
+      <nav class="apps"><a href="/board/">Dispatch</a><a href="/workorders/">Work orders</a><a href="/admin/">Workflows</a><a href="/ops/" aria-current="page">Operations</a><a href="/setup/">Setup</a><a href="/portal/">Field app</a></nav>
       <span class="spacer"></span>
       <span id="whoami" class="muted"></span>
       <button id="refresh" title="Refresh">Refresh</button>
@@ -34,6 +35,7 @@
         <button role="tab" data-tab="sla" aria-selected="true">SLA</button>
         <button role="tab" data-tab="integrations" aria-selected="false">Inbound integrations</button>
         <button role="tab" data-tab="outbound" aria-selected="false">Outbound webhooks</button>
+        <button role="tab" data-tab="targets" aria-selected="false">Action targets</button>
       </div>
 
       <section data-panel="sla">
@@ -61,7 +63,10 @@
 
       <section data-panel="integrations" hidden>
         <div class="split">
-          <ul id="integrations" class="plain"></ul>
+          <div>
+            <button id="add-integration" type="button" class="primary block">+ Add integration</button>
+            <ul id="integrations" class="plain"></ul>
+          </div>
           <div id="integration-detail" class="detail">
             <p class="muted pad">Pick an integration.</p>
           </div>
@@ -69,8 +74,15 @@
       </section>
 
       <section data-panel="outbound" hidden>
-        <p class="muted small">Subscriptions push events to other systems. A transform reshapes events for a specific receiver; events it does not apply to are skipped, not sent.</p>
+        <div class="block-head">
+          <p class="muted small">Subscriptions push events to other systems. A transform reshapes events for a specific receiver; events it does not apply to are skipped, not sent.</p>
+          <button id="add-subscription" type="button" class="primary">+ Add subscription</button>
+        </div>
         <div id="subscriptions"></div>
+      </section>
+
+      <section data-panel="targets" hidden>
+        <div id="targets"></div>
       </section>
     </main>
   </div>

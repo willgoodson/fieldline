@@ -1,5 +1,5 @@
 // Setup: the people, crews, departments and companies the rest of the system runs on.
-import { $, api, describeError, el, humanize, startApp, toast } from '/shared/app.js';
+import { $, api, describeError, el, fmtDateTime, humanize, startApp, toast } from '/shared/app.js';
 
 const state = { me: null, people: [], crews: [], departments: [], orgs: [], scopes: [], canPeople: false };
 
@@ -80,6 +80,8 @@ function renderPeople() {
     el('td', {}, ...(crewsOf(p.id).length ? crewsOf(p.id).map((c) => el('span', { class: `tag${c.members.find((m) => m.clientId === p.id)?.isLead ? ' lead' : ''}` }, c.name)) : [el('span', { class: 'muted' }, '—')])),
     el('td', { class: 'row-actions' },
       el('button', { class: 'small', onclick: () => editPerson(p) }, 'Edit'),
+      p.role === 'service' ? null : el('button', { class: 'small', onclick: () => issueCode(p), disabled: !p.active, title: 'A one-time code to sign in on a phone or computer, no secret needed' }, 'Sign-in code…'),
+      p.role === 'service' ? null : el('button', { class: 'small', onclick: () => showDevices(p), title: 'Where this person is signed in' }, 'Devices…'),
       el('button', { class: 'small', onclick: () => resetPersonSecret(p), disabled: !p.active, title: 'Issue a new secret; the old one stops working' }, 'Reset secret'),
       p.id === state.me.clientId ? null : el('button', { class: `small${p.active ? ' danger' : ''}`, onclick: () => setPersonActive(p, !p.active) }, p.active ? 'Deactivate' : 'Reactivate')),
   )) : [el('tr', {}, el('td', { colspan: 6, class: 'muted' }, state.canPeople ? 'Nobody matches.' : ''))]));
@@ -161,14 +163,63 @@ function editPerson(p = null) {
   $('#person-dialog').showModal();
 }
 
+async function issueCode(p) {
+  const r = await guard(async () => (await api('POST', `/clients/${p.id}/sign-in-codes`)).data);
+  if (!r) return;
+  const link = new URL(r.link, location.origin).href;
+  $('#code-name').textContent = p.name;
+  $('#code-value').textContent = r.code;
+  $('#code-link').textContent = link;
+  $('#code-expires').textContent = fmtDateTime(r.expiresAt);
+  const copy = (text) => async () => { await navigator.clipboard?.writeText(text).catch(() => {}); toast('Copied'); };
+  $('#copy-code-link').onclick = copy(link);
+  $('#copy-code').onclick = copy(r.code);
+  $('#close-code').onclick = () => {
+    $('#code-value').textContent = '';
+    $('#code-link').textContent = '';
+    $('#code-dialog').close();
+  };
+  $('#code-dialog').showModal();
+}
+
+const METHOD = { sign_in_code: 'sign-in code', client_credentials: 'client ID and secret', oidc: 'single sign-on' };
+
+async function showDevices(p) {
+  $('#devices-name').textContent = p.name;
+  const render = async () => {
+    const r = await guard(async () => (await api('GET', `/clients/${p.id}/sessions`)).data);
+    if (!r) return;
+    $('#devices-signout-all').disabled = !r.items.length;
+    $('#devices').replaceChildren(...(r.items.length ? r.items.map((d) => el('tr', {},
+      el('td', {}, el('strong', {}, d.deviceLabel ?? 'Unnamed device'), d.current ? el('span', { class: 'muted small' }, ' (this browser)') : null,
+        el('div', { class: 'muted small' }, `with a ${METHOD[d.method] ?? humanize(d.method)}`)),
+      el('td', {}, fmtDateTime(d.createdAt)),
+      el('td', {}, fmtDateTime(d.lastUsedAt)),
+      el('td', { class: 'row-actions' }, el('button', { class: 'small danger', onclick: async () => {
+        if (!confirm(`Sign ${p.name} out of ${d.deviceLabel ?? 'this device'}? They'll need a new sign-in code or their secret to sign in there again.`)) return;
+        if (await guard(() => api('DELETE', `/sessions/${d.id}`), 'Device signed out')) await render();
+      } }, 'Sign out this device')),
+    )) : [el('tr', {}, el('td', { colspan: 4, class: 'muted' }, 'Not signed in on any device with a lasting sign-in.'))]));
+  };
+  $('#devices-signout-all').onclick = async () => {
+    if (!confirm(`Sign ${p.name} out on every device? Their secret still works; to stop that too, reset it or deactivate them.`)) return;
+    const r = await guard(async () => (await api('DELETE', `/clients/${p.id}/sessions`)).data);
+    if (r) { toast(`Signed out of ${r.revoked} device${r.revoked === 1 ? '' : 's'}`); await render(); }
+  };
+  $('#close-devices').onclick = () => $('#devices-dialog').close();
+  $('#devices').replaceChildren(el('tr', {}, el('td', { colspan: 4, class: 'muted' }, 'Loading…')));
+  $('#devices-dialog').showModal();
+  await render();
+}
+
 async function resetPersonSecret(p) {
-  if (!confirm(`Reset ${p.name}'s secret? Their current secret stops working now; they'll need the new one to sign in again.`)) return;
+  if (!confirm(`Reset ${p.name}'s secret? Their current secret stops working now, and they're signed out on every device; they'll need the new secret or a sign-in code to sign in again.`)) return;
   const r = await guard(async () => (await api('POST', `/clients/${p.id}/secret`)).data);
   if (r) showSecret(r.client, r.secret);
 }
 
 async function setPersonActive(p, active) {
-  const msg = active ? `Reactivate ${p.name}? They can sign in again with their current secret.` : `Deactivate ${p.name}? They can't sign in any more. Their history stays.`;
+  const msg = active ? `Reactivate ${p.name}? They can sign in again with their current secret.` : `Deactivate ${p.name}? They can't sign in any more and are signed out on every device. Their history stays.`;
   if (!confirm(msg)) return;
   if (await guard(() => api('PATCH', `/clients/${p.id}`, { active }), `${p.name} ${active ? 'reactivated' : 'deactivated'}`)) await load();
 }
@@ -195,11 +246,11 @@ function renderCrews() {
       el('ul', {}, ...(c.members.length ? c.members.map((m) => el('li', {},
         el('span', {}, m.name), m.isLead ? el('span', { class: 'tag lead' }, 'lead') : null,
         el('span', { class: 'spacer' }),
-        el('button', { class: 'small', onclick: () => setMember(c, m.clientId, !m.isLead) }, m.isLead ? 'Not lead' : 'Make lead'),
-        el('button', { class: 'small', onclick: () => removeMember(c, m) }, 'Remove'),
+        el('button', { class: 'small', onclick: () => setMember(c, m.clientId, !m.isLead) }, m.isLead ? 'Remove as lead' : 'Make lead'),
+        el('button', { class: 'small', onclick: () => removeMember(c, m) }, 'Remove from crew'),
       )) : [el('li', { class: 'muted small' }, 'Nobody on this crew yet: its jobs reach no one in the field app.')])),
       state.canPeople ? el('div', { class: 'add-member' }, pick,
-        el('button', { class: 'small', onclick: () => pick.value && setMember(c, pick.value, false) }, 'Add')) : null,
+        el('button', { class: 'small', onclick: () => pick.value && setMember(c, pick.value, false) }, 'Add to crew')) : null,
       el('footer', {},
         el('button', { class: 'small', onclick: () => editCrew(c) }, 'Edit'),
         el('button', { class: `small${c.active ? ' danger' : ''}`, onclick: () => setCrewActive(c, !c.active) }, c.active ? 'Deactivate' : 'Reactivate')),

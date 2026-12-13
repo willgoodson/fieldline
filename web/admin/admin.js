@@ -1,5 +1,8 @@
 // Workflow admin: read workflows as diagrams and plain rules, edit drafts, publish, migrate in-flight jobs.
 import { createVisualEditor } from './editor.js';
+import { createFieldBuilder } from './field-builder.js';
+import { formsDirty, showForms } from './forms.js';
+import { showCodes } from './codes.js';
 import { $, api, describeError, el, fmtDateTime, humanize, startApp, toast } from '/shared/app.js';
 
 const state = {
@@ -116,7 +119,7 @@ function renderDiagram(container, def, { compact = false, onSelect, selected } =
   const height = PAD * 2 + maxRows * (H + GY) - GY + 50;
   const root = svg('svg', { width, height, viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': 'Workflow diagram' });
   root.append(svg('defs', {}, svg('marker', { id: `arrow-${compact ? 's' : 'l'}`, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' },
-    svg('path', { d: 'M0,0 L10,5 L0,10 z', fill: '#98a2b3' }))));
+    svg('path', { d: 'M0,0 L10,5 L0,10 z', style: 'fill: var(--muted-2)' }))));
 
   const edges = svg('g');
   const labels = svg('g');
@@ -402,7 +405,9 @@ function editJobType(t = null) {
   form.key.readOnly = !!t;
   form.description.value = t?.description ?? '';
   form.defaultPriority.value = t?.defaultPriority ?? 'normal';
-  form.customFieldSchema.value = JSON.stringify(t?.customFieldSchema ?? { type: 'object' }, null, 2);
+  // Job-type fields have no ui hints, so labels go in each property's title (fields.js reads it).
+  const builder = createFieldBuilder({ labels: 'title', schema: t?.customFieldSchema ?? { type: 'object' } });
+  $('#jt-fields').replaceChildren(builder.root);
   let keyEdited = !!t;
   form.key.oninput = () => { keyEdited = true; };
   form.name.oninput = () => { if (!keyEdited) form.key.value = keyFrom(form.name.value); };
@@ -410,7 +415,7 @@ function editJobType(t = null) {
     if (e.submitter?.value !== 'ok') return;
     e.preventDefault();
     let schema;
-    try { schema = JSON.parse(form.customFieldSchema.value || '{"type":"object"}'); } catch (err) { $('#jt-error').textContent = `Job fields: not valid JSON (${err.message})`; return; }
+    try { schema = builder.getValue().schema; } catch (err) { $('#jt-error').textContent = `Job fields: ${err.message}`; return; }
     const body = { name: form.name.value.trim(), description: form.description.value.trim() || undefined, workflowKey: form.workflowKey.value, defaultPriority: form.defaultPriority.value, customFieldSchema: schema };
     try {
       if (t) await api('PATCH', `/job-types/${t.key}`, body);
@@ -920,11 +925,29 @@ async function runMigration(dryRun) {
 // ---------------------------------------------------------------------------
 
 function switchTab(name) {
-  for (const b of document.querySelectorAll('[role="tab"]')) b.setAttribute('aria-selected', String(b.dataset.tab === name));
-  for (const p of document.querySelectorAll('[data-panel]')) p.hidden = p.dataset.panel !== name;
+  for (const b of document.querySelectorAll('#detail [role="tab"]')) b.setAttribute('aria-selected', String(b.dataset.tab === name));
+  for (const p of document.querySelectorAll('#detail [data-panel]')) p.hidden = p.dataset.panel !== name;
 }
 
-for (const b of document.querySelectorAll('[role="tab"]')) b.addEventListener('click', () => switchTab(b.dataset.tab));
+for (const b of document.querySelectorAll('#detail [role="tab"]')) b.addEventListener('click', () => switchTab(b.dataset.tab));
+
+/** Top-level sections: Workflows, Forms, T&M codes. */
+let page = 'workflows';
+async function showPage(name, { push = true } = {}) {
+  if (name === page) return;
+  // Nothing is lost by switching: an unsaved draft or form version stays open for when you come back.
+  page = name;
+  for (const b of document.querySelectorAll('.page-tabs [role="tab"]')) b.setAttribute('aria-selected', String(b.dataset.page === name));
+  for (const p of document.querySelectorAll('[data-page-panel]')) p.hidden = p.dataset.pagePanel !== name;
+  if (push) history.replaceState(null, '', name === 'workflows' ? location.pathname + location.search : `#${name}`);
+  try {
+    if (name === 'forms') await showForms(state.jobTypes);
+    if (name === 'codes') await showCodes();
+  } catch (err) {
+    toast(describeError(err), 'err');
+  }
+}
+for (const b of document.querySelectorAll('.page-tabs [role="tab"]')) b.addEventListener('click', () => showPage(b.dataset.page));
 $('#new-workflow').addEventListener('click', newWorkflow);
 $('#retire-wf').addEventListener('click', retireWorkflow);
 $('#restore-wf').addEventListener('click', restoreWorkflow);
@@ -942,11 +965,11 @@ $('#draft-json').addEventListener('input', () => { validateSoon(); updateDirty()
 $('#mode-visual').addEventListener('click', () => setMode('visual'));
 $('#mode-json').addEventListener('click', () => setMode('json'));
 window.addEventListener('beforeunload', (e) => {
-  if (isDirty()) { e.preventDefault(); e.returnValue = ''; }
+  if (isDirty() || formsDirty()) { e.preventDefault(); e.returnValue = ''; }
 });
 document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') {
-    const editing = !$('#detail').hidden && !$('[data-panel="edit"]').hidden && !$('#save-draft').hidden;
+    const editing = page === 'workflows' && !$('#detail').hidden && !$('[data-panel="edit"]').hidden && !$('#save-draft').hidden;
     if (!editing) return;
     e.preventDefault();
     document.activeElement?.blur?.();
@@ -975,5 +998,7 @@ startApp({
     await loadLookups();
     const first = new URLSearchParams(location.search).get('workflow') ?? state.workflows[0]?.key;
     if (first && state.workflows.some((w) => w.key === first)) await selectWorkflow(first);
+    const wanted = location.hash.slice(1);
+    if (wanted === 'forms' || wanted === 'codes') await showPage(wanted, { push: false });
   },
 });

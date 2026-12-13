@@ -191,6 +191,13 @@ describe('platform guarantees', () => {
         templateKey: 'site_safety',
         data: { crew_lead: 'M. Diaz', ppe_worn: true, traffic_control: 'flagger', overhead_hazards: true, underground_marked: 'no' },
       });
+      // The on-site checklist created on arrival comes first.
+      const checklistBlocked = (await go(lead, 'begin_restoration', { cut_cause: 'dig_in', fiber_count: 144 })).json();
+      expect(checklistBlocked.details.failures.map((f: { guard: string }) => f.guard)).toEqual(['tasksComplete']);
+      const onSite = ((await admin.req('GET', `/jobs/${id}/tasks`)).json().items as { id: string; version: number; department: string }[])
+        .filter((t) => t.department === 'field_ops');
+      expect(onSite).toHaveLength(3);
+      for (const t of onSite) expect((await admin.req('PATCH', `/tasks/${t.id}`, { status: 'done' }, { 'if-match': `"${t.version}"` })).statusCode).toBe(200);
       expect((await go(lead, 'begin_restoration', { cut_cause: 'dig_in', fiber_count: 144 })).json().stage.key).toBe('restoring');
       expect((await go(lead, 'restore', { restored_at: '2026-12-10T22:15:00Z', otdr_verified: true })).json().stage.key).toBe('restored');
 
@@ -198,9 +205,9 @@ describe('platform guarantees', () => {
       expect(blocked.code).toBe('guard_failed');
       expect(blocked.details.failures[0].message).toBe('3 task(s) still open');
 
-      const tasks = (await lead.req('GET', `/jobs/${id}/tasks`)).json().items;
-      expect(tasks.map((t: { department: string }) => t.department).sort()).toEqual(['locates', 'noc', 'noc']);
-      for (const t of tasks) await lead.req('PATCH', `/tasks/${t.id}`, { status: 'done' }, { 'if-match': `"${t.version}"` });
+      const tasks = ((await lead.req('GET', `/jobs/${id}/tasks`)).json().items as { status: string; department: string }[]).filter((t) => t.status === 'open');
+      expect(tasks.map((t) => t.department).sort()).toEqual(['locates', 'noc', 'noc']);
+      for (const t of tasks as unknown as { id: string; version: number }[]) await lead.req('PATCH', `/tasks/${t.id}`, { status: 'done' }, { 'if-match': `"${t.version}"` });
       // The blocked attempt was rolled back, input included, so it is sent again.
       expect((await go(lead, 'close', { permanent_repair_needed: true })).json().stage.category).toBe('done');
     });

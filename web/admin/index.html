@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Workflows · Field JMS</title>
+  <script src="/shared/theme.js"></script>
   <link rel="stylesheet" href="/shared/base.css">
   <link rel="stylesheet" href="admin.css">
 </head>
@@ -22,13 +23,19 @@
   <div id="app" class="app" hidden>
     <header class="topbar">
       <h1>Workflows</h1>
-      <nav class="apps"><a href="/board/">Dispatch</a><a href="/admin/" aria-current="page">Workflows</a><a href="/ops/">Operations</a><a href="/setup/">Setup</a><a href="/portal/">Field app</a></nav>
+      <nav class="apps"><a href="/board/">Dispatch</a><a href="/workorders/">Work orders</a><a href="/admin/" aria-current="page">Workflows</a><a href="/ops/">Operations</a><a href="/setup/">Setup</a><a href="/portal/">Field app</a></nav>
       <span class="spacer"></span>
       <span id="whoami" class="muted"></span>
       <button id="logout">Sign out</button>
     </header>
 
-    <main class="admin">
+    <nav class="page-tabs" role="tablist" aria-label="Admin sections">
+      <button role="tab" data-page="workflows" aria-selected="true">Workflows</button>
+      <button role="tab" data-page="forms" aria-selected="false">Forms</button>
+      <button role="tab" data-page="codes" aria-selected="false">T&amp;M codes</button>
+    </nav>
+
+    <main class="admin" data-page-panel="workflows">
       <aside class="wf-list" aria-labelledby="wf-list-title">
         <div class="wf-list-head">
           <h2 id="wf-list-title">Workflows</h2>
@@ -133,7 +140,111 @@
         </div>
       </section>
     </main>
+
+    <main class="cfg-page" data-page-panel="forms" hidden>
+      <div id="forms-list-view">
+        <div class="cfg-head">
+          <div>
+            <h2>Forms</h2>
+            <p class="muted small">Checklists and test results crews fill in on a job. Each change publishes a new version; past submissions keep the version they were made with.</p>
+          </div>
+          <div class="cfg-tools">
+            <label class="inline small"><input type="checkbox" id="forms-show-retired"> Show retired forms</label>
+            <button id="new-form" type="button" class="primary">+ New form</button>
+          </div>
+        </div>
+        <table class="grid">
+          <thead><tr><th>Form</th><th>Version</th><th>Used on</th><th>Status</th><th></th></tr></thead>
+          <tbody id="forms-table"></tbody>
+        </table>
+      </div>
+      <form id="form-editor" class="cfg-editor" hidden novalidate>
+        <div class="cfg-head">
+          <div>
+            <h2 id="form-editor-title">New form</h2>
+            <p id="form-editor-sub" class="muted small"></p>
+          </div>
+        </div>
+        <div class="cfg-meta">
+          <label>Name <input name="name" required placeholder="e.g. Pole inspection"></label>
+          <label>Key <input name="key" required pattern="^[a-z][a-z0-9_]*$" spellcheck="false" placeholder="pole_inspection"></label>
+          <label class="wide">Description <input name="description" placeholder="When crews fill it in"></label>
+        </div>
+        <fieldset class="jt-pick">
+          <legend>Used on job types <span class="muted small">(none ticked: every job type)</span></legend>
+          <div id="form-job-types" class="jt-pick-list"></div>
+        </fieldset>
+        <div id="form-builder"></div>
+        <p id="form-editor-error" class="error" role="alert"></p>
+        <menu class="actions">
+          <button type="button" id="form-editor-cancel">Cancel</button>
+          <button type="submit" class="primary" id="form-editor-publish">Publish</button>
+        </menu>
+      </form>
+    </main>
+
+    <main class="cfg-page" data-page-panel="codes" hidden>
+      <div class="cfg-head">
+        <div>
+          <h2>Time &amp; material codes</h2>
+          <p class="muted small">The billable codes crews record labor, equipment, materials and unit work against. Usually a copy of the ERP catalog. A code's kind and unit can't change once entries use it.</p>
+        </div>
+        <div class="cfg-tools">
+          <button id="import-codes" type="button">Import CSV</button>
+          <button id="add-code" type="button" class="primary">+ Add code</button>
+        </div>
+      </div>
+      <div class="cfg-filters">
+        <input id="codes-search" type="search" placeholder="Search code or name" aria-label="Search codes">
+        <select id="codes-kind" aria-label="Kind">
+          <option value="">All kinds</option><option value="labor">Labor</option><option value="equipment">Equipment</option><option value="material">Material</option><option value="unit">Unit work</option>
+        </select>
+        <select id="codes-status" aria-label="Status">
+          <option value="">Active and inactive</option><option value="true" selected>Active only</option><option value="false">Inactive only</option>
+        </select>
+        <span id="codes-count" class="muted small"></span>
+      </div>
+      <table class="grid">
+        <thead><tr><th>Code</th><th>Name</th><th>Kind</th><th>Unit</th><th>Status</th><th></th></tr></thead>
+        <tbody id="codes-table"></tbody>
+      </table>
+    </main>
   </div>
+
+  <dialog id="code-dialog" class="cfg-dialog">
+    <form id="code-form" method="dialog">
+      <h3 id="code-title">Add code</h3>
+      <label>Code <input name="code" required pattern="^[A-Z0-9][A-Z0-9_.\-]{0,63}$" spellcheck="false" placeholder="MAT-DROP"></label>
+      <p class="muted small" id="code-hint">Capital letters, digits, dot, dash and underscore. It can't change later.</p>
+      <label>Name <input name="name" required placeholder="Drop cable"></label>
+      <div class="row">
+        <label>Kind
+          <select name="kind"><option value="labor">Labor</option><option value="equipment">Equipment</option><option value="material">Material</option><option value="unit">Unit work</option></select>
+        </label>
+        <label>Unit <input name="unit" required maxlength="20" placeholder="h, ft, ea"></label>
+      </div>
+      <p id="code-error" class="error" role="alert"></p>
+      <menu class="actions">
+        <button value="cancel" formnovalidate>Cancel</button>
+        <button value="ok" class="primary" id="code-save">Add code</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <dialog id="import-dialog" class="cfg-dialog wide">
+    <form id="import-form" method="dialog">
+      <h3>Import codes from CSV</h3>
+      <p class="muted small">Paste rows of <code>code,kind,name,unit</code> with an optional fifth column <code>active</code> (yes/no). A header row is fine. Existing codes are updated; nothing changes until you apply.</p>
+      <textarea name="csv" rows="8" spellcheck="false" placeholder="code,kind,name,unit&#10;MAT-DUCT-2IN,material,2&quot; duct,ft&#10;LAB-LOCATOR,labor,Locator,h"></textarea>
+      <div id="import-preview"></div>
+      <p id="import-error" class="error" role="alert"></p>
+      <menu class="actions">
+        <button value="cancel" formnovalidate>Cancel</button>
+        <button value="preview" id="import-preview-btn">Preview import</button>
+        <button value="apply" class="primary" id="import-apply" disabled>Apply changes</button>
+      </menu>
+    </form>
+  </dialog>
 
   <dialog id="publish-dialog" class="publish-dialog">
     <form method="dialog">
@@ -174,10 +285,11 @@
           <select name="defaultPriority"><option>emergency</option><option>high</option><option selected>normal</option><option>low</option></select>
         </label>
       </div>
-      <label>Job fields (JSON Schema for the job's custom data)
-        <textarea name="customFieldSchema" rows="8" spellcheck="false"></textarea>
-      </label>
-      <p class="muted small">Leave as <code>{"type":"object"}</code> for no extra fields. Workflow rules decide when a field must be filled in.</p>
+      <div class="jt-fields-head">
+        <h4>Job fields</h4>
+        <p class="muted small">Extra details dispatch and crews fill in on this kind of job. Workflow rules decide when a field must be filled in; "Required" here makes it required whenever the job is saved, so leave it off unless every job always has it.</p>
+      </div>
+      <div id="jt-fields"></div>
       <p id="jt-error" class="error" role="alert"></p>
       <menu class="actions">
         <button value="cancel" formnovalidate>Cancel</button>

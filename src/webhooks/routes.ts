@@ -5,7 +5,11 @@ import { errorResponses, Nullable } from '../api/schemas.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
 import { newId } from '../lib/ids.js';
 import { newWebhookSecret } from './signing.js';
+import { postSigned, TEST_EVENT } from './workers.js';
 import { TRANSFORMS } from '../integrations/transforms.js';
+import { withTx } from '../db/pool.js';
+import { actorOf } from '../auth/principal.js';
+import { emitEvent, toCloudEvent } from '../events/emit.js';
 
 interface SubscriptionRow {
   id: string;
@@ -121,7 +125,7 @@ export async function webhookRoutes(base: FastifyInstance) {
     const { rows } = await app.db.query<SubscriptionRow>(
       `INSERT INTO webhook_subscriptions (id, name, url, secret, event_types, owner_client, transform, transform_config)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
-      [newId('whk'), req.body.name, req.body.url, secret, req.body.eventTypes, req.principal!.clientId, req.body.transform ?? null, req.body.transformConfig ?? {}],
+      [newId('whk'), req.body.name, req.body.url, secret, req.body.eventTypes, req.principal!.clientId, req.body.transform || null, req.body.transformConfig ?? {}],
     );
     return reply.code(201).send({ ...subscriptionView(rows[0]!), secret });
   });
@@ -163,7 +167,8 @@ export async function webhookRoutes(base: FastifyInstance) {
               transform = CASE WHEN $6 THEN $7 ELSE transform END, transform_config = COALESCE($8, transform_config)
        WHERE id = $1 RETURNING *`,
       [req.params.id, req.body.name ?? null, req.body.url ?? null, req.body.eventTypes ?? null, req.body.active ?? null,
-        req.body.transform !== undefined, req.body.transform ?? null, req.body.transformConfig ?? null],
+        // `|| null`: body coercion turns a JSON null into "" for nullable strings.
+        req.body.transform !== undefined, req.body.transform || null, req.body.transformConfig ?? null],
     );
     return subscriptionView(rows[0]!);
   });
@@ -229,5 +234,46 @@ export async function webhookRoutes(base: FastifyInstance) {
       [req.params.id, req.body.deliveryIds?.length ? req.body.deliveryIds : null, req.body.allDead === true],
     );
     return { requeued: rowCount ?? 0 };
+  });
+
+  app.post('/webhooks/:id/test', {
+    ...manage,
+    schema: {
+      tags, summary: 'Send a test event to the subscription now',
+      description:
+        `Sends one \`${TEST_EVENT}\` CloudEvent, signed like every delivery, straight to the subscription's URL (paused or not; ` +
+        'transforms are not applied) and answers with the receiver\'s HTTP status and the time it took. ' +
+        'The attempt is kept in the delivery history; it is not retried.',
+      params: Type.Object({ id: Type.String() }),
+      response: {
+        200: Type.Object({
+          ok: Type.Boolean({ description: 'The receiver answered 2xx' }),
+          status: Nullable(Type.Integer({ description: "The receiver's HTTP status, or null when it could not be reached" })),
+          latencyMs: Type.Integer(),
+          error: Type.Optional(Type.String()),
+          eventId: Type.String(),
+          deliveryId: Type.String(),
+        }),
+        ...errorResponses(401, 403, 404),
+      },
+    },
+  }, async (req) => {
+    const s = await owned(req, req.params.id);
+    const event = await withTx(app.db, (tx) => emitEvent(tx, {
+      type: TEST_EVENT, subject: `webhook:${s.id}`, actor: actorOf(req.principal!), requestId: req.id,
+      data: { subscriptionId: s.id, message: 'Test event from the Field JMS. No action is needed.' },
+    }));
+    const started = performance.now();
+    const { status, error } = await postSigned(s.url, s.secret, event.id, JSON.stringify(toCloudEvent(event)), 'application/cloudevents+json', 10_000);
+    const latencyMs = Math.round(performance.now() - started);
+    const ok = status !== null && status >= 200 && status < 300;
+    const deliveryId = newId('dlv');
+    const lastError = ok ? null : (error ?? `HTTP ${status}`);
+    await app.db.query(
+      `INSERT INTO webhook_deliveries (id, subscription_id, event_seq, status, attempts, last_status_code, last_error, delivered_at)
+       VALUES ($1, $2, $3, $4, 1, $5, $6, CASE WHEN $7 THEN now() END)`,
+      [deliveryId, s.id, event.seq, ok ? 'delivered' : 'dead', status, lastError?.slice(0, 1000) ?? null, ok],
+    );
+    return { ok, status, latencyMs, ...(lastError ? { error: lastError } : {}), eventId: event.id, deliveryId };
   });
 }

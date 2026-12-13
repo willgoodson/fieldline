@@ -1,5 +1,6 @@
 // Dispatch board: a thin client of the public JMS API (no private endpoints).
-import { $, api, describeError, el, fmtDateTime, humanize, startApp, toast } from '/shared/app.js';
+import { mountComments } from '/shared/comments.js';
+import { $, addressText, api, describeError, el, fmtDateTime, humanize, startApp, toast } from '/shared/app.js';
 import { askFields, failureText, fieldControl, fieldsFromSchema, fieldsStepNeeds, readFields, stepFieldSpecs } from '/shared/fields.js';
 
 const jobTypeCache = new Map();
@@ -196,7 +197,9 @@ function utilityOrgId() {
   return Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0];
 }
 
-const PRIORITY_COLORS = { emergency: '#d92d20', high: '#f79009', normal: '#1f6feb', low: '#98a2b3' };
+// Read from the theme each time markers are drawn, so the map follows light/dark.
+const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const PRIORITY_COLORS = new Proxy({}, { get: (_, k) => (['emergency', 'high', 'normal', 'low'].includes(k) ? cssVar(`--${k}`) : undefined) });
 
 function centroid(geom) {
   if (!geom) return null;
@@ -228,7 +231,7 @@ function renderMap() {
     const color = PRIORITY_COLORS[job.priority] ?? PRIORITY_COLORS.normal;
     const m = L.circleMarker(at, {
       radius: job.id === state.selectedJobId ? 10 : 7,
-      color, weight: 3, fillColor: scheduled ? color : '#ffffff', fillOpacity: 0.95,
+      color, weight: 3, fillColor: scheduled ? color : cssVar('--panel'), fillOpacity: 0.95,
     });
     m.bindTooltip(`${job.number} · ${job.title}${label ? ` · ${label}` : ''}`);
     m.on('click', () => openDrawer(job.id));
@@ -430,7 +433,7 @@ async function openDrawer(jobId) {
           el('dt', {}, 'Stage'), el('dd', {}, `${job.stage.name}${job.stage.department ? ` (${job.stage.department})` : ''}`),
           el('dt', {}, 'Priority'), el('dd', {}, job.priority),
           el('dt', {}, 'SLA due'), el('dd', {}, job.stage.slaDueAt ? `${fmtDateTime(job.stage.slaDueAt)} (${slaInfo(job).text})` : '—'),
-          el('dt', {}, 'Address'), el('dd', {}, job.address ? Object.values(job.address).join(', ') : '—'),
+          el('dt', {}, 'Address'), el('dd', {}, addressText(job.address) || '—'),
           el('dt', {}, 'External'), el('dd', {}, job.externalRefs.map((r) => `${r.system}:${r.externalId}`).join(', ') || '—'),
         ),
         job.description ? el('p', { class: 'job-description' }, job.description) : null,
@@ -440,7 +443,7 @@ async function openDrawer(jobId) {
         ? el('ul', { class: 'list' }, asg.items.map((a) => el('li', {},
           `${crewName(a.crewId)} · ${new Date(a.windowStart).toLocaleString()} → ${fmtTime(new Date(a.windowEnd))} · ${humanize(a.status)} `,
           ['scheduled', 'en_route'].includes(a.status)
-            ? el('button', { class: 'small', type: 'button', onclick: () => cancelAssignment(a, job.id) }, 'Cancel')
+            ? el('button', { class: 'small', type: 'button', onclick: () => cancelAssignment(a, job.id) }, 'Cancel booking')
             : null,
         )))
         : el('p', { class: 'muted' }, 'Not booked yet. Drag it onto a crew and day, or use Book….'),
@@ -452,7 +455,7 @@ async function openDrawer(jobId) {
           return el('div', { class: `transition${t.allowed ? ' allowed' : ''}` },
             el('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px' },
               el('strong', {}, t.name),
-              canRun ? el('button', { class: 'small primary', type: 'button', onclick: () => runTransition(job, t, schema) }, onlyInput ? 'Fill in & do it…' : 'Do it') : el('span', { class: 'muted' }, 'blocked'),
+              canRun ? el('button', { class: 'small primary', type: 'button', onclick: () => runTransition(job, t, schema) }, onlyInput ? `${t.name}…` : t.name) : el('span', { class: 'muted' }, 'Blocked'),
             ),
             onlyInput ? el('p', { class: 'muted small' }, t.failures.map((f) => failureText(f, schema)).join('; ')) : null,
             canRun ? null : el('ul', { class: 'why' }, t.failures.map((f) => el('li', {}, failureText(f, schema)))),
@@ -462,7 +465,7 @@ async function openDrawer(jobId) {
       section(`Open holds (${openHolds.length})`, openHolds.length
         ? el('ul', { class: 'list' }, openHolds.map((h) => el('li', {},
           `${humanize(h.type)}${h.reason ? `: ${h.reason}` : ''} `,
-          el('button', { class: 'small', type: 'button', onclick: () => clearHold(job, h) }, 'Clear'))))
+          el('button', { class: 'small', type: 'button', onclick: () => clearHold(job, h) }, 'Clear hold'))))
         : el('p', { class: 'muted' }, 'None'),
         holdForm(job)),
       usageSection(job, usage),
@@ -473,6 +476,11 @@ async function openDrawer(jobId) {
           ...taskButtons(job, t))))
         : el('p', { class: 'muted' }, 'None')),
     );
+    // Full job page and the job's notes thread (shared with the field app).
+    body.prepend(el('p', { class: 'drawer-links' }, el('a', { href: `/workorders/#job=${job.id}` }, 'Open full job page →')));
+    const notesBox = el('div', { class: 'section' });
+    body.append(notesBox);
+    mountComments(notesBox, { jobId: job.id, me: state.me, fetchJson: async (path) => (await api('GET', path)).data });
   } catch (err) {
     body.replaceChildren(el('p', { class: 'error' }, describeError(err)));
   }
@@ -501,7 +509,7 @@ function usageSection(job, usage) {
       canReview && u.status === 'submitted' ? el('span', {}, ' ',
         el('button', { class: 'small primary', type: 'button', onclick: () => review(u, 'approve') }, 'Approve'), ' ',
         el('button', { class: 'small', type: 'button', onclick: () => review(u, 'reject') }, 'Reject…')) : null,
-      canReview && u.status === 'approved' ? el('span', {}, ' ', el('button', { class: 'small', type: 'button', onclick: () => review(u, 'reject') }, 'Un-approve…')) : null)))
+      canReview && u.status === 'approved' ? el('span', {}, ' ', el('button', { class: 'small', type: 'button', onclick: () => review(u, 'reject') }, 'Reopen for review…')) : null)))
     : el('p', { class: 'muted' }, 'None recorded.'));
 }
 
@@ -546,7 +554,7 @@ function holdForm(job) {
       } catch (err) { toast(describeError(err), 'err'); }
       await Promise.all([load(), openDrawer(job.id)]);
     },
-  }, type, reason, el('button', { class: 'small', type: 'submit' }, 'Add hold'));
+  }, type, reason, el('button', { class: 'small', type: 'submit' }, 'Put on hold'));
 }
 
 async function clearHold(job, h) {
@@ -558,7 +566,7 @@ async function clearHold(job, h) {
 }
 
 function taskButtons(job, t) {
-  const next = { open: [['in_progress', 'Start'], ['done', 'Done']], in_progress: [['done', 'Done'], ['open', 'Reopen']], done: [['open', 'Reopen']] }[t.status] ?? [];
+  const next = { open: [['in_progress', 'Start task'], ['done', 'Mark done']], in_progress: [['done', 'Mark done'], ['open', 'Reopen task']], done: [['open', 'Reopen task']] }[t.status] ?? [];
   return next.map(([status, label]) => el('button', { class: 'small', type: 'button', onclick: () => setTaskStatus(job, t, status) }, label));
 }
 

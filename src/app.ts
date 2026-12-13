@@ -4,6 +4,7 @@ import swaggerUi from '@fastify/swagger-ui';
 import fastifyStatic from '@fastify/static';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Config } from './config.js';
 import type { Db } from './db/pool.js';
@@ -24,6 +25,9 @@ import { slaRoutes } from './sla/routes.js';
 import { integrationRoutes } from './integrations/routes.js';
 import { exportRoutes } from './exports/warehouse.js';
 import { actionRoutes } from './actions/routes.js';
+import { commentRoutes } from './comments/routes.js';
+import { reportRoutes } from './reports/routes.js';
+import { sessionRoutes } from './auth/sessions.js';
 import type { ObjectStore } from './attachments/storage.js';
 
 declare module 'fastify' {
@@ -107,12 +111,22 @@ export async function buildApp(opts: { config: Config; db: Db; storage?: ObjectS
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const leafletDir = path.join(path.dirname(createRequire(import.meta.url).resolve('leaflet/package.json')), 'dist');
   let decorateReply = true;
-  for (const ui of ['board', 'admin', 'portal', 'ops', 'setup', 'shared']) {
+  // Every folder under web/ is a page (shared/ holds common modules), so a new page needs no change here.
+  const uis = readdirSync(path.join(root, 'web'), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
+  // A page folder becomes the /<name>/ URL prefix, so it must not shadow an API path (its asset URLs would hit API routes).
+  const API_PREFIXES = new Set(['action-targets', 'assignments', 'attachments', 'clients', 'comments', 'crews', 'departments', 'docs', 'events', 'exports',
+    'form-submissions', 'form-templates', 'health', 'integrations', 'jobs', 'job-types', 'me', 'oauth', 'openapi.json', 'orgs', 'ready', 'reports',
+    'schedule', 'scopes', 'sessions', 'sync', 'tasks', 'usage', 'usage-codes', 'vendor', 'webhooks', 'workflows']);
+  const clash = uis.filter((u) => API_PREFIXES.has(u));
+  if (clash.length) throw new Error(`web/${clash.join(', web/')}: page folder names clash with API paths; rename them`);
+  for (const ui of uis) {
     await app.register(fastifyStatic, { root: path.join(root, 'web', ui), prefix: `/${ui}/`, decorateReply });
     decorateReply = false;
     if (ui !== 'shared') app.get(`/${ui}`, { schema: { hide: true } }, (_req, reply) => reply.redirect(`/${ui}/`));
   }
   await app.register(fastifyStatic, { root: leafletDir, prefix: '/vendor/leaflet/', decorateReply: false });
+  // The front door: /home/ routes each person to their page (or shows the sign-in form).
+  app.get('/', { schema: { hide: true } }, (_req, reply) => reply.redirect(uis.includes('home') ? '/home/' : '/board/'));
 
   app.get('/openapi.json', { schema: { hide: true } }, async () => app.swagger());
   app.get('/health', { schema: { hide: true } }, async () => ({ status: 'ok' }));
@@ -142,5 +156,8 @@ export async function buildApp(opts: { config: Config; db: Db; storage?: ObjectS
   await app.register(integrationRoutes);
   await app.register(exportRoutes);
   await app.register(actionRoutes);
+  await app.register(commentRoutes);
+  await app.register(reportRoutes);
+  await app.register(sessionRoutes);
   return app;
 }

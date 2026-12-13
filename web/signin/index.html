@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Sign in · Field JMS</title>
+  <script src="/shared/theme.js"></script>
+  <link rel="stylesheet" href="/shared/base.css">
+  <link rel="stylesheet" href="signin.css">
+</head>
+<body>
+  <main class="login">
+    <div class="login-card signin">
+      <h1>Sign in</h1>
+
+      <form id="code-form" class="signin-form">
+        <p class="muted">Enter the sign-in code your admin gave you. It works once, on this device.</p>
+        <label>Sign-in code
+          <input name="code" class="code-input" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false"
+                 inputmode="text" placeholder="K7QF-M2XR" maxlength="12" required>
+        </label>
+        <label>Device name <span class="muted">(optional)</span>
+          <input name="device_label" maxlength="80" placeholder="e.g. Work phone">
+        </label>
+        <label class="inline"><input type="checkbox" name="remember" checked> Keep me signed in on this device</label>
+        <p id="code-error" class="error" role="alert"></p>
+        <button type="submit" class="primary">Sign in with code</button>
+      </form>
+
+      <details id="secret-box">
+        <summary>Sign in with a client ID and secret instead</summary>
+        <form id="secret-form" class="signin-form">
+          <label>Client ID <input name="client_id" autocomplete="username" required></label>
+          <label>Client secret <input name="client_secret" type="password" autocomplete="current-password" required></label>
+          <label class="inline"><input type="checkbox" name="remember" checked> Keep me signed in on this device</label>
+          <p id="secret-error" class="error" role="alert"></p>
+          <button type="submit">Sign in with client ID</button>
+        </form>
+      </details>
+
+      <p id="signed-in" class="muted" hidden></p>
+    </div>
+  </main>
+  <script type="module" src="signin.js"></script>
+</body>
+</html>

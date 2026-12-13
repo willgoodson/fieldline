@@ -3,6 +3,7 @@ import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import Type from 'typebox';
 import { errorResponses, FreeObject, Geometry, Key, Nullable } from '../api/schemas.js';
 import type { Ctx } from '../jobs/service.js';
+import { forbidden } from '../lib/errors.js';
 import * as svc from './service.js';
 
 const DateTime = Type.String({ format: 'date-time' });
@@ -43,10 +44,23 @@ export async function formRoutes(base: FastifyInstance) {
     preHandler: app.requireScope('jobs:read'),
     schema: {
       tags, summary: 'Latest version of each active form (optionally only those usable on a job type)',
-      querystring: Type.Object({ jobType: Type.Optional(Type.String()) }),
-      response: { 200: Type.Object({ items: Type.Array(Template) }) },
+      querystring: Type.Object({
+        jobType: Type.Optional(Type.String()),
+        includeRetired: Type.Optional(Type.Boolean({ description: 'Also list retired forms (needs admin:config); `active` tells them apart' })),
+      }),
+      response: { 200: Type.Object({ items: Type.Array(Template) }), ...errorResponses(401, 403) },
     },
-  }, async (req) => ({ items: (await svc.latestTemplates(app.db, req.query.jobType)).map(svc.templateView) }));
+  }, async (req) => {
+    if (!req.query.includeRetired) return { items: (await svc.latestTemplates(app.db, req.query.jobType)).map(svc.templateView) };
+    if (!req.principal!.scopes.includes('admin:config')) throw forbidden('includeRetired needs the admin:config scope');
+    const { rows } = await app.db.query<svc.TemplateRow>(
+      `SELECT DISTINCT ON (key) * FROM form_templates
+       WHERE ($1::text IS NULL OR cardinality(job_types) = 0 OR $1 = ANY(job_types))
+       ORDER BY key, version DESC`,
+      [req.query.jobType ?? null],
+    );
+    return { items: rows.map(svc.templateView) };
+  });
 
   app.get('/form-templates/:key/versions/:version', {
     preHandler: app.requireScope('jobs:read'),

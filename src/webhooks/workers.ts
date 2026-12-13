@@ -35,6 +35,41 @@ interface SubscriptionRow {
 /** Events a workflow action addresses to one set-up target. */
 const TARGETED = new Set(['job.sent', 'job.notified']);
 
+/** Sent on request from /ops to check a receiver; never fanned out to other subscriptions. */
+export const TEST_EVENT = 'webhook.test';
+
+/**
+ * POSTs one signed body (Standard Webhooks headers). Used by the delivery worker and by test sends,
+ * so a test is signed exactly like a real delivery. Never throws: a network failure comes back as `error`.
+ */
+export async function postSigned(
+  url: string, secret: string, webhookId: string, body: string, contentType: string, timeoutMs: number,
+): Promise<{ status: number | null; error: string | null }> {
+  const ts = Math.floor(Date.now() / 1000);
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'content-type': contentType,
+        'user-agent': 'field-jms-webhooks/1',
+        'webhook-id': webhookId,
+        'webhook-timestamp': String(ts),
+        'webhook-signature': sign(secret, webhookId, ts, body),
+      },
+      body,
+      signal: AbortSignal.timeout(timeoutMs),
+      redirect: 'manual',
+    });
+    await res.body?.cancel();
+    return { status: res.status, error: null };
+  } catch (err) {
+    const e = err as Error & { cause?: { code?: string; message?: string } };
+    if (e.name === 'TimeoutError') return { status: null, error: `no answer within ${Math.round(timeoutMs / 1000)} s` };
+    const why = e.cause?.code ?? e.cause?.message;
+    return { status: null, error: why ? `${e.message}: ${why}` : e.message };
+  }
+}
+
 /**
  * Outbox relay: reads committed events after its cursor and creates one pending
  * delivery per matching active subscription. Because events are committed in
@@ -54,6 +89,8 @@ export async function relayOnce(db: Db, batchSize: number): Promise<number> {
     const subIds: string[] = [];
     const seqs: number[] = [];
     for (const e of events) {
+      // A test event goes only to the subscription it tests; POST /webhooks/{id}/test records that delivery itself.
+      if (e.type === TEST_EVENT) continue;
       for (const s of subs) {
         const targeted = s.target_key !== null && TARGETED.has(e.type) && e.target === s.target_key;
         if (targeted || typeMatches(s.event_types, e.type)) {
@@ -119,26 +156,9 @@ export async function deliverOnce(db: Db, opts: WorkerOptions, log?: FastifyBase
           return;
         }
       }
-      const body = JSON.stringify(payload);
-      const ts = Math.floor(Date.now() / 1000);
-      if (error === null) try {
-        const res = await fetch(d.url, {
-          method: 'POST',
-          headers: {
-            'content-type': d.transform ? 'application/json' : 'application/cloudevents+json',
-            'user-agent': 'field-jms-webhooks/1',
-            'webhook-id': event.id,
-            'webhook-timestamp': String(ts),
-            'webhook-signature': sign(d.secret, event.id, ts, body),
-          },
-          body,
-          signal: AbortSignal.timeout(opts.requestTimeoutMs),
-          redirect: 'manual',
-        });
-        status = res.status;
-        await res.body?.cancel();
-      } catch (err) {
-        error = (err as Error).message;
+      if (error === null) {
+        const contentType = d.transform ? 'application/json' : 'application/cloudevents+json';
+        ({ status, error } = await postSigned(d.url, d.secret, event.id, JSON.stringify(payload), contentType, opts.requestTimeoutMs));
       }
       const attempts = d.attempts + 1;
       if (status !== null && status >= 200 && status < 300) {

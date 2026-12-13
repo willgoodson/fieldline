@@ -8,15 +8,15 @@
 .small { font-size: 12px; }
 table.grid { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
 table.grid th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
-table.grid td { padding: 8px 10px; border-bottom: 1px solid #f2f4f7; vertical-align: top; }
+table.grid td { padding: 8px 10px; border-bottom: 1px solid var(--subtle); vertical-align: top; }
 table.grid .num { text-align: right; font-variant-numeric: tabular-nums; }
 tr.inactive td { color: var(--muted); }
 .row-actions { white-space: nowrap; text-align: right; }
 .row-actions button { margin-left: 4px; }
-button.danger { color: #b42318; border-color: #fda29b; }
-.tag { display: inline-block; border-radius: 999px; padding: 1px 8px; font-size: 12px; background: #f2f4f7; margin: 0 4px 2px 0; }
-.tag.off { background: #fef3f2; color: #b42318; }
-.tag.lead { background: #ecfdf3; color: #067647; }
+button.danger { color: var(--danger-ink); border-color: var(--danger-line); }
+.tag { display: inline-block; border-radius: 999px; padding: 1px 8px; font-size: 12px; background: var(--subtle); margin: 0 4px 2px 0; }
+.tag.off { background: var(--danger-bg); color: var(--danger-ink); }
+.tag.lead { background: var(--ok-bg); color: var(--ok-ink); }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
 .crew-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
 .crew-card.inactive { opacity: .6; }
@@ -37,3 +37,7 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
 .checks label { display: flex; flex-direction: row; align-items: center; gap: 6px; font-weight: 400; }
 details summary { cursor: pointer; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
 #secret-dialog code { font-size: 13px; word-break: break-all; user-select: all; }
+.signin-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 28px; letter-spacing: 0.15em; text-align: center; margin: 8px 0; user-select: all; }
+#code-dialog code { font-size: 13px; word-break: break-all; user-select: all; }
+#devices-dialog { width: min(640px, 94vw); }
+#devices-dialog table { margin-bottom: 12px; }

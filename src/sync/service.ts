@@ -10,6 +10,7 @@ import * as scheduling from '../scheduling/service.js';
 import * as forms from '../forms/service.js';
 import { attachmentView, listAttachments } from '../attachments/service.js';
 import * as usage from '../usage/service.js';
+import * as comments from '../comments/service.js';
 
 const addFormats = ((addFormatsModule as unknown as { default?: unknown }).default ?? addFormatsModule) as (a: Ajv) => Ajv;
 
@@ -58,7 +59,7 @@ export async function pull(db: Db, p: Principal, cursor: number) {
 
     const bundles = [];
     for (const id of changed) {
-      const [job, tasks, holds, assignments, submissions, attachments, entries] = await runAll(client, [
+      const [job, tasks, holds, assignments, submissions, attachments, entries, notes] = await runAll(client, [
         () => fetchJob(client, id, p),
         () => listTasks(client, id),
         () => listHolds(client, id, true),
@@ -66,6 +67,7 @@ export async function pull(db: Db, p: Principal, cursor: number) {
         () => forms.listSubmissions(client, id, p),
         () => listAttachments(client, id, p, {}),
         () => usage.listJobUsage(client, id, p),
+        () => comments.listJobComments(client, id, p),
       ] as const);
       bundles.push({
         job: jobView(job),
@@ -75,6 +77,7 @@ export async function pull(db: Db, p: Principal, cursor: number) {
         forms: submissions.map(forms.submissionView),
         attachments: attachments.map(attachmentView),
         usage: entries.map(usage.usageView),
+        comments: notes.map(comments.commentView),
       });
     }
     const jobTypes = [...new Set(scopeRows.map((r) => r.job_type))];
@@ -101,7 +104,7 @@ export async function pull(db: Db, p: Principal, cursor: number) {
 // Push
 // ---------------------------------------------------------------------------
 
-export const COMMAND_TYPES = ['transition', 'updateJob', 'updateTask', 'updateAssignment', 'submitForm', 'addHold', 'clearHolds', 'recordUsage', 'updateUsage'] as const;
+export const COMMAND_TYPES = ['transition', 'updateJob', 'updateTask', 'updateAssignment', 'submitForm', 'addHold', 'clearHolds', 'recordUsage', 'updateUsage', 'addComment'] as const;
 export type CommandType = (typeof COMMAND_TYPES)[number];
 
 export interface Command {
@@ -137,6 +140,7 @@ const SCOPE_FOR: Record<CommandType, string> = {
   clearHolds: 'jobs:write',
   recordUsage: 'jobs:write',
   updateUsage: 'jobs:write',
+  addComment: 'jobs:write',
 };
 
 /** Payload validators, built from the same schemas as the matching REST endpoints. */
@@ -185,6 +189,13 @@ async function execute(ctx: jobs.Ctx, c: Command, warnings: string[]): Promise<s
     case 'updateUsage':
       // A correction made offline only lands if nobody changed the entry since (e.g. a reviewer approved it meanwhile).
       return (await usage.updateUsage(ctx, need('usageId'), p, c.baseVersion)).job_id;
+    case 'addComment': {
+      // The command id doubles as the note's clientCommentId, so a note sent online and then replayed is stored once.
+      const payload = c.payload as unknown as comments.AddCommentInput;
+      const res = await comments.postComment(ctx, need('jobId'), { ...payload, clientCommentId: payload.clientCommentId ?? c.id });
+      if (!res.created) warnings.push('comment_already_added');
+      return res.comment.job_id;
+    }
   }
 }
 

@@ -1,4 +1,4 @@
-# Field Job Management System
+# Fieldline: field job management
 
 Source of truth for field jobs: installs, construction, splicing, locates and outage repair. It serves a fiber utility first but stays general across field work. Departments run their own configurable workflows. Other services integrate over a REST API, webhooks and a change feed.
 
@@ -15,7 +15,7 @@ npm run db:up                 # PostGIS on 127.0.0.1:57010 and object storage on
 npm run db:seed               # migrations + fiber departments, job types, workflows, form templates
 npm run demo                  # optional: crews, logins, ~13 jobs around Austin, TX and a build project
 npm run client:create -- --name my-admin --role admin   # prints client_id / client_secret once
-npm run dev                   # API on http://127.0.0.1:57000: /docs, /board, /admin, /ops, /setup, /portal
+npm run dev                   # API on http://127.0.0.1:57000: /docs, /board, /workorders, /admin, /ops, /setup, /portal, /signin
 npm run mock-systems          # optional: a mock 811 center and billing system on :57040 for the demo
 ```
 
@@ -86,10 +86,16 @@ The demo creates the three integrations and two mock-backed subscriptions, and s
 
 | Who | Where | What |
 |---|---|---|
-| Admin | `/setup` | **People**: add a person (role, company, departments; permissions follow the role), with the sign-in secret shown once; edit, reset a secret, deactivate. An admin can't lock themselves out. **Crews**: add, rename, set department, add and remove members, make a lead, deactivate (refused while the crew has live bookings). **Departments** and **Companies**: add, rename, delete (refused, with the reason, while anything still uses them). Crew changes are in the audit log (`crew.created`, `crew.updated`). |
-| Admin | `/admin` | **+ New** workflow, blank or copied from another; it starts as a draft. **Retire** stops new jobs on a workflow (running jobs carry on) and switches its job types off; **Restore** undoes it. **Delete** only works for a workflow no job ever used. The **Job types** tab adds, edits, switches off and deletes job types, including their fields (JSON Schema). |
-| Dispatcher | `/board` | **+ New job** from a call: type, title, notes, address, a pin on the map, and any job fields. **T&M to review** approves or rejects time & materials in bulk; the job drawer does it one entry at a time, next to the job's history. Steps that only need job fields ask for them with typed inputs (dates, numbers, choices), and **Edit details** fills in any field. Moving work to another company's crew asks first, then moves the job. |
-| Field tech | `/portal` | Steps that need fields ask for them the same way. Forms with a list (OTDR fibers) get a row-per-fiber table. A job shows the office's notes, why QA or a lead sent it back, its details and recent history. **Can't finish…** puts the job on hold with a reason dispatch sees right away. Photos carry the phone's location, and a photo the server refuses stays on the phone until the tech retries or discards it. Today's and tomorrow's jobs are saved on the phone in the background, so they open with no signal. |
+| Admin | `/setup` | **People**: add a person (role, company, departments; permissions follow the role), with the sign-in secret shown once; edit, reset a secret, deactivate. **Sign-in code…** gives a one-time 8-character code and a `/signin/` link to send them (24 h, works once, locks after 5 wrong tries); the device then stays signed in for 30 days, renewing itself as it is used. **Devices…** lists where someone is signed in, with **Sign out this device** and **Sign out everywhere**; deactivating or resetting a secret signs them out everywhere at once. An admin can't lock themselves out. **Crews**: add, rename, set department, add and remove members, make a lead, deactivate (refused while the crew has live bookings). **Departments** and **Companies**: add, rename, delete (refused, with the reason, while anything still uses them). Crew changes are in the audit log (`crew.created`, `crew.updated`). |
+| Admin | `/admin` | **+ New** workflow, blank or copied from another; it starts as a draft. **Retire** stops new jobs on a workflow (running jobs carry on) and switches its job types off; **Restore** undoes it. **Delete** only works for a workflow no job ever used. The **Job types** tab adds, edits, switches off and deletes job types; their fields are edited in a field builder (with a JSON view). **Forms**: new versions of checklists and test sheets in the same builder (text, numbers, yes/no, choices, dates, tables of rows) with a live preview; retire and re-enable. **T&M codes**: search, add, edit, (de)activate, and **Import CSV** with a preview before applying. |
+| Admin | `/ops` | **Outbound webhooks**: add (event types picked from a list, optional transform), secret shown once, edit, pause, delete, **Send test event**. **Inbound integrations**: add from an adapter's defaults, inbound URL and secret shown once, **Rotate secret**, deactivate. **Action targets**: where workflow Send and Notify steps deliver, which workflows name each one, and a warning for names nobody has set up. |
+| Office | `/workorders` | **Find any job**: search number, title, address or an external id (e.g. SO-88231); filter by status, type, department, stage, priority, hold, SLA (overdue or due within N hours), booking, crew and created date; sort by SLA due, priority, updated or created; **Export CSV** (up to 5000 rows). Filters live in the link. **Job page** (`/workorders/#job=<id>`): next steps, edit title, notes, priority, address, map pin and site contact, details, holds, tasks, bookings, photos and submitted forms, T&M, notes, history; **Print work order** gives a one-page sheet with signature lines. |
+| Dispatcher | `/board` | **+ New job** from a call: type, title, notes, address, a pin on the map, and any job fields. **T&M to review** approves or rejects time & materials in bulk; the job drawer does it one entry at a time, next to the job's history. Steps that only need job fields ask for them with typed inputs (dates, numbers, choices), and **Edit details** fills in any field. Moving work to another company's crew asks first, then moves the job. The job drawer shows the notes thread and links to the full job page. |
+| Field tech | `/portal` | Each job opens with a **Now** card: one big button for the next thing to do (On my way, I'm on site, the safety checklist, the checklist, missing photos and forms, the workflow step, then Finish visit), worked out from the job's own rules. The **checklist** is the job's tasks as big tick boxes, and must be done before the job leaves the field (Submit for QA; on a fiber cut, Begin restoration). **Photos** show as thumbnails (queued ones too), open full screen, can be deleted by whoever took them, and are shrunk on the phone before upload. Submitted forms open read-only with **Submit a correction**; a half-filled form stays as a draft on the phone. **Today** has a map of the day's stops with **Navigate to next stop**. A job's site contact has a call button. The app installs to the home screen. Steps that need fields ask for them the same way. Forms with a list (OTDR fibers) get a row-per-fiber table. A job shows the office's notes, why QA or a lead sent it back, its details and recent history. **Can't finish…** puts the job on hold with a reason dispatch sees right away. Photos carry the phone's location, and a photo the server refuses stays on the phone until the tech retries or discards it. Today's and tomorrow's jobs are saved on the phone in the background, so they open with no signal. |
+
+**Job notes.** Every job has a Notes thread in the board drawer, the job page and the field app, with the author's name, role and time. Office users can mark a note *Office only*; technicians and contractors never see those. A note from the office alerts the crew booked on the job; a note from the field alerts the department that owns the current stage. Authors can edit for 15 minutes; deleting leaves "Note deleted". Notes written with no signal are sent with the offline queue.
+
+**Themes.** Every page has a light/dark switch in its top bar (automatic follows the device).
 
 ## Workflow actions: alert people, send work to other systems
 
@@ -118,17 +124,28 @@ The seeded fiber workflows use them:
 
 6. **Start from now**: `GET /events/head` returns the current end of the log, so a new consumer can skip history.
 
-Event types: `job.created`, `job.updated`, `job.assigned`, `job.stage_changed`, `job.completed`, `job.cancelled`, `job.external_ref_linked`, `task.created`, `task.updated`, `task.completed`, `hold.added`, `hold.cleared`, `workflow.published`, `crew.created`, `crew.updated`, `assignment.created`, `assignment.updated`, `form_template.published`, `form.submitted`, `attachment.added`, `attachment.deleted`, `job.dependency_added`, `job.dependency_removed`, `job.dependencies_met`, `job.workflow_migrated`, `usage.recorded`, `usage.updated`, `usage.approved`, `usage.rejected`, `usage.deleted`, `job.sla_breached`, `job.external_ref_updated`, `job.sent`, `job.notified`.
+Event types: `job.created`, `job.updated`, `job.assigned`, `job.stage_changed`, `job.completed`, `job.cancelled`, `job.external_ref_linked`, `task.created`, `task.updated`, `task.completed`, `hold.added`, `hold.cleared`, `workflow.published`, `crew.created`, `crew.updated`, `assignment.created`, `assignment.updated`, `form_template.published`, `form.submitted`, `attachment.added`, `attachment.deleted`, `job.dependency_added`, `job.dependency_removed`, `job.dependencies_met`, `job.workflow_migrated`, `usage.recorded`, `usage.updated`, `usage.approved`, `usage.rejected`, `usage.deleted`, `job.sla_breached`, `job.external_ref_updated`, `job.sent`, `job.notified`, `comment.added`, `comment.edited`, `comment.deleted`, `session.created`, `session.revoked`, `sign_in_code.created`, `webhook.test`.
 
 `GET /me` returns the calling client's role, effective scopes, org and departments.
+
+Added in this iteration:
+- **Search and sort**: `GET /jobs` matches `q` against address text and external ref ids too, sorts with `sort=created|updated|slaDue|priority` and `order` (stable keyset paging), filters by `overdue`, `slaDueBefore`, `crewId`, `scheduledFrom`/`scheduledTo`, and `include=nextBooking`. Jobs carry `siteContact {name, phone, notes}`, set by the office.
+- **Notes**: `GET`/`POST /jobs/{id}/comments`, `PATCH`/`DELETE /comments/{id}`, and the sync command `addComment`.
+- **People's sign-in**: `POST /clients/{id}/sign-in-codes`; `POST /oauth/token` with `grant_type=urn:field-jms:sign-in-code`, `grant_type=refresh_token`, or `client_credentials` plus `issue_refresh=true` (people only; services get no refresh token); `GET /me/sessions`, `DELETE /me/sessions/current`, `DELETE /sessions/{id}`, `GET`/`DELETE /clients/{id}/sessions`. Config: `JMS_REFRESH_TTL_DAYS` (default 30).
+- **Webhook test send**: `POST /webhooks/{id}/test` returns `{ok, status, latencyMs, error?}` and is kept in the delivery history. `GET /form-templates?includeRetired=true` (admin) lists retired forms.
 
 ## Development
 
 ```bash
-npm test               # 120 tests against the jms_test database and a jms-test-attachments bucket
+npm test               # 570 tests (including a walk through every step of every seeded workflow) against the jms_test database and a jms-test-attachments bucket
+TEST_DATABASE_URL=postgres://jms:jms_dev_password@127.0.0.1:57010/jms_test_2 TEST_S3_BUCKET=jms-test-2 npm test   # a separate copy (jms_test_1…6), so runs never clash
 npm run typecheck
 npm run build && npm start
 npm run openapi:export # writes openapi/openapi.json
 ```
 
-Code layout: `src/workflow` (definition format and guard engine), `src/jobs` (domain service, queries, routes), `src/events` (log, outbox, feed), `src/webhooks` (relay and delivery workers, signing), `src/scheduling` (crews, bookings), `src/forms`, `src/attachments` (storage and upload flow), `src/sync` (offline pull and command replay), `src/projects` (dependencies, rollup), `src/usage` (time & materials), `src/sla` (clock, reports), `src/integrations` (adapters, inbound, transforms), `src/exports` (warehouse feed), `src/auth`, `src/admin`, `src/seed/fiber.ts`, `src/db/migrations`, `web/` (plain-JS clients with no build step: `board`, `admin`, `ops`, `portal`, and `shared` for sign-in, API calls and base styles).
+Code layout: `src/workflow` (definition format and guard engine), `src/jobs` (domain service, queries, routes), `src/events` (log, outbox, feed), `src/webhooks` (relay and delivery workers, signing), `src/scheduling` (crews, bookings), `src/forms`, `src/attachments` (storage and upload flow), `src/sync` (offline pull and command replay), `src/projects` (dependencies, rollup), `src/usage` (time & materials), `src/sla` (clock, reports), `src/integrations` (adapters, inbound, transforms), `src/exports` (warehouse feed), `src/auth`, `src/admin`, `src/seed/fiber.ts`, `src/db/migrations`, `web/` (plain-JS clients with no build step: `board`, `workorders`, `admin`, `ops`, `setup`, `portal`, `signin`, and `shared` for sign-in, API calls, themes, notes, evidence and field prompts). Every folder under `web/` is served as a page at `/<name>/`; a name that clashes with an API path stops the server from starting.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

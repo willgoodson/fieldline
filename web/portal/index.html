@@ -2,8 +2,15 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Field app · Field JMS</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta name="theme-color" content="">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Field app">
+  <script src="/shared/theme.js"></script>
   <link rel="stylesheet" href="/shared/base.css">
   <link rel="stylesheet" href="portal.css">
 </head>
@@ -11,7 +18,7 @@
   <section id="login" class="login" hidden>
     <form id="login-form" class="login-card">
       <h1>Field app</h1>
-      <p class="muted">Sign in with the API client you were given.</p>
+      <p class="muted">Enter the sign-in code from your office, or your client ID and secret.</p>
       <label>Client ID <input name="client_id" autocomplete="username" required></label>
       <label>Client secret <input name="client_secret" type="password" autocomplete="current-password" required></label>
       <label class="inline"><input type="checkbox" name="remember" checked> Keep me signed in on this phone (so the app opens with no signal)</label>
@@ -50,6 +57,12 @@
         </div>
         <section data-panel="today">
           <p id="today-note" class="muted small"></p>
+          <details id="today-map-box" class="today-map-box" hidden>
+            <summary>Map of today's stops</summary>
+            <div id="today-map" class="today-map" role="region" aria-label="Map of today's stops"></div>
+            <p id="today-map-note" class="muted small"></p>
+          </details>
+          <a id="next-stop" class="btn big primary next-stop" target="_blank" rel="noopener" hidden>Navigate to next stop</a>
           <ul id="today" class="list-cards"></ul>
         </section>
         <section data-panel="upcoming" hidden>
@@ -117,7 +130,7 @@
       <p id="form-error" class="error" role="alert"></p>
       <menu>
         <button value="cancel" formnovalidate>Cancel</button>
-        <button value="ok" class="primary">Submit</button>
+        <button value="ok" class="primary">Save</button>
       </menu>
     </form>
   </dialog>
@@ -128,9 +141,51 @@
       <p id="confirm-message" class="muted"></p>
       <menu>
         <button value="cancel">Cancel</button>
-        <button value="ok" id="confirm-ok" class="primary">OK</button>
+        <button value="ok" id="confirm-ok" class="primary">Confirm</button>
       </menu>
     </form>
+  </dialog>
+
+  <dialog id="draft-dialog" aria-labelledby="draft-title">
+    <form method="dialog">
+      <h2 id="draft-title">Keep this draft?</h2>
+      <p class="muted">Your answers are saved on this phone. Keep them to finish later, or discard them.</p>
+      <menu class="stack">
+        <button value="edit">Keep editing</button>
+        <button value="discard" class="danger">Discard draft</button>
+        <button value="keep" class="primary">Keep draft</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <dialog id="view-dialog" aria-labelledby="view-title">
+    <form method="dialog">
+      <h2 id="view-title"></h2>
+      <p id="view-meta" class="muted small"></p>
+      <div id="view-body" class="view-body"></div>
+      <menu>
+        <button value="close">Close form</button>
+        <button value="correct" id="view-correct" class="primary">Submit a correction</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <dialog id="photo-viewer" class="photo-viewer" aria-labelledby="viewer-name">
+    <div class="viewer-top">
+      <span id="viewer-count" class="muted small"></span>
+      <button type="button" id="viewer-close">Close photo</button>
+    </div>
+    <div class="viewer-stage"><img id="viewer-img" alt=""></div>
+    <div class="viewer-info">
+      <strong id="viewer-name"></strong>
+      <span id="viewer-meta" class="muted small"></span>
+      <div id="viewer-tags" class="viewer-tags"></div>
+    </div>
+    <div class="viewer-actions">
+      <button type="button" id="viewer-prev" aria-label="Previous photo">← Previous</button>
+      <button type="button" id="viewer-delete" class="danger" hidden>Delete photo</button>
+      <button type="button" id="viewer-next" aria-label="Next photo">Next →</button>
+    </div>
   </dialog>
 
   <script type="module" src="portal.js"></script>

@@ -1,9 +1,16 @@
 // Field app: one phone-friendly page for every field technician, in-house or contractor.
 // Today's bookings first, alerts, directions, and the evidence a job still needs, over the public API.
 // The API scopes everything to the caller, so this page never filters for security, only for display.
+import { addressText as postal } from '/shared/app.js';
 import { $, api, describeError, el, fmtDateTime, humanize, startApp, toast } from '/shared/app.js';
 import * as offline from './offline.js';
 import { askFields, failureText, fieldsFromSchema, fieldsStepNeeds, stepFieldSpecs } from '/shared/fields.js';
+import { mountComments } from '/shared/comments.js';
+import { BOOKING_FLOW, missingEvidence, myBooking, myTransitions, nextStep, nowCard } from './flow.js';
+import { checklistBlock, myDepartments, setTask, withQueuedTicks } from './checklist.js';
+import { downscaleImage, fileList, initViewer, photoGrid, photoItems, releaseBlobs } from './gallery.js';
+import { askWithDraft, clearDraft, draftKey, draftsFor, pruneDrafts, viewSubmission } from './drafts.js';
+import { directionsUrl, renderTodayMap } from './today-map.js';
 
 const state = {
   me: null,
@@ -30,25 +37,12 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 const IMAGE_OR_DOC = 'image/jpeg,image/png,image/webp,image/heic,application/pdf';
 const fmtTime = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const dayStart = (offsetDays = 0) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + offsetDays); return d; };
-const addressText = (job) => (job.address ? Object.values(job.address).filter(Boolean).join(', ') : '');
+const addressText = (job) => postal(job.address);
 const isMobile = () => matchMedia('(max-width: 900px)').matches;
 
 // ---------------------------------------------------------------------------
 // Directions
 // ---------------------------------------------------------------------------
-
-/** First coordinate of a GeoJSON Point / LineString / Polygon (as [lon, lat]), or null. */
-function firstCoordinate(geo) {
-  let c = geo?.coordinates;
-  while (Array.isArray(c) && Array.isArray(c[0])) c = c[0];
-  return Array.isArray(c) && c.length >= 2 && Number.isFinite(c[0]) && Number.isFinite(c[1]) ? c : null;
-}
-
-function directionsUrl(job) {
-  const c = firstCoordinate(job.location);
-  const dest = c ? `${c[1]},${c[0]}` : addressText(job);
-  return dest ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}` : null;
-}
 
 function directionsLink(job, cls = 'btn') {
   const href = directionsUrl(job);
@@ -84,7 +78,7 @@ async function loadLists() {
 /** The same requests openJob makes (same cache keys), so a job opens with no signal. */
 function jobRequests(jobId, jobType) {
   return [
-    [`/jobs/${jobId}?include=transitions,holds`, `job:${jobId}`],
+    [`/jobs/${jobId}?include=transitions,holds,tasks`, `job:${jobId}`],
     [`/jobs/${jobId}/dependencies`, `job:${jobId}:deps`],
     [`/jobs/${jobId}/assignments`, `job:${jobId}:asg`],
     [`/jobs/${jobId}/usage`, `job:${jobId}:usage`],
@@ -157,11 +151,7 @@ function stageGroup(job) {
 }
 
 /** The booking status flow: On my way, On site, Done. */
-const FLOW = {
-  scheduled: { to: 'en_route', label: 'On my way' },
-  en_route: { to: 'on_site', label: "I'm on site" },
-  on_site: { to: 'completed', label: 'Done' },
-};
+const FLOW = BOOKING_FLOW;
 
 /** One card: tap the body to open the job; big button for the next step; Directions. */
 function card({ job, window: w, booking, sub }) {
@@ -178,7 +168,7 @@ function card({ job, window: w, booking, sub }) {
     el('div', { class: 'card-actions' },
       flow ? el('button', { type: 'button', class: 'primary big', onclick: () => setBookingStatus(booking, flow.to, job.id) }, flow.label)
         : booking?.status === 'completed' ? el('span', { class: 'done-mark' }, 'Done ✓')
-          : el('button', { type: 'button', class: 'primary big', onclick: () => openJob(job.id) }, 'Open'),
+          : el('button', { type: 'button', class: 'primary big', onclick: () => openJob(job.id) }, 'Open job'),
       directionsLink(job)));
 }
 
@@ -196,14 +186,53 @@ function stopLabel(b, all) {
 }
 
 function renderToday() {
-  const start = dayStart(0).getTime();
-  const end = dayStart(1).getTime();
-  const mine = state.bookings.filter((b) => new Date(b.windowStart).getTime() < end && new Date(b.windowEnd).getTime() > start);
+  const mine = todaysBookings();
   const open = mine.filter((b) => b.status !== 'completed').length;
   $('#today-count').textContent = mine.length ? `(${open})` : '';
   $('#today-note').textContent = new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })
     + (state.me.role === 'technician' && !state.myCrews.length ? ' · You are not on a crew yet, so nothing is booked to you.' : '');
   $('#today').replaceChildren(...(mine.length ? mine.map((b) => bookingCard(b, false, stopLabel(b, mine))) : [el('li', { class: 'muted' }, 'Nothing booked for today. Check Upcoming or Open jobs.')]));
+  renderTodayStops(mine);
+}
+
+/** Today's stops in order (bookings are in time order, which is the route order once dispatch applies one). */
+function todayStops(mine) {
+  const live = mine.filter((b) => b.status !== 'cancelled');
+  const next = live.find((b) => b.status !== 'completed');
+  return live.map((b, i) => ({ booking: b, job: b.job, n: i + 1, next: b === next }));
+}
+
+const MAP_OPEN = 'jms.field.todayMap';
+function renderTodayStops(mine) {
+  const box = $('#today-map-box');
+  const stops = todayStops(mine);
+  box.hidden = !stops.length;
+  if (!stops.length) return;
+  const next = stops.find((s) => s.next);
+  const nav = $('#next-stop');
+  const href = next ? directionsUrl(next.job) : null;
+  nav.hidden = !href;
+  if (href) {
+    nav.href = href;
+    nav.textContent = `Navigate to next stop (${next.n}. ${next.job.number})`;
+  }
+  if (box.open) drawTodayMap(stops);
+}
+
+async function drawTodayMap(stops = todayStops(todaysBookings())) {
+  const note = $('#today-map-note');
+  try {
+    const { pinned, unpinned } = await renderTodayMap($('#today-map'), stops, { onOpen: (id) => openJob(id) });
+    note.textContent = !pinned ? 'None of today\'s stops has a location on the map yet.' : unpinned ? `${unpinned} stop${unpinned === 1 ? ' has' : 's have'} no location and ${unpinned === 1 ? 'is' : 'are'} not shown.` : '';
+  } catch (err) {
+    note.textContent = state.stale ? 'The map needs signal the first time it opens.' : err.message;
+  }
+}
+
+function todaysBookings() {
+  const start = dayStart(0).getTime();
+  const end = dayStart(1).getTime();
+  return state.bookings.filter((b) => new Date(b.windowStart).getTime() < end && new Date(b.windowEnd).getTime() > start);
 }
 
 function renderUpcoming() {
@@ -328,8 +357,8 @@ function closeJob() {
 /** True while the user has something half-typed or chosen in the open job (so a background refresh must not rebuild it). */
 function detailDirty() {
   if (document.querySelector('dialog[open]')) return true;
-  return [...$('#detail').querySelectorAll('input, select, textarea')].some((i) => (i.type === 'file' ? i.files.length : i.value !== '' && i.tagName !== 'SELECT'))
-    || $('#detail').contains(document.activeElement) && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName);
+  return [...$('#detail').querySelectorAll('input, select, textarea')].some((i) => (i.type === 'file' ? i.files.length : i.type !== 'checkbox' && i.type !== 'radio' && i.value !== '' && i.tagName !== 'SELECT'))
+    || $('#detail').contains(document.activeElement) && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName) && !['checkbox', 'radio', 'file'].includes(document.activeElement.type);
 }
 
 /** opts.quiet: refresh in place (no Loading flash, keep scroll, keep old content on error). opts.usageId: scroll to and highlight that T&M entry. */
@@ -350,7 +379,7 @@ async function openJob(jobId, opts = {}) {
   }
   try {
     const [job, deps, asg, usage, atts, forms] = await Promise.all([
-      offline.cachedGet(`/jobs/${jobId}?include=transitions,holds`, `job:${jobId}`).then((r) => r.data),
+      offline.cachedGet(`/jobs/${jobId}?include=transitions,holds,tasks`, `job:${jobId}`).then((r) => r.data),
       offline.cachedGet(`/jobs/${jobId}/dependencies`, `job:${jobId}:deps`).then((r) => r.data),
       offline.cachedGet(`/jobs/${jobId}/assignments`, `job:${jobId}:asg`).then((r) => withQueuedStatus(r.data.items)),
       offline.cachedGet(`/jobs/${jobId}/usage`, `job:${jobId}:usage`).then((r) => r.data.items),
@@ -364,6 +393,14 @@ async function openJob(jobId, opts = {}) {
     const history = await offline.cachedGet(`/jobs/${jobId}/history?limit=500`, `job:${jobId}:history`).then((r) => r.data.events).catch(() => []);
     if (seq !== openSeq) return;
     if (quiet && detailDirty()) return;
+    const tasks = withQueuedTicks(job.tasks ?? []);
+    const depts = myDepartments(state.me, state.myCrews);
+    const booking = myBooking(asg, new Set(state.myCrews.map((c) => c.id)));
+    const step = nextStep({ job, booking, tasks, depts, templates, forms, queued: offline.pendingFor(job.id), schema });
+    releaseBlobs();
+    // The notes thread draws its own heading.
+    const thread = el('div', {});
+    const notes = el('section', { class: 'card-block', id: 'notes-thread', 'aria-label': 'Notes' }, thread);
     detail.replaceChildren(...[
       backButton(),
       el('div', { class: 'job-head' },
@@ -375,15 +412,21 @@ async function openJob(jobId, opts = {}) {
         directionsLink(job, 'btn big'),
       ),
       slaHint(job),
+      nowCard(step, (action) => runNow(job, action, schema)),
+      siteContactBlock(job),
       notesBlock(job, schema, history),
       waitingBlock(job, queuedFiles),
       dependencyBlock(deps),
+      checklistBlock(tasks, depts, { block, onChange: (t, done) => tickTask(job, t, done) }),
       stepsBlock(job, schema),
       missingEvidenceBlock(job, templates),
+      photosBlock(job, atts, queuedFiles),
+      formsBlock(job, forms, templates),
+      notes,
       bookingsBlock(job, asg),
-      filesBlock(job, atts, forms, templates),
       usageBlock(job, usage),
     ].filter(Boolean));
+    mountNotes(thread, job);
     if (quiet) detail.scrollTop = scroll;
     if (opts.usageId) {
       const row = detail.querySelector(`[data-usage-id="${opts.usageId}"]`);
@@ -488,9 +531,6 @@ function dependencyBlock(deps) {
   return parts.length ? el('div', {}, parts) : null;
 }
 
-// Steps this login can never take (wrong role or org) are someone else's job: leave them out.
-const NOT_MINE = ['scope', 'role', 'org', 'department'];
-const myTransitions = (job) => job.transitions.filter((t) => !t.failures.some((f) => NOT_MINE.includes(f.guard)));
 
 function stepsBlock(job, schema) {
   const holds = job.holds.filter((h) => h.open);
@@ -507,7 +547,7 @@ function stepsBlock(job, schema) {
     );
   });
   const closed = ['done', 'cancelled'].includes(job.stage.category);
-  return block('What to do next', closed ? null : el('button', { type: 'button', class: 'small', onclick: () => reportProblem(job) }, "Can't finish…"),
+  return block('Workflow steps', closed ? null : el('button', { type: 'button', class: 'small', onclick: () => reportProblem(job) }, "Can't finish…"),
     ...holds.map((h) => el('div', { class: 'blocker hold-row' },
       el('span', {}, `On hold: ${humanize(h.type)}${h.reason ? ` (${h.reason})` : ''}`),
       h.createdBy === state.me.clientId ? el('button', { type: 'button', class: 'small', onclick: () => liftHold(job, h) }, 'Lift hold') : null)),
@@ -516,30 +556,102 @@ function stepsBlock(job, schema) {
 
 /** Forms and photos the blocked next steps are still waiting for, read from the step failure messages. */
 function missingEvidenceBlock(job, templates) {
-  const seen = new Set();
-  const rows = [];
-  for (const t of myTransitions(job).filter((x) => !x.allowed)) {
-    for (const f of t.failures) {
-      if (f.guard === 'formSubmitted') {
-        const key = f.details?.form;
-        if (seen.has(`form:${key}`)) continue;
-        seen.add(`form:${key}`);
-        const tpl = templates.find((x) => x.key === key);
-        rows.push(el('div', { class: 'missing' }, el('span', {}, `📝 ${tpl?.name ?? humanize(key)} (for “${t.name}”)`),
-          tpl ? el('button', { type: 'button', class: 'primary big', onclick: () => fillForm(job, tpl) }, `Fill “${tpl.name}”`) : el('span', { class: 'muted' }, 'No form available for this job type')));
-      } else if (f.guard === 'attachments') {
-        const { kind = 'photo', tag, required, have } = f.details ?? {};
-        const k = `att:${kind}:${tag ?? ''}`;
-        if (seen.has(k)) continue;
-        seen.add(k);
-        const label = `${humanize(kind)}${tag ? ` tagged “${tag}”` : ''}`;
-        rows.push(el('div', { class: 'missing' }, el('span', {}, `${kind === 'photo' ? '📷' : '📄'} ${f.message}${required ? '' : ` (${label})`} (for “${t.name}”)`),
-          uploadButton(job, { kind, tag, label: kind === 'photo' ? 'Take photo' : `Add ${humanize(kind)}`, primary: true, camera: kind === 'photo', have, required })));
-      }
+  const rows = missingEvidence(job, templates).map((e) => {
+    if (e.kind === 'form') {
+      return el('div', { class: 'missing' }, el('span', {}, `📝 ${e.template?.name ?? humanize(e.key)} (for “${e.step.name}”)`),
+        e.template ? el('button', { type: 'button', class: 'primary big', onclick: () => fillForm(job, e.template) }, `Fill “${e.template.name}”`) : el('span', { class: 'muted' }, 'No form available for this job type'));
     }
-  }
+    const label = `${humanize(e.fileKind)}${e.tag ? ` tagged “${e.tag}”` : ''}`;
+    return el('div', { class: 'missing' }, el('span', {}, `${e.fileKind === 'photo' ? '📷' : '📄'} ${e.message}${e.required ? '' : ` (${label})`} (for “${e.step.name}”)`),
+      uploadButton(job, { kind: e.fileKind, tag: e.tag, label: e.fileKind === 'photo' ? 'Take photo' : `Add ${humanize(e.fileKind)}`, primary: true, camera: e.fileKind === 'photo' }));
+  });
   if (!rows.length) return null;
   return block('Still missing', null, ...rows);
+}
+
+/** The site contact (name, phone, notes) when the job has one: tap to call. */
+function siteContactBlock(job) {
+  const c = job.siteContact && typeof job.siteContact === 'object' ? job.siteContact : null;
+  if (!c || !(c.name || c.phone || c.notes)) return null;
+  const tel = typeof c.phone === 'string' ? c.phone.replace(/[^\d+]/g, '') : '';
+  return block('Site contact', null,
+    el('div', { class: 'contact-row' },
+      el('div', {}, el('strong', {}, c.name || 'Contact'), c.phone ? el('div', { class: 'muted small' }, c.phone) : null),
+      tel ? el('a', { class: 'btn big primary', href: `tel:${tel}`, 'aria-label': `Call ${c.name || 'the site contact'} on ${c.phone}` }, 'Call') : null),
+    c.notes ? el('p', { class: 'job-notes' }, c.notes) : null);
+}
+
+/**
+ * The job's notes thread (shared/comments.js). Reads go through the phone's cache; a note written with no signal is
+ * queued as an `addComment` sync command and sent later.
+ */
+function mountNotes(container, job) {
+  try {
+    mountComments(container, {
+      jobId: job.id,
+      me: state.me,
+      fetchJson: async (path) => (await offline.cachedGet(path, `comments:${path}`)).data,
+      send: (cmd) => sendCommand(job, cmd),
+    });
+  } catch (err) {
+    container.replaceChildren(el('p', { class: 'muted' }, `Notes could not load: ${err.message}`));
+  }
+}
+
+/** REST paths for commands the notes thread sends. Anything else goes through /sync/commands. */
+const COMMAND_ROUTES = {
+  addComment: (c) => ['POST', `/jobs/${c.jobId}/comments`, c.payload],
+};
+
+/**
+ * Sends a command `{ type, jobId, payload, label? }` now, or queues it with no signal.
+ * Resolves { status: 'sent', data } or { status: 'queued', id }; throws an API refusal.
+ */
+async function sendCommand(job, cmd) {
+  const full = { jobId: job.id, ...cmd, id: cmd.id ?? crypto.randomUUID() };
+  if (full.type === 'addComment') full.payload = { clientCommentId: full.id, ...full.payload };
+  const route = COMMAND_ROUTES[full.type];
+  try {
+    if (route) {
+      const [method, path, body] = route(full);
+      return { status: 'sent', data: (await api(method, path, body, { 'idempotency-key': full.id })).data };
+    }
+    const { data } = await api('POST', '/sync/commands', { commands: [{ id: full.id, type: full.type, jobId: full.jobId, payload: full.payload }] });
+    const r = data.results[0];
+    if (r.status === 'rejected') throw Object.assign(new Error(r.error?.title ?? 'Refused'), { status: r.error?.status ?? 409, body: r.error });
+    return { status: 'sent', data: r };
+  } catch (err) {
+    if (!offline.isNetworkError(err)) throw err;
+    const queued = offline.enqueue({ ...full, jobNumber: job.number, label: full.label ?? (full.type === 'addComment' ? 'Note' : humanize(full.type)) });
+    return { status: 'queued', id: queued.id };
+  }
+}
+
+/** Does what the Now card offers. */
+async function runNow(job, action, schema) {
+  switch (action.type) {
+    case 'booking': return setBookingStatus(action.booking, action.to, job.id);
+    case 'form': return fillForm(job, action.template);
+    case 'transition': return runTransition(job, action.t, schema);
+    case 'file': return pickAndUpload(job, action.fileKind, action.tag ?? '', action.fileKind === 'photo');
+    case 'checklist': {
+      const list = $('#checklist');
+      list?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      list?.querySelector('input:not(:checked):not(:disabled)')?.focus({ preventScroll: true });
+      return undefined;
+    }
+    default: return undefined;
+  }
+}
+
+async function tickTask(job, task, done) {
+  try {
+    const how = await setTask(job, task, done);
+    if (how === 'queued') toast('No signal. The tick is saved on this phone and will be sent automatically.', 'warn');
+  } catch (err) {
+    toast(err.status === 412 ? 'This task changed since you opened the job. Showing the latest.' : describeError(err), 'err');
+  }
+  await openJob(job.id, { quiet: true });
 }
 
 /** Changes on this phone that the server does not have yet. */
@@ -638,32 +750,57 @@ function uploadButton(job, { kind, tag, label, primary = false, camera = false }
   return btn;
 }
 
-function filesBlock(job, atts, forms, templates) {
-  const formButtons = templates.map((t) => el('button', { type: 'button', class: 'big', onclick: () => fillForm(job, t) }, `Fill “${t.name}”`));
-  return block('Forms & files', null,
-    el('div', { class: 'thumbs' },
-      forms.map((f) => el('span', { class: 'file' }, `📝 ${humanize(f.templateKey)} v${f.templateVersion} · ${fmtDateTime(f.submittedAt)}`)),
-      atts.map((a) => el('a', { class: 'file', href: `#`, onclick: (e) => { e.preventDefault(); download(a.id); } },
-        `${a.kind === 'photo' ? '📷' : '📄'} ${a.filename}${a.tags.length ? ` [${a.tags.join(', ')}]` : ''}`)),
-      !forms.length && !atts.length ? el('span', { class: 'muted' }, 'Nothing yet.') : null),
-    el('div', { class: 'upload-row' },
-      uploadButton(job, { kind: 'photo', label: 'Take photo', camera: true }),
-      uploadButton(job, { kind: 'as_built', label: 'Add as-built' }),
-      uploadButton(job, { kind: 'document', label: 'Add document' }),
-      formButtons));
+/** Opens the camera (or file picker) straight away from a tap, then uploads. Resolves when done or cancelled. */
+function pickAndUpload(job, kind, tag, camera) {
+  const input = el('input', { type: 'file', class: 'sr-only', 'aria-label': 'Choose a file', accept: camera ? 'image/*' : IMAGE_OR_DOC, capture: camera ? 'environment' : null, multiple: !camera });
+  document.body.append(input);
+  return new Promise((resolve) => {
+    const done = () => { input.remove(); resolve(); };
+    input.addEventListener('change', async () => {
+      for (const f of [...input.files]) await uploadFile(job, f, kind, tag);
+      done();
+      await openJob(job.id, { quiet: true });
+    });
+    input.addEventListener('cancel', done);
+    input.click();
+  });
 }
 
-async function download(id) {
-  try {
-    const { data } = await api('GET', `/attachments/${id}`);
-    window.open(data.downloadUrl, '_blank', 'noopener');
-  } catch (err) {
-    toast(describeError(err), 'err');
-  }
+function photosBlock(job, atts, queuedFiles) {
+  const items = photoItems(atts, queuedFiles, state.me);
+  return block('Photos & files', items.length ? el('span', { class: 'muted small' }, `${items.length} photo${items.length === 1 ? '' : 's'}`) : null,
+    photoGrid(job, items, { onChanged: () => openJob(job.id, { quiet: true }) }),
+    fileList(atts),
+    el('div', { class: 'upload-row' },
+      uploadButton(job, { kind: 'photo', label: 'Take photo', camera: true, primary: true }),
+      uploadButton(job, { kind: 'as_built', label: 'Add as-built' }),
+      uploadButton(job, { kind: 'document', label: 'Add document' })));
+}
+
+/** Submitted forms (tap to read; correct from there), drafts kept on this phone, and every form to fill. */
+function formsBlock(job, forms, templates) {
+  const drafts = draftsFor(job.id);
+  const tplOf = (key) => templates.find((t) => t.key === key) ?? null;
+  const name = (key) => tplOf(key)?.name ?? humanize(key);
+  return block('Forms', null,
+    forms.length ? el('ul', { class: 'form-list' }, [...forms].reverse().map((f) => el('li', {},
+      el('button', { type: 'button', class: 'form-item', onclick: () => openSubmission(job, f, tplOf(f.templateKey)) },
+        el('span', {}, `📝 ${name(f.templateKey)}`),
+        el('span', { class: 'muted small' }, `Submitted ${fmtDateTime(f.submittedAt)} · tap to read`))))) : el('p', { class: 'muted' }, 'No forms submitted yet.'),
+    el('div', { class: 'upload-row' }, templates.map((t) => {
+      const draft = drafts.find((d) => d.templateKey === t.key);
+      return el('button', { type: 'button', class: 'big', onclick: () => fillForm(job, t) }, draft ? `Continue “${t.name}” (draft)` : `Fill “${t.name}”`);
+    })));
+}
+
+async function openSubmission(job, submission, template) {
+  const closed = ['done', 'cancelled'].includes(job.stage.category);
+  if (await viewSubmission(template, submission, { canCorrect: !closed }) === 'correct') await fillForm(job, template, { initial: submission.data, correction: true });
 }
 
 /** Upload now; with no signal, keep the file on the phone and upload it when signal is back. */
-async function uploadFile(job, file, kind, tag) {
+async function uploadFile(job, original, kind, tag) {
+  const file = await downscaleImage(original).catch(() => original);
   const location = kind === 'photo' ? await offline.currentPoint() : null;
   try {
     await offline.uploadNow(job.id, file, kind, tag, undefined, location);
@@ -686,19 +823,27 @@ async function uploadFile(job, file, kind, tag) {
 // Forms (rendered from the template's JSON Schema)
 // ---------------------------------------------------------------------------
 
-async function fillForm(job, template) {
-  const data = await askFields(template.name, fieldsFromSchema(template.schema, template.ui), { okLabel: 'Submit' });
-  if (!data) return;
+async function fillForm(job, template, { initial = {}, correction = false } = {}) {
+  const key = draftKey(job.id, template.key);
+  const { values: data } = await askWithDraft(correction ? `Correction: ${template.name}` : template.name, fieldsFromSchema(template.schema, template.ui), {
+    key, initial, okLabel: correction ? 'Submit correction' : 'Submit form',
+    intro: correction ? 'Starts from what was submitted. The first submission stays on record; this one is added after it.' : undefined,
+  });
+  if (!data) {
+    await openJob(job.id, { quiet: true }); // shows "(draft)" on the form's button
+    return;
+  }
   const location = await offline.currentPoint();
   const payload = { templateKey: template.key, templateVersion: template.version, data, capturedAt: new Date().toISOString(), clientSubmissionId: crypto.randomUUID(), ...(location ? { location } : {}) };
   try {
     const how = await doOrQueue(job, () => api('POST', `/jobs/${job.id}/forms`, payload),
       { type: 'submitForm', payload, label: `Form: ${template.name}` }, `“${template.name}”`);
+    clearDraft(key);
     if (how === 'done') toast(`${template.name} submitted`);
   } catch (err) {
-    toast(describeError(err), 'err');
+    toast(`${describeError(err)}. Your answers are kept as a draft.`, 'err');
   }
-  openJob(job.id);
+  await openJob(job.id, { quiet: true });
 }
 
 // ---------------------------------------------------------------------------
@@ -777,6 +922,17 @@ function switchTab(name) {
   for (const p of document.querySelectorAll('[data-panel]')) p.hidden = p.dataset.panel !== name;
 }
 for (const b of document.querySelectorAll('[role="tab"]')) b.addEventListener('click', () => switchTab(b.dataset.tab));
+$('#today-map-box').open = localStorage.getItem(MAP_OPEN) === '1';
+$('#today-map-box').addEventListener('toggle', (e) => {
+  localStorage.setItem(MAP_OPEN, e.target.open ? '1' : '0');
+  if (e.target.open) drawTodayMap();
+});
+initViewer();
+
+// The phone's status bar follows the app's theme.
+const syncThemeColor = () => { $('meta[name="theme-color"]').content = getComputedStyle(document.documentElement).getPropertyValue('--panel').trim(); };
+syncThemeColor();
+new MutationObserver(syncThemeColor).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 $('#job-search').addEventListener('input', (e) => { state.filter = e.target.value.trim(); renderJobs(); });
 $('#usage-filter').addEventListener('change', () => renderUsageList());
 $('#stage-filter').addEventListener('change', (e) => { state.stageFilter = e.target.value; renderJobs(); });
@@ -880,6 +1036,7 @@ startApp({
     state.me = me;
     offline.remember('me', me);
     offline.pruneCache();
+    pruneDrafts();
     renderSync();
     const field = me.role === 'contractor' || me.role === 'technician';
     // Links to internal tools are for office staff only.
@@ -904,3 +1061,6 @@ startApp({
     if (linked) openJob(linked);
   },
 });
+
+// A silent sign-in renewal (or a sign-in in another tab) is a good moment to send anything queued.
+window.addEventListener('jms:session', (e) => { if (e.detail?.signedIn) offline.flush().catch(() => null); });

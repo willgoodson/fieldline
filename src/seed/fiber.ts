@@ -73,6 +73,13 @@ export const DROP_INSTALL_WORKFLOW: WorkflowDefinition = {
       key: 'start_install', name: 'Start install', from: ['ready'], to: 'in_progress',
       roles: ['technician', 'contractor', 'dispatcher', 'department_lead'],
       guards: [{ type: 'noOpenHolds' }],
+      // The install checklist in the field app. Only `ready` leads here, and QA sends work back with qa_reject, so these are created once.
+      actions: [
+        { type: 'createTask', department: 'field_ops', title: 'Mount ONT/NID' },
+        { type: 'createTask', department: 'field_ops', title: 'Place and bury drop' },
+        { type: 'createTask', department: 'field_ops', title: 'Light level at ONT' },
+        { type: 'createTask', department: 'field_ops', title: 'Customer walkthrough' },
+      ],
     },
     {
       key: 'submit_for_qa', name: 'Submit for QA', from: ['in_progress'], to: 'qa_review',
@@ -80,6 +87,8 @@ export const DROP_INSTALL_WORKFLOW: WorkflowDefinition = {
       guards: [
         { type: 'requiredFields', fields: ['drop_length_ft', 'ont_serial', 'light_level_dbm'] },
         { type: 'formSubmitted', form: 'site_safety' },
+        // The crew's install checklist is finished before the job leaves the field.
+        { type: 'tasksComplete', department: 'field_ops', scope: 'job' },
         { type: 'attachments', kind: 'photo', min: 3 },
       ],
     },
@@ -153,11 +162,24 @@ export const FIBER_CUT_WORKFLOW: WorkflowDefinition = {
         { type: 'notify', to: { assignedCrew: true }, message: 'EMERGENCY: fiber cut {number} at {address}. Head out now.', urgent: true, target: 'oncall' },
       ],
     },
-    { key: 'arrive', name: 'Arrived on site', from: ['dispatched'], to: 'on_site', roles: ['technician', 'contractor', 'dispatcher', 'department_lead'] },
+    {
+      key: 'arrive', name: 'Arrived on site', from: ['dispatched'], to: 'on_site', roles: ['technician', 'contractor', 'dispatcher', 'department_lead'],
+      // The on-site checklist in the field app. Only `dispatched` leads here, so these are created once.
+      actions: [
+        { type: 'createTask', department: 'field_ops', title: 'Secure the site and set up traffic control' },
+        { type: 'createTask', department: 'field_ops', title: 'Photograph the damage' },
+        { type: 'createTask', department: 'field_ops', title: 'Find both cable ends and estimate the slack needed' },
+      ],
+    },
     {
       key: 'begin_restoration', name: 'Begin restoration', from: ['on_site'], to: 'restoring',
       roles: ['technician', 'contractor', 'department_lead'],
-      guards: [{ type: 'requiredFields', fields: ['cut_cause', 'fiber_count'] }, { type: 'formSubmitted', form: 'site_safety', scope: 'stage' }],
+      guards: [
+        { type: 'requiredFields', fields: ['cut_cause', 'fiber_count'] },
+        { type: 'formSubmitted', form: 'site_safety', scope: 'stage' },
+        // The on-site checklist (traffic control, damage photos, cable ends) comes before splicing starts.
+        { type: 'tasksComplete', department: 'field_ops', scope: 'stage' },
+      ],
     },
     {
       key: 'restore', name: 'Service restored', from: ['restoring'], to: 'restored',

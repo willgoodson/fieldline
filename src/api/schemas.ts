@@ -2,7 +2,14 @@ import Type, { type TSchema } from 'typebox';
 
 /** Shared API schemas. They validate requests, shape responses and generate the OpenAPI document. */
 
-export const Nullable = <T extends TSchema>(t: T) => Type.Union([t, Type.Null()]);
+// Null first: the app's Ajv coerces types, and with the value type first a JSON null in a request became "" (see NullableIn).
+export const Nullable = <T extends TSchema>(t: T) => Type.Union([Type.Null(), t]);
+/**
+ * Nullable for request bodies with string values. The app's Ajv coerces types, and with `string` first in the
+ * union a JSON null is coerced to "" (so `{"assignedOrgId": null}` became a reference to org ""). With null first,
+ * null stays null (and "" becomes null, which is what clearing a field means).
+ */
+export const NullableIn = <T extends TSchema>(t: T) => Type.Union([Type.Null(), t]);
 export const FreeObject = Type.Unsafe<Record<string, unknown>>({ type: 'object', additionalProperties: true });
 const DateTime = Type.String({ format: 'date-time' });
 
@@ -45,6 +52,15 @@ export const ExternalRef = Type.Object({
   syncedAt: Type.String(),
 });
 
+export const SiteContact = Type.Object(
+  {
+    name: NullableIn(Type.String({ maxLength: 200 })),
+    phone: NullableIn(Type.String({ maxLength: 50 })),
+    notes: NullableIn(Type.String({ maxLength: 2000, description: 'Access notes: gate code, dog, which door' })),
+  },
+  { additionalProperties: false, description: 'Who to call on site, and how to get in' },
+);
+
 export const Job = Type.Object(
   {
     id: Type.String(),
@@ -75,9 +91,25 @@ export const Job = Type.Object(
     createdAt: DateTime,
     updatedAt: DateTime,
     closedAt: Nullable(DateTime),
+    siteContact: Nullable(SiteContact),
   },
   {},
 );
+
+export const NextBooking = Type.Object({
+  id: Type.String(),
+  crewId: Type.String(),
+  crewName: Type.String(),
+  windowStart: DateTime,
+  windowEnd: DateTime,
+  status: Type.String(),
+});
+
+/** A job in a list; `nextBooking` only with `include=nextBooking`. */
+export const JobListItem = Type.Object({
+  ...Job.properties,
+  nextBooking: Type.Optional(Nullable(NextBooking)),
+});
 
 export const Task = Type.Object(
   {
@@ -145,25 +177,27 @@ export const CloudEvent = Type.Object(
 export const CreateJobBody = Type.Object({
   jobType: Key,
   title: Type.String({ minLength: 1, maxLength: 300 }),
-  description: Type.Optional(Nullable(Type.String({ maxLength: 10000 }))),
+  description: Type.Optional(NullableIn(Type.String({ maxLength: 10000 }))),
   priority: Type.Optional(PriorityT),
   location: Type.Optional(Nullable(Geometry)),
   address: Type.Optional(Nullable(FreeObject)),
-  parentId: Type.Optional(Nullable(Type.String())),
-  assignedOrgId: Type.Optional(Nullable(Type.String())),
+  parentId: Type.Optional(NullableIn(Type.String())),
+  assignedOrgId: Type.Optional(NullableIn(Type.String())),
   customData: Type.Optional(FreeObject),
   externalRefs: Type.Optional(Type.Array(ExternalRefInput, { maxItems: 20 })),
+  siteContact: Type.Optional(Nullable(SiteContact)),
 });
 
 export const UpdateJobBody = Type.Object(
   {
     title: Type.Optional(Type.String({ minLength: 1, maxLength: 300 })),
-    description: Type.Optional(Nullable(Type.String({ maxLength: 10000 }))),
+    description: Type.Optional(NullableIn(Type.String({ maxLength: 10000 }))),
     priority: Type.Optional(PriorityT),
     location: Type.Optional(Nullable(Geometry)),
     address: Type.Optional(Nullable(FreeObject)),
-    parentId: Type.Optional(Nullable(Type.String())),
-    assignedOrgId: Type.Optional(Nullable(Type.String())),
+    parentId: Type.Optional(NullableIn(Type.String())),
+    assignedOrgId: Type.Optional(NullableIn(Type.String())),
+    siteContact: Type.Optional(Nullable(SiteContact)),
     customData: Type.Optional(Type.Unsafe<Record<string, unknown>>({ type: 'object', additionalProperties: true, description: 'JSON Merge Patch (RFC 7396): null removes a key' })),
   },
   { additionalProperties: false },
@@ -180,13 +214,23 @@ export const ListJobsQuery = Type.Object({
   externalRef: Type.Optional(Type.String({ description: 'system:externalId, e.g. bss:SO-88231' })),
   onHold: Type.Optional(Type.Boolean()),
   hasAssignment: Type.Optional(Type.Boolean({ description: 'false = jobs with no live booking (scheduled, en route or on site): they still need a crew' })),
-  q: Type.Optional(Type.String({ maxLength: 100, description: 'Search job number or title' })),
+  q: Type.Optional(Type.String({ maxLength: 100, description: 'Search job number, title, address and external ref ids (e.g. SO-88231)' })),
   createdAfter: Type.Optional(DateTime),
   createdBefore: Type.Optional(DateTime),
   updatedAfter: Type.Optional(DateTime),
   bbox: Type.Optional(Type.String({ description: 'minLon,minLat,maxLon,maxLat' })),
   near: Type.Optional(Type.String({ description: 'lon,lat,radiusMeters' })),
   customData: Type.Optional(Type.String({ description: 'JSON object; matches jobs whose customData contains it' })),
+  overdue: Type.Optional(Type.Boolean({ description: 'true = open or active work past its SLA due time (a paused clock counts from when it paused)' })),
+  slaDueBefore: Type.Optional(Type.String({ format: 'date-time', description: 'SLA due before this time; use now + N hours for "due within N hours"' })),
+  crewId: Type.Optional(Type.String({ description: 'Booked to one of these crews (comma-separated); cancelled bookings do not count' })),
+  scheduledFrom: Type.Optional(Type.String({ format: 'date-time', description: 'Has a booking ending after this time' })),
+  scheduledTo: Type.Optional(Type.String({ format: 'date-time', description: 'Has a booking starting before this time' })),
+  sort: Type.Optional(Type.Union([Type.Literal('created'), Type.Literal('updated'), Type.Literal('slaDue'), Type.Literal('priority')], {
+    description: 'Without sort: newest first by id. Jobs with no SLA sort last. priority asc = most urgent first.',
+  })),
+  order: Type.Optional(Type.Union([Type.Literal('asc'), Type.Literal('desc')], { description: 'Default: desc for created/updated, asc for slaDue/priority' })),
+  include: Type.Optional(Type.String({ description: 'Comma-separated: nextBooking (the next live crew booking, with the crew name)' })),
   limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 200, default: 50 })),
   cursor: Type.Optional(Type.String()),
 });

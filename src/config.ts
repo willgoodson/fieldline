@@ -4,6 +4,8 @@ export interface Config {
   databaseUrl: string;
   tokenSecret: string;
   tokenTtlSeconds: number;
+  /** Sliding lifetime of a person's refresh token (a signed-in device), in days. */
+  refreshTtlDays: number;
   runWorkers: boolean;
   logLevel: string;
 }
@@ -24,6 +26,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
     databaseUrl: required('DATABASE_URL', env.DATABASE_URL),
     tokenSecret: required('JMS_TOKEN_SECRET', env.JMS_TOKEN_SECRET),
     tokenTtlSeconds: Number(env.JMS_TOKEN_TTL_SECONDS ?? 3600),
+    refreshTtlDays: Number(env.JMS_REFRESH_TTL_DAYS ?? 30),
     runWorkers: (env.JMS_RUN_WORKERS ?? 'true') !== 'false',
     logLevel: env.LOG_LEVEL ?? 'info',
     ...overrides,
@@ -31,6 +34,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
   if (config.port < PORT_MIN || config.port > PORT_MAX) {
     throw new Error(`JMS_PORT must be within ${PORT_MIN}-${PORT_MAX}, got ${config.port}`);
   }
+  if (!(config.refreshTtlDays > 0)) throw new Error('JMS_REFRESH_TTL_DAYS must be a positive number of days');
   if (config.tokenSecret.length < 32) throw new Error('JMS_TOKEN_SECRET must be at least 32 characters');
   return config;
 }

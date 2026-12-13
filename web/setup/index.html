@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Setup · Field JMS</title>
+  <script src="/shared/theme.js"></script>
   <link rel="stylesheet" href="/shared/base.css">
   <link rel="stylesheet" href="setup.css">
 </head>
@@ -22,7 +23,7 @@
   <div id="app" class="app" hidden>
     <header class="topbar">
       <h1>Setup</h1>
-      <nav class="apps"><a href="/board/">Dispatch</a><a href="/admin/">Workflows</a><a href="/ops/">Operations</a><a href="/setup/" aria-current="page">Setup</a><a href="/portal/">Field app</a></nav>
+      <nav class="apps"><a href="/board/">Dispatch</a><a href="/workorders/">Work orders</a><a href="/admin/">Workflows</a><a href="/ops/">Operations</a><a href="/setup/" aria-current="page">Setup</a><a href="/portal/">Field app</a></nav>
       <span class="spacer"></span>
       <span id="whoami" class="muted"></span>
       <button id="logout">Sign out</button>
@@ -117,6 +118,33 @@
     <menu>
       <button id="copy-secret" type="button">Copy both</button>
       <button id="close-secret" type="button" class="primary">Done</button>
+    </menu>
+  </dialog>
+
+  <dialog id="code-dialog">
+    <h3>Sign-in code for <span id="code-name"></span></h3>
+    <p>Send the person this link, or read them the code. <strong>It is shown only this once</strong>, works once, and expires <span id="code-expires"></span>. Making a new code cancels this one.</p>
+    <p class="signin-code" id="code-value"></p>
+    <dl class="kv">
+      <dt>Link</dt><dd><code id="code-link"></code></dd>
+    </dl>
+    <menu>
+      <button id="copy-code-link" type="button">Copy link</button>
+      <button id="copy-code" type="button">Copy code</button>
+      <button id="close-code" type="button" class="primary">Done</button>
+    </menu>
+  </dialog>
+
+  <dialog id="devices-dialog">
+    <h3>Signed-in devices: <span id="devices-name"></span></h3>
+    <p class="muted small">Devices stay signed in until they're signed out here, the person signs out, or they go unused for a while. Signing out a device takes effect at once.</p>
+    <table class="grid">
+      <thead><tr><th>Device</th><th>Signed in</th><th>Last used</th><th></th></tr></thead>
+      <tbody id="devices"></tbody>
+    </table>
+    <menu>
+      <button id="devices-signout-all" type="button" class="danger">Sign out everywhere</button>
+      <button id="close-devices" type="button" class="primary">Done</button>
     </menu>
   </dialog>
 

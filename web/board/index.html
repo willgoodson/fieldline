@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dispatch Board · Field JMS</title>
   <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+  <script src="/shared/theme.js"></script>
   <link rel="stylesheet" href="/shared/base.css">
   <link rel="stylesheet" href="board.css">
 </head>
@@ -25,7 +26,7 @@
   <div id="app" class="app" hidden>
     <header class="topbar">
       <h1>Dispatch</h1>
-      <nav class="apps"><a href="/board/" aria-current="page">Dispatch</a><a href="/admin/">Workflows</a><a href="/ops/">Operations</a><a href="/setup/">Setup</a><a href="/portal/">Field app</a></nav>
+      <nav class="apps"><a href="/board/" aria-current="page">Dispatch</a><a href="/workorders/">Work orders</a><a href="/admin/">Workflows</a><a href="/ops/">Operations</a><a href="/setup/">Setup</a><a href="/portal/">Field app</a></nav>
       <span class="spacer"></span>
       <span id="whoami" class="muted"></span>
       <button id="refresh" title="Refresh">Refresh</button>
@@ -174,7 +175,7 @@
       <p id="form-error" class="error" role="alert"></p>
       <menu>
         <button value="cancel" formnovalidate>Cancel</button>
-        <button value="ok" class="primary">Submit</button>
+        <button value="ok" class="primary">Save</button>
       </menu>
     </form>
   </dialog>

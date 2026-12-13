@@ -1,5 +1,9 @@
-// Operations: SLA risk and performance, inbound integration traffic (with replay), outbound webhook health.
+// Operations: SLA risk and performance, inbound integrations (set up, traffic, replay), outbound webhooks
+// (set up, test, health) and action targets for workflow send/notify steps.
 import { $, api, describeError, el, fmtDateTime, humanize, startApp, toast } from '/shared/app.js';
+import { openWebhookForm, sendTest } from './webhook-form.js';
+import { openIntegrationForm, rotateSecret, setActive } from './integration-form.js';
+import { loadTargets } from './targets.js';
 
 const state = { me: null, tab: 'sla', integrations: [], adapters: new Map(), selected: null, msgFilter: '', msgItems: [], msgCursor: null };
 const can = (scope) => state.me?.scopes.includes(scope);
@@ -8,7 +12,7 @@ const can = (scope) => state.me?.scopes.includes(scope);
 // Tabs
 // ---------------------------------------------------------------------------
 
-const TAB_SCOPE = { sla: 'reports:read', integrations: 'integrations:manage', outbound: 'webhooks:manage' };
+const TAB_SCOPE = { sla: 'reports:read', integrations: 'integrations:manage', outbound: 'webhooks:manage', targets: 'admin:config' };
 
 function showTab(tab) {
   state.tab = tab;
@@ -24,6 +28,7 @@ async function refresh() {
       await Promise.all([loadAtRisk(), loadSummary()]);
       $('#sla-updated').textContent = `Updated ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
     } else if (state.tab === 'integrations') await loadIntegrations();
+    else if (state.tab === 'targets') await loadTargets({ canTest: can('webhooks:manage') });
     else await loadSubscriptions();
   } catch (err) {
     toast(describeError(err), 'err');
@@ -105,10 +110,11 @@ async function loadIntegrations() {
   state.integrations = list.data.items;
   const ul = $('#integrations');
   if (!state.integrations.length) {
-    ul.replaceChildren(el('li', { class: 'empty' }, 'No integrations yet. Create one with PUT /integrations/{key}.'));
+    ul.replaceChildren(el('li', { class: 'empty' }, 'No integrations yet. Add one to let a BSS, 811 center or GIS send work in.'));
+    $('#integration-detail').replaceChildren(el('p', { class: 'muted pad' }, 'Nothing to show yet.'));
     return;
   }
-  state.selected ??= state.integrations[0].key;
+  if (!state.integrations.some((i) => i.key === state.selected)) state.selected = state.integrations[0].key;
   ul.replaceChildren(...state.integrations.map((i) => el('li', {}, el('button', {
     'aria-current': String(i.key === state.selected),
     onclick: () => { state.selected = i.key; state.msgFilter = ''; loadIntegrations(); },
@@ -222,10 +228,21 @@ async function loadIntegrationDetail({ more = false } = {}) {
     },
   }, 'Load more');
 
+  const act = (fn) => async () => {
+    try { if (await fn()) await loadIntegrations(); } catch (err) { toast(describeError(err), 'err'); }
+  };
   $('#integration-detail').replaceChildren(
-    el('h2', {}, integ.name),
+    el('div', { class: 'block-head' },
+      el('h2', {}, integ.name, !integ.active ? el('span', { class: 'pill off' }, 'inactive') : null),
+      el('span', { class: 'controls small' },
+        el('button', { type: 'button', class: 'small', onclick: act(async () => !!(await openIntegrationForm({ integ, adapters: [...state.adapters.values()] }))) }, 'Edit'),
+        el('button', { type: 'button', class: 'small', onclick: act(() => rotateSecret(integ)) }, 'Rotate secret'),
+        el('button', {
+          type: 'button', class: `small${integ.active ? ' danger' : ''}`,
+          onclick: act(async () => { const ok = await setActive(integ, !integ.active); if (ok) toast(`${integ.name} ${integ.active ? 'deactivated' : 'activated'}`); return ok; }),
+        }, integ.active ? 'Deactivate' : 'Activate'))),
     el('p', { class: 'muted small about' }, adapter?.description ?? ''),
-    el('div', { class: 'small' }, 'Senders post signed messages to ', el('code', {}, integ.inboundUrl), ' ',
+    el('div', { class: 'small' }, 'Senders post signed messages to ', el('code', {}, location.origin + integ.inboundUrl), ' ',
       el('button', { class: 'small', onclick: () => copyInbound(integ) }, 'Copy inbound URL'), '. It understands:'),
     el('ul', { class: 'msg-types' }, (adapter?.messages ?? []).map((t) => el('li', {}, el('code', {}, t.type), ` — ${t.description}`))),
     el('div', { class: 'card-block' },
@@ -248,57 +265,133 @@ async function loadIntegrationDetail({ more = false } = {}) {
 // Outbound webhooks
 // ---------------------------------------------------------------------------
 
+let transformsCache = null;
+
 async function loadSubscriptions() {
-  const [subs, transforms] = await Promise.all([api('GET', '/webhooks'), api('GET', '/webhooks/transforms')]);
+  const [subs, transforms] = await Promise.all([api('GET', '/webhooks'), transformsCache ?? api('GET', '/webhooks/transforms')]);
+  transformsCache = transforms;
   const tf = new Map(transforms.data.items.map((t) => [t.key, t]));
   const box = $('#subscriptions');
-  if (!subs.data.items.length) return box.replaceChildren(el('p', { class: 'empty' }, 'No subscriptions yet. Create one with POST /webhooks.'));
-  const cards = await Promise.all(subs.data.items.map(async (s) => {
-    const [{ items }, { items: dead }] = await Promise.all([
-      api('GET', `/webhooks/${s.id}/deliveries?limit=500`).then((r) => r.data),
-      api('GET', `/webhooks/${s.id}/deliveries?status=dead&limit=50`).then((r) => r.data),
-    ]);
-    const counts = {};
-    for (const d of items) counts[d.status] = (counts[d.status] ?? 0) + 1;
-    return el('div', { class: 'sub-card' },
-      el('div', { class: 'row' },
-        el('div', {},
-          el('strong', {}, s.name), !s.active && el('span', { class: 'pill off' }, ' paused'),
-          el('div', { class: 'small muted' }, el('code', {}, s.url)),
-          el('div', { class: 'small' }, s.transform ? `${tf.get(s.transform)?.name ?? s.transform}` : 'CloudEvents', ' · events ', el('code', {}, s.eventTypes.join(', '))),
-        ),
-        el('div', { class: 'counts' },
-          ...['delivered', 'pending', 'skipped', 'dead'].filter((k) => counts[k]).map((k) => el('span', { class: `pill ${k}` }, `${counts[k]} ${k}`)),
-          counts.dead ? el('button', {
-            onclick: async () => {
-              try {
-                const r = (await api('POST', `/webhooks/${s.id}/redeliver`, { allDead: true })).data;
-                toast(`${r.requeued} deliver${r.requeued === 1 ? 'y' : 'ies'} queued again`);
-                await loadSubscriptions();
-              } catch (err) { toast(describeError(err), 'err'); }
-            },
-          }, 'Retry dead') : null,
-        ),
+  const plain = subs.data.items.filter((s) => !s.targetKey);
+  const targets = subs.data.items.filter((s) => s.targetKey);
+  const cards = await Promise.all([...plain, ...targets].map((s) => subscriptionCard(s, tf)));
+  box.replaceChildren(
+    ...(plain.length ? cards.slice(0, plain.length) : [el('p', { class: 'empty' }, 'No subscriptions yet. Add one to push events to another system.')]),
+    ...(targets.length ? [
+      el('h2', { class: 'section-title' }, 'Action targets'),
+      el('p', { class: 'muted small' }, can('admin:config')
+        ? 'Delivery health for workflow send and notify targets. Set them up in the Action targets tab.'
+        : 'Delivery health for workflow send and notify targets. An admin sets them up.'),
+      ...cards.slice(plain.length)] : []),
+  );
+}
+
+async function subscriptionCard(s, tf) {
+  const [{ items }, { items: dead }] = await Promise.all([
+    api('GET', `/webhooks/${s.id}/deliveries?limit=500`).then((r) => r.data),
+    api('GET', `/webhooks/${s.id}/deliveries?status=dead&limit=50`).then((r) => r.data),
+  ]);
+  const counts = {};
+  for (const d of items) counts[d.status] = (counts[d.status] ?? 0) + 1;
+  const result = el('div', { class: 'small test-result' });
+  const run = (fn) => async () => {
+    try { if (await fn() !== false) await loadSubscriptions(); } catch (err) { toast(describeError(err), 'err'); }
+  };
+  const isTarget = !!s.targetKey;
+  return el('div', { class: 'sub-card' },
+    el('div', { class: 'row' },
+      el('div', { class: 'sub-main' },
+        el('strong', {}, s.name), isTarget ? el('span', { class: 'pill' }, `target ${s.targetKey}`) : null, !s.active ? el('span', { class: 'pill off' }, 'paused') : null,
+        el('div', { class: 'small muted' }, el('code', { class: 'url' }, s.url)),
+        el('div', { class: 'small' }, s.transform ? `${tf.get(s.transform)?.name ?? s.transform}` : 'CloudEvents',
+          isTarget ? ' · workflow send/notify steps naming this key' : [' · events ', el('code', {}, s.eventTypes.join(', '))]),
       ),
-      dead.length ? el('div', { class: 'dead' },
-        el('div', { class: 'small muted' }, `Dead deliveries: showing ${dead.length} of ${counts.dead ?? 0}`),
-        el('ul', { class: 'dead-list' }, dead.map((d) => el('li', {},
-          el('code', {}, d.eventType), ' · ',
-          el('span', { class: 'outcome failed' }, d.lastError ?? (d.lastStatusCode ? `HTTP ${d.lastStatusCode}` : 'no response')),
-          ` · ${d.attempts} attempt${d.attempts === 1 ? '' : 's'} · ${fmtDateTime(d.createdAt)}`,
-        ))),
-      ) : null,
-      el('p', { class: 'small muted' }, items.length === 1 ? 'Last delivery shown.' : `Last ${items.length} deliveries shown.`),
-    );
-  }));
-  box.replaceChildren(...cards);
+      el('div', { class: 'counts' },
+        ...['delivered', 'pending', 'skipped', 'dead'].filter((k) => counts[k]).map((k) => el('span', { class: `pill ${k}` }, `${counts[k]} ${k}`)),
+        counts.dead ? el('button', {
+          type: 'button', class: 'small',
+          onclick: run(async () => {
+            const r = (await api('POST', `/webhooks/${s.id}/redeliver`, { allDead: true })).data;
+            toast(`${r.requeued} deliver${r.requeued === 1 ? 'y' : 'ies'} queued again`);
+          }),
+        }, 'Retry dead') : null,
+      ),
+    ),
+    el('div', { class: 'sub-actions' },
+      el('button', {
+        type: 'button', class: 'small',
+        onclick: async (e) => {
+          const b = e.currentTarget;
+          b.disabled = true;
+          result.className = 'small test-result';
+          result.textContent = 'Sending a test event…';
+          try {
+            const r = await sendTest(s.id);
+            result.textContent = r.text;
+            result.className = `small test-result ${r.ok ? 'ok' : 'bad'}`;
+          } catch (err) {
+            result.textContent = describeError(err);
+            result.className = 'small test-result bad';
+          }
+          b.disabled = false;
+        },
+      }, 'Send test event'),
+      isTarget ? null : [
+        el('button', { type: 'button', class: 'small', onclick: run(async () => !!(await openWebhookForm({ sub: s, transforms: transformsCache.data.items }))) }, 'Edit'),
+        el('button', {
+          type: 'button', class: 'small',
+          onclick: run(async () => {
+            await api('PATCH', `/webhooks/${s.id}`, { active: !s.active });
+            toast(s.active ? `${s.name} paused: events are not queued for it until it is resumed` : `${s.name} resumed`);
+          }),
+        }, s.active ? 'Pause' : 'Resume'),
+        el('button', {
+          type: 'button', class: 'small danger',
+          onclick: run(async () => {
+            if (!confirm(`Delete the subscription "${s.name}" and its delivery history? The receiver stops getting events at once.`)) return false;
+            await api('DELETE', `/webhooks/${s.id}`);
+            toast(`${s.name} deleted`);
+          }),
+        }, 'Delete'),
+      ],
+      result,
+    ),
+    dead.length ? el('div', { class: 'dead' },
+      el('div', { class: 'small muted' }, `Dead deliveries: showing ${dead.length} of ${counts.dead ?? 0}`),
+      el('ul', { class: 'dead-list' }, dead.map((d) => el('li', {},
+        el('code', {}, d.eventType), ' · ',
+        el('span', { class: 'outcome failed' }, d.lastError ?? (d.lastStatusCode ? `HTTP ${d.lastStatusCode}` : 'no response')),
+        ` · ${d.attempts} attempt${d.attempts === 1 ? '' : 's'} · ${fmtDateTime(d.createdAt)}`,
+      ))),
+    ) : null,
+    el('p', { class: 'small muted' }, !items.length ? 'No deliveries yet.' : items.length === 1 ? 'Last delivery shown.' : `Last ${items.length} deliveries shown.`),
+  );
+}
+
+async function addSubscription() {
+  try {
+    transformsCache ??= await api('GET', '/webhooks/transforms');
+    if (await openWebhookForm({ transforms: transformsCache.data.items })) await loadSubscriptions();
+  } catch (err) { toast(describeError(err), 'err'); }
+}
+
+async function addIntegration() {
+  try {
+    if (!state.adapters.size) for (const a of (await api('GET', '/integrations/adapters')).data.items) state.adapters.set(a.key, a);
+    const key = await openIntegrationForm({ adapters: [...state.adapters.values()], taken: state.integrations.map((i) => i.key) });
+    if (key) {
+      state.selected = key;
+      state.msgFilter = '';
+      await loadIntegrations();
+    }
+  } catch (err) { toast(describeError(err), 'err'); }
 }
 
 // ---------------------------------------------------------------------------
 
 startApp({
   allow: (me) => (Object.values(TAB_SCOPE).some((s) => me.scopes.includes(s)) && me.role !== 'contractor'
-    ? null : 'This page needs reports:read, integrations:manage or webhooks:manage.'),
+    ? null : 'This page needs reports:read, integrations:manage, webhooks:manage or admin:config.'),
   onReady: async (me) => {
     state.me = me;
     const tabs = [...document.querySelectorAll('[role="tab"]')];
@@ -309,6 +402,8 @@ startApp({
     $('#risk-hours').onchange = () => loadAtRisk().catch((e) => toast(describeError(e), 'err'));
     $('#sla-days').onchange = $('#sla-group').onchange = () => loadSummary().catch((e) => toast(describeError(e), 'err'));
     $('#refresh').onclick = refresh;
+    $('#add-subscription').onclick = addSubscription;
+    $('#add-integration').onclick = addIntegration;
     const wanted = location.hash.slice(1);
     const first = tabs.find((b) => !b.hidden && b.dataset.tab === wanted) ?? tabs.find((b) => !b.hidden);
     await showTab(first.dataset.tab);

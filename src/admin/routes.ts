@@ -218,7 +218,7 @@ export async function adminRoutes(base: FastifyInstance) {
     if (req.params.id === req.principal!.clientId && (req.body.active === false || (req.body.scopes && !req.body.scopes.includes('admin:clients')))) {
       throw conflict('self_lockout', 'You cannot deactivate yourself or remove your own admin:clients scope. Ask another admin.');
     }
-    const c = await updateClient(app.db, req.params.id, req.body);
+    const c = await updateClient(app.db, req.params.id, req.body, actorOf(req.principal!));
     if (!c) throw notFound('Client');
     return c;
   });
@@ -232,7 +232,7 @@ export async function adminRoutes(base: FastifyInstance) {
       response: { 200: Type.Object({ client: Client, secret: Type.String() }), ...errorResponses(401, 403, 404) },
     },
   }, async (req) => {
-    const r = await resetSecret(app.db, req.params.id);
+    const r = await resetSecret(app.db, req.params.id, actorOf(req.principal!));
     if (!r) throw notFound('Client');
     return r;
   });

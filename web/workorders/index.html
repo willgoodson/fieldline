@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Work orders · Field JMS</title>
+  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+  <script src="/shared/theme.js"></script>
+  <link rel="stylesheet" href="/shared/base.css">
+  <link rel="stylesheet" href="jobs.css">
+</head>
+<body>
+  <!-- Sign in -->
+  <section id="login" class="login" hidden>
+    <form id="login-form" class="login-card">
+      <h1>Work orders</h1>
+      <p class="muted">Sign in with an API client that has the dispatcher, department lead, admin or read-only role.</p>
+      <label>Client ID <input name="client_id" autocomplete="username" required></label>
+      <label>Client secret <input name="client_secret" type="password" autocomplete="current-password" required></label>
+      <p id="login-error" class="error" role="alert"></p>
+      <button type="submit" class="primary">Sign in</button>
+    </form>
+  </section>
+
+  <!-- App -->
+  <div id="app" class="app jobs-app" hidden>
+    <header class="topbar">
+      <h1>Work orders</h1>
+      <nav class="apps"><a href="/board/">Dispatch</a><a href="/workorders/" aria-current="page">Work orders</a><a href="/admin/">Workflows</a><a href="/ops/">Operations</a><a href="/setup/">Setup</a><a href="/portal/">Field app</a></nav>
+      <span class="spacer"></span>
+      <span id="whoami" class="muted"></span>
+      <button id="logout">Sign out</button>
+    </header>
+
+    <!-- Job list -->
+    <main id="list-view" class="list-view" aria-labelledby="list-title">
+      <h2 id="list-title" class="visually-hidden">Find a job</h2>
+      <form id="filters" class="filters" role="search" aria-label="Job filters">
+        <div class="filter-row main-row">
+          <input id="q" name="q" type="search" placeholder="Search job #, title, address or external id (e.g. SO-88231)" aria-label="Search jobs" maxlength="100">
+          <label class="inline">Sort
+            <select name="sort" id="sort">
+              <option value="updated">Last updated</option>
+              <option value="slaDue">SLA due</option>
+              <option value="priority">Priority</option>
+              <option value="created">Created</option>
+            </select>
+          </label>
+          <label class="inline">Order
+            <select name="order" id="order">
+              <option value="">Default</option>
+              <option value="asc">Ascending</option>
+              <option value="desc">Descending</option>
+            </select>
+          </label>
+          <button type="button" id="toggle-filters" aria-expanded="false" aria-controls="more-filters">More filters</button>
+          <button type="button" id="clear-filters">Clear filters</button>
+          <span class="spacer"></span>
+          <button type="button" id="export-csv">Export CSV</button>
+        </div>
+        <fieldset class="status-row">
+          <legend>Status</legend>
+          <label class="inline"><input type="checkbox" name="category" value="open"> Open</label>
+          <label class="inline"><input type="checkbox" name="category" value="active"> Active</label>
+          <label class="inline"><input type="checkbox" name="category" value="done"> Done</label>
+          <label class="inline"><input type="checkbox" name="category" value="cancelled"> Cancelled</label>
+        </fieldset>
+        <div id="more-filters" class="filter-grid" hidden>
+          <label>Job type <select name="jobType"><option value="">Any</option></select></label>
+          <label>Department <select name="department"><option value="">Any</option></select></label>
+          <label>Stage <select name="stage"><option value="">Any</option></select></label>
+          <label>Priority
+            <select name="priority"><option value="">Any</option><option value="emergency">Emergency</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select>
+          </label>
+          <label>On hold
+            <select name="onHold"><option value="">Any</option><option value="true">On hold</option><option value="false">Not on hold</option></select>
+          </label>
+          <label>SLA
+            <select name="sla"><option value="">Any</option><option value="overdue">Overdue</option><option value="due">Due within…</option></select>
+          </label>
+          <label id="within-wrap" hidden>Due within (hours) <input name="within" type="number" min="1" max="720" step="1" value="24"></label>
+          <label>Booking
+            <select name="booked"><option value="">Any</option><option value="true">Booked</option><option value="false">Needs a crew</option></select>
+          </label>
+          <label>Crew <select name="crewId"><option value="">Any</option></select></label>
+          <label>Created from <input name="createdFrom" type="date"></label>
+          <label>Created to <input name="createdTo" type="date"></label>
+        </div>
+      </form>
+
+      <p id="list-status" class="muted small" role="status" aria-live="polite"></p>
+      <div class="table-wrap">
+        <table id="jobs-table" class="jobs-table">
+          <thead>
+            <tr>
+              <th scope="col">Job</th>
+              <th scope="col">Title</th>
+              <th scope="col">Type</th>
+              <th scope="col">Stage</th>
+              <th scope="col">Priority</th>
+              <th scope="col">SLA</th>
+              <th scope="col">Hold</th>
+              <th scope="col">Next booking</th>
+              <th scope="col">Address</th>
+              <th scope="col">Updated</th>
+            </tr>
+          </thead>
+          <tbody id="jobs-rows"></tbody>
+        </table>
+      </div>
+      <p class="more-row"><button type="button" id="load-more" hidden>Load more</button></p>
+    </main>
+
+    <!-- Full job page -->
+    <main id="job-view" class="job-view" hidden aria-live="polite"></main>
+  </div>
+
+  <dialog id="form-dialog">
+    <form id="dynamic-form" method="dialog">
+      <h2 id="form-title"></h2>
+      <div id="form-fields" class="form-fields"></div>
+      <p id="form-error" class="error" role="alert"></p>
+      <menu>
+        <button value="cancel" formnovalidate>Cancel</button>
+        <button value="ok" class="primary">Save</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <!-- Printed work order (filled in when a job page opens; only shown when printing) -->
+  <article id="work-order" class="work-order" aria-hidden="true"></article>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <datalist id="hold-types"></datalist>
+
+  <script src="/vendor/leaflet/leaflet.js"></script>
+  <script type="module" src="main.js"></script>
+</body>
+</html>

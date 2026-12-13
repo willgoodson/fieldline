@@ -13,7 +13,10 @@ export const SCOPES = [
 ] as const;
 export type Scope = (typeof SCOPES)[number];
 
-/** The authenticated caller: a service or a person (until OIDC for people lands). */
+/**
+ * The authenticated caller: a service or a person (until OIDC for people lands). People may sign in with a one-time
+ * code and keep a refresh-token session per device (see sessions.ts); services use client credentials only.
+ */
 export interface Principal {
   clientId: string;
   name: string;

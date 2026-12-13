@@ -203,6 +203,14 @@ export const queuedUploads = async (jobId = null) => {
   return jobId ? all.filter((u) => u.jobId === jobId) : all;
 };
 
+/** Take a photo that was never uploaded off the phone (the tech's own mistake). */
+export async function discardUpload(id) {
+  await store('readwrite', (s) => s.delete(id));
+  write(REJECTED, rejected().filter((r) => r.id !== id));
+  await queuedUploads();
+  emit();
+}
+
 /** Presign with the API, PUT the bytes straight to storage, then confirm. Throws on failure. */
 export async function uploadNow(jobId, file, kind, tag, capturedAt = new Date(file.lastModified || Date.now()).toISOString(), location = null) {
   const contentType = file.type || 'application/octet-stream';

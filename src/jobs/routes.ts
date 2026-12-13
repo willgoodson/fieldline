@@ -10,8 +10,10 @@ import {
   Hold,
   IfMatchHeader,
   Job,
+  JobListItem,
   ListJobsQuery,
   Nullable,
+  NullableIn,
   Task,
   TransitionEvaluation,
   UpdateJobBody,
@@ -61,8 +63,10 @@ export async function jobRoutes(base: FastifyInstance) {
   app.get('/jobs', {
     ...read,
     schema: {
-      tags, summary: 'List and filter jobs (newest first, cursor-paginated)', querystring: ListJobsQuery,
-      response: { 200: Type.Object({ items: Type.Array(Job), nextCursor: Nullable(Type.String()) }), ...errorResponses(400, 401, 403) },
+      tags, summary: 'List, search and filter jobs (cursor-paginated)',
+      description: 'Newest first by default. With `sort`, pages use a keyset on (value, id), so paging is stable while jobs change. Pass `nextCursor` back as `cursor` with the same filters and sort.',
+      querystring: ListJobsQuery,
+      response: { 200: Type.Object({ items: Type.Array(JobListItem), nextCursor: Nullable(Type.String()) }), ...errorResponses(400, 401, 403) },
     },
   }, async (req) => listJobs(app.db, req.query, req.principal!));
 
@@ -185,9 +189,9 @@ export async function jobRoutes(base: FastifyInstance) {
       body: Type.Object({
         department: Type.String(),
         title: Type.String({ minLength: 1, maxLength: 300 }),
-        description: Type.Optional(Nullable(Type.String())),
-        assignee: Type.Optional(Nullable(Type.String())),
-        dueAt: Type.Optional(Nullable(Type.String({ format: 'date-time' }))),
+        description: Type.Optional(NullableIn(Type.String())),
+        assignee: Type.Optional(NullableIn(Type.String())),
+        dueAt: Type.Optional(NullableIn(Type.String({ format: 'date-time' }))),
       }),
       response: { 201: Task, ...errorResponses(401, 403, 404, 409, 422) },
     },
@@ -211,9 +215,9 @@ export async function jobRoutes(base: FastifyInstance) {
       body: Type.Object({
         status: Type.Optional(Type.Union([Type.Literal('open'), Type.Literal('in_progress'), Type.Literal('done'), Type.Literal('cancelled')])),
         title: Type.Optional(Type.String({ minLength: 1, maxLength: 300 })),
-        description: Type.Optional(Nullable(Type.String())),
-        assignee: Type.Optional(Nullable(Type.String())),
-        dueAt: Type.Optional(Nullable(Type.String({ format: 'date-time' }))),
+        description: Type.Optional(NullableIn(Type.String())),
+        assignee: Type.Optional(NullableIn(Type.String())),
+        dueAt: Type.Optional(NullableIn(Type.String({ format: 'date-time' }))),
       }, { additionalProperties: false }),
       response: { 200: Task, ...errorResponses(400, 401, 403, 404, 412, 428) },
     },
@@ -244,9 +248,9 @@ export async function jobRoutes(base: FastifyInstance) {
       tags: ['holds'], summary: 'Put a job on hold (typed blocker)', params: IdParams,
       body: Type.Object({
         type: Type.String({ pattern: '^[a-z][a-z0-9_]*$', description: 'e.g. permit_pending, locate_pending, customer_unavailable, material_backorder, weather' }),
-        reason: Type.Optional(Nullable(Type.String())),
-        ownerDepartment: Type.Optional(Nullable(Type.String())),
-        expectedClearAt: Type.Optional(Nullable(Type.String({ format: 'date-time' }))),
+        reason: Type.Optional(NullableIn(Type.String())),
+        ownerDepartment: Type.Optional(NullableIn(Type.String())),
+        expectedClearAt: Type.Optional(NullableIn(Type.String({ format: 'date-time' }))),
       }),
       response: { 201: Hold, ...errorResponses(401, 403, 404, 409, 422) },
     },
@@ -259,7 +263,7 @@ export async function jobRoutes(base: FastifyInstance) {
       body: Type.Object({
         holdIds: Type.Optional(Type.Array(Type.String())),
         types: Type.Optional(Type.Array(Type.String())),
-        note: Type.Optional(Nullable(Type.String())),
+        note: Type.Optional(NullableIn(Type.String())),
       }),
       response: { 200: Type.Object({ cleared: Type.Array(Hold) }), ...errorResponses(400, 401, 403, 404, 409) },
     },

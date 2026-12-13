@@ -4,6 +4,7 @@ import Type from 'typebox';
 import { errorResponses, FreeObject, Geometry, Key, Nullable, UpdateJobBody } from '../api/schemas.js';
 import type { Ctx } from '../jobs/service.js';
 import { RecordUsageBody, UpdateUsageBody } from '../usage/routes.js';
+import { AddCommentBody } from '../comments/schemas.js';
 import { applyCommands, COMMAND_TYPES, compilePayloadValidators, pull, type Command } from './service.js';
 
 const DateTime = Type.String({ format: 'date-time' });
@@ -29,6 +30,7 @@ const payloadSchemas = {
   clearHolds: Type.Object({ holdIds: Type.Optional(Type.Array(Type.String())), types: Type.Optional(Type.Array(Type.String())), note: Type.Optional(Nullable(Type.String())) }),
   recordUsage: RecordUsageBody,
   updateUsage: UpdateUsageBody,
+  addComment: AddCommentBody,
 };
 
 const CommandResult = Type.Object({
@@ -63,6 +65,7 @@ export async function syncRoutes(base: FastifyInstance) {
           jobs: Type.Array(Type.Object({
             job: FreeObject, tasks: Type.Array(FreeObject), openHolds: Type.Array(FreeObject), assignments: Type.Array(FreeObject),
             forms: Type.Array(FreeObject), attachments: Type.Array(FreeObject), usage: Type.Array(FreeObject),
+            comments: Type.Array(FreeObject, { description: 'Job notes the caller may see, oldest first (deleted ones with a null body)' }),
           })),
           formTemplates: Type.Array(FreeObject),
           usageCodes: Type.Array(FreeObject),
@@ -79,7 +82,8 @@ export async function syncRoutes(base: FastifyInstance) {
       description:
         'Commands run in order; each is applied at most once per `id` (retrying a batch is safe) and each gets its own result. ' +
         'Server rules win: a transition that is no longer valid is rejected with the reason. `updateJob` merges fields over the ' +
-        'current job and warns if it changed since `baseVersion`. Attachments are uploaded separately via POST /jobs/{id}/attachments.',
+        'current job and warns if it changed since `baseVersion`. Attachments are uploaded separately via POST /jobs/{id}/attachments. ' +
+        '`addComment` leaves a note (same payload as POST /jobs/{id}/comments); the command id is its clientCommentId unless one is given.',
       body: Type.Object({
         deviceId: Type.Optional(Type.String({ maxLength: 200 })),
         commands: Type.Array(Type.Object({

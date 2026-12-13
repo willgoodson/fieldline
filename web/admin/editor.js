@@ -284,7 +284,7 @@ export function createVisualEditor({ host, deps }) {
     const width = Math.max(900, maxX + W + 80), height = Math.max(460, maxY + H + 70);
     svgEl = svg('svg', { width, height, viewBox: `0 0 ${width} ${height}`, role: 'group', 'aria-label': 'Workflow editor canvas', class: 've-svg' });
     svgEl.append(svg('defs', {}, svg('marker', { id: 've-arrow', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' },
-      svg('path', { d: 'M0,0 L10,5 L0,10 z', fill: '#98a2b3' }))));
+      svg('path', { d: 'M0,0 L10,5 L0,10 z', style: 'fill: var(--muted-2)' }))));
     edgesG = svg('g');
     nodesG = svg('g');
     svgEl.append(edgesG, nodesG);

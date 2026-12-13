@@ -204,7 +204,7 @@ describe('Phase 2: field operations', () => {
       expect(res.map((r: { status: string }) => r.status)).toEqual(['applied', 'applied', 'applied', 'applied', 'rejected', 'rejected']);
       expect(res[3].warnings[0]).toMatch(/^stale_base_version/); // the start_install transition bumped the version
       expect(res[4].error).toMatchObject({ status: 409, code: 'guard_failed' });
-      expect(res[4].error.details.failures[0].message).toBe('needs 3 photo(s), has 0');
+      expect(res[4].error.details.failures.find((f: { guard: string }) => f.guard === 'attachments').message).toBe('needs 3 photo(s), has 0');
       expect(res[5].error.code).toBe('invalid_payload');
 
       // Retrying the whole batch (lost response) changes nothing.

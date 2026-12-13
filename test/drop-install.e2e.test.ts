@@ -138,7 +138,7 @@ describe('drop install, end to end', () => {
     expect(patched.statusCode).toBe(200);
 
     const evidence = await transition(tech, 'submit_for_qa', { light_level_dbm: -18.4 });
-    expect(evidence.json().details.failures.map((f: { guard: string }) => f.guard)).toEqual(['formSubmitted', 'attachments']);
+    expect(evidence.json().details.failures.map((f: { guard: string }) => f.guard)).toEqual(['formSubmitted', 'tasksComplete', 'attachments']);
 
     // Site safety checklist and photos, as the field app would send them.
     const form = await tech.req('POST', `/jobs/${jobId}/forms`, {
@@ -152,6 +152,12 @@ describe('drop install, end to end', () => {
       const { complete } = await upload(tech, jobId, { tags: [tag], filename: `${tag}.jpg` });
       expect(complete!.json()).toMatchObject({ status: 'stored', tags: [tag] });
     }
+
+    // The install checklist the field app shows, ticked by the crew.
+    const checklist = ((await tech.req('GET', `/jobs/${jobId}?include=tasks`)).json().tasks as { id: string; version: number; department: string }[])
+      .filter((t) => t.department === 'field_ops');
+    expect(checklist).toHaveLength(4);
+    for (const t of checklist) expect((await tech.req('PATCH', `/tasks/${t.id}`, { status: 'done' }, { 'if-match': `"${t.version}"` })).statusCode).toBe(200);
 
     const submitted = await transition(tech, 'submit_for_qa', { light_level_dbm: -18.4 });
     expect(submitted.json()).toMatchObject({ stage: { key: 'qa_review', department: 'qa' } });

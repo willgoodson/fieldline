@@ -5,7 +5,7 @@
  * definitions: guard satisfaction (`satisfy`), guard violation (`violate`), a path
  * finder that walks a job to any stage, and value generators driven by JSON Schema.
  */
-import { GuardDef, ActionDef, ROLES, isTerminal, transitionsFrom, type TransitionDef, type WorkflowDefinition } from '../src/workflow/definition.js';
+import { ACTION_TYPES, GUARD_TYPES, ROLES, isTerminal, transitionsFrom, type TransitionDef, type WorkflowDefinition } from './workflow-def.js';
 import { caller, makeCrew, orgId, point, slot, upload, type Caller, type TestEnv } from './helpers.js';
 
 // ---------------------------------------------------------------------------
@@ -43,8 +43,7 @@ async function leafJobType(h: H): Promise<string> {
   return h.leafType;
 }
 
-export const GUARD_TYPES: string[] = ((GuardDef as Json).anyOf as Json[]).map((s) => s.properties.type.const as string);
-export const ACTION_TYPES: string[] = ((ActionDef as Json).anyOf as Json[]).map((s) => s.properties.type.const as string);
+export { ACTION_TYPES, GUARD_TYPES };
 
 export async function makeHarness(env: TestEnv): Promise<H> {
   const admin = await caller(env, 'admin');

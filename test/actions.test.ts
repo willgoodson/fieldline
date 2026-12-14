@@ -1,8 +1,8 @@
 import { createServer, type Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { caller, makeCrew, orgId, point, setupTestEnv, slot, type Caller, type TestEnv } from './helpers.js';
-import { verify } from '../src/webhooks/signing.js';
-import { defaultWorkerOptions, type WorkerOptions } from '../src/webhooks/workers.js';
+import { verify } from '../scripts/lib/signing.js';
+import { defaultWorkerOptions, type WorkerOptions } from './workers.js';
 import { deliverOnce, relayOnce } from './workers.js';
 
 // Receiver port must stay inside the project's 57000-57500 range.

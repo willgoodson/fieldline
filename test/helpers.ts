@@ -1,20 +1,18 @@
-import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:net';
 import path from 'node:path';
-import { buildApp } from '../src/app.js';
-import { loadConfig } from '../src/config.js';
-import { createPool, type Db } from '../src/db/pool.js';
-import { migrate } from '../src/db/migrate.js';
-import { seedFiber } from '../src/seed/fiber.js';
-import { createClient } from '../src/auth/clients.js';
-import { SCOPES } from '../src/auth/principal.js';
-import type { Role } from '../src/workflow/definition.js';
-import { createObjectStore, type ObjectStore } from '../src/attachments/storage.js';
+import { promisify } from 'node:util';
+import pg from 'pg';
+import type { Role } from './workflow-def.js';
 
+/**
+ * The API test suite is black-box: every test talks HTTP to the Go binary (bin/fieldline, build it with
+ * `npm run go:build`) and may read or seed the test database with SQL. Nothing here imports server code.
+ */
+
+export type Db = pg.Pool;
 export const TEST_DB_URL = process.env.TEST_DATABASE_URL!;
-/** Parity mode: TEST_TARGET=go runs every test against the Go binary (bin/fieldline) instead of the TypeScript app. */
-export const IS_GO = process.env.TEST_TARGET === 'go';
 const TOKEN_SECRET = 'test-secret-test-secret-test-secret-123';
 const STORAGE = {
   endpoint: process.env.TEST_S3_ENDPOINT!,
@@ -25,6 +23,20 @@ const STORAGE = {
   forcePathStyle: true,
   presignSeconds: 300,
 };
+const REPO = path.resolve(import.meta.dirname, '..');
+const BIN = path.join(REPO, 'bin', 'fieldline');
+const run = promisify(execFile);
+
+/** Every scope a client can be given (the `admin` default of `fieldline client create`). */
+export const SCOPES = [
+  'jobs:read', 'jobs:write', 'jobs:transition', 'events:read', 'webhooks:manage', 'admin:config', 'admin:clients', 'reports:read', 'integrations:manage',
+];
+
+/** Runs the CLI against the test database. */
+async function cli(args: string[]): Promise<string> {
+  const { stdout } = await run(BIN, args, { cwd: REPO, env: { PATH: process.env.PATH, DATABASE_URL: TEST_DB_URL } });
+  return stdout;
+}
 
 /** Every table the migrations made, except bookkeeping ones, so new migrations need no edit here. */
 async function appTables(db: Db): Promise<string[]> {
@@ -34,49 +46,39 @@ async function appTables(db: Db): Promise<string[]> {
   return rows.map((r) => r.t);
 }
 
-export interface TestEnv {
-  app: FastifyInstance;
-  db: Db;
-  storage: ObjectStore;
+/** What the tests call, shaped like Fastify's inject(): a real HTTP request to the running server. */
+export interface TestApp {
+  inject: (opts: InjectOptions | string) => Promise<InjectResponse>;
   close: () => Promise<void>;
 }
 
-/** Fresh schema contents + seed for each test file. Refuses to run against a non-test database. */
+export interface TestEnv {
+  app: TestApp;
+  db: Db;
+  close: () => Promise<void>;
+}
+
+/** Fresh schema contents + seed for each test file, then the Go server. Refuses to run against a non-test database. */
 export async function setupTestEnv(): Promise<TestEnv> {
   if (!/\/jms_test(_\d+)?(\?|$)/.test(TEST_DB_URL)) throw new Error(`refusing to reset non-test database ${TEST_DB_URL}`);
-  const db = createPool(TEST_DB_URL);
-  await migrate(db);
-  await db.query(`TRUNCATE ${(await appTables(db)).join(', ')} RESTART IDENTITY CASCADE`);
-  await db.query('ALTER SEQUENCE job_number_seq RESTART');
-  await db.query('UPDATE outbox_relay_state SET last_seq = 0');
-  await seedFiber(db);
-  const storage = createObjectStore(STORAGE);
-  await storage.ensureBucket();
-  if (IS_GO) {
-    let server: Awaited<ReturnType<typeof startGoServer>>;
-    try {
-      server = await startGoServer();
-    } catch (err) {
-      await db.end();
-      throw err;
-    }
-    return { app: server.app, db, storage, close: async () => { await server.stop(); await db.end(); } };
+  const db = new pg.Pool({ connectionString: TEST_DB_URL, max: 4 });
+  try {
+    await cli(['migrate']);
+    await db.query(`TRUNCATE ${(await appTables(db)).join(', ')} RESTART IDENTITY CASCADE`);
+    await db.query('ALTER SEQUENCE job_number_seq RESTART');
+    await db.query('UPDATE outbox_relay_state SET last_seq = 0');
+    await cli(['seed']);
+    const server = await startServer();
+    return { app: server.app, db, close: async () => { await server.stop(); await db.end(); } };
+  } catch (err) {
+    await db.end();
+    throw err;
   }
-  const config = loadConfig({
-    DATABASE_URL: TEST_DB_URL,
-    JMS_TOKEN_SECRET: TOKEN_SECRET,
-    JMS_PORT: '57000',
-  });
-  const app = await buildApp({ config, db, storage, logger: false });
-  await app.ready();
-  return { app, db, storage, close: async () => { await app.close(); await db.end(); } };
 }
 
 // ---------------------------------------------------------------------------
-// Parity mode: the Go server as a child process, behind an inject()-compatible shim
+// The Go server as a child process, behind an inject()-compatible shim
 // ---------------------------------------------------------------------------
-
-const REPO = path.resolve(import.meta.dirname, '..');
 
 /** First free port of TEST_PORT_BASE..+9 (test files run one at a time, so one is normally enough). */
 async function freePort(): Promise<number> {
@@ -93,15 +95,26 @@ async function freePort(): Promise<number> {
   throw new Error(`no free port in ${base}-${base + 9}`);
 }
 
-interface InjectOptions {
+export interface InjectOptions {
   method?: string;
   url: string;
   payload?: unknown;
   headers?: Record<string, string | undefined>;
 }
 
+export interface InjectResponse {
+  statusCode: number;
+  statusMessage: string;
+  headers: Record<string, string | string[]>;
+  body: string;
+  payload: string;
+  rawPayload: Buffer;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  json: () => any;
+}
+
 /** Sends a real HTTP request and answers like light-my-request: statusCode, lower-case headers, body, json(). */
-async function httpInject(baseUrl: string, opts: InjectOptions | string) {
+async function httpInject(baseUrl: string, opts: InjectOptions | string): Promise<InjectResponse> {
   const o: InjectOptions = typeof opts === 'string' ? { url: opts } : opts;
   const headers: Record<string, string> = {};
   for (const [k, v] of Object.entries(o.headers ?? {})) if (v !== undefined) headers[k.toLowerCase()] = String(v);
@@ -136,8 +149,8 @@ async function httpInject(baseUrl: string, opts: InjectOptions | string) {
 const liveServers = new Set<ChildProcess>();
 process.once('exit', () => { for (const c of liveServers) c.kill('SIGKILL'); });
 
-/** Starts bin/fieldline serve (build it first: npm run go:build) and waits for /health. */
-async function startGoServer(): Promise<{ app: FastifyInstance; stop: () => Promise<void> }> {
+/** Starts bin/fieldline serve and waits for /health. */
+async function startServer(): Promise<{ app: TestApp; stop: () => Promise<void> }> {
   const port = await freePort();
   const baseUrl = `http://127.0.0.1:${port}`;
   const child: ChildProcess = spawn(path.join(REPO, 'bin', 'fieldline'), ['serve'], {
@@ -149,7 +162,7 @@ async function startGoServer(): Promise<{ app: FastifyInstance; stop: () => Prom
       JMS_TOKEN_SECRET: TOKEN_SECRET,
       JMS_HOST: '127.0.0.1',
       JMS_PORT: String(port),
-      JMS_RUN_WORKERS: 'false', // the TypeScript test app runs no workers either; tests pump them via test/workers.ts
+      JMS_RUN_WORKERS: 'false', // tests pump the workers by hand through the /_test hooks (test/workers.ts)
       JMS_TEST_HOOKS: '1',
       LOG_LEVEL: 'error',
       S3_ENDPOINT: STORAGE.endpoint,
@@ -170,7 +183,7 @@ async function startGoServer(): Promise<{ app: FastifyInstance; stop: () => Prom
   void exited.then(() => { alive = false; });
   const deadline = Date.now() + 15_000;
   for (;;) {
-    if (!alive) throw new Error(`bin/fieldline serve exited during startup (did you run npm run go:build?)\n${stderr}`);
+    if (!alive) throw new Error(`bin/fieldline serve exited during startup (build it first: npm run go:build)\n${stderr}`);
     try {
       if ((await fetch(`${baseUrl}/health`)).ok) break;
     } catch { /* not listening yet */ }
@@ -180,12 +193,9 @@ async function startGoServer(): Promise<{ app: FastifyInstance; stop: () => Prom
     }
     await new Promise((r) => setTimeout(r, 50));
   }
-  const app = {
-    inject: (opts: InjectOptions | string) => httpInject(baseUrl, opts),
-    ready: async () => app,
+  const app: TestApp = {
+    inject: (opts) => httpInject(baseUrl, opts),
     close: async () => stop(),
-    listen: async () => baseUrl,
-    server: { address: () => ({ address: '127.0.0.1', port, family: 'IPv4' }) },
   };
   const stop = async () => {
     if (!alive) return;
@@ -194,13 +204,13 @@ async function startGoServer(): Promise<{ app: FastifyInstance; stop: () => Prom
     await exited;
     clearTimeout(timer);
   };
-  return { app: app as unknown as FastifyInstance, stop };
+  return { app, stop };
 }
 
 export interface Caller {
   clientId: string;
   token: string;
-  req: (method: string, url: string, body?: unknown, headers?: Record<string, string>) => Promise<LightMyRequestResponse>;
+  req: (method: string, url: string, body?: unknown, headers?: Record<string, string>) => Promise<InjectResponse>;
 }
 
 /** Creates an API client and returns a helper that calls the API as it. */
@@ -209,13 +219,12 @@ export async function caller(
   role: Role,
   opts: { scopes?: string[]; orgId?: string; departments?: string[]; name?: string } = {},
 ): Promise<Caller> {
-  const { client, secret } = await createClient(env.db, {
-    name: opts.name ?? `${role}-test`,
-    role,
-    scopes: opts.scopes ?? [...SCOPES],
-    orgId: opts.orgId ?? null,
-    departments: opts.departments ?? [],
-  });
+  const args = ['client', 'create', '--name', opts.name ?? `${role}-test`, '--role', role, '--scopes', (opts.scopes ?? SCOPES).join(',')];
+  if (opts.orgId) args.push('--org', opts.orgId);
+  if (opts.departments?.length) args.push('--departments', opts.departments.join(','));
+  const created = JSON.parse(await cli(args)) as { client_id: string; client_secret: string };
+  const client = { id: created.client_id };
+  const secret = created.client_secret;
   const res = await env.app.inject({
     method: 'POST',
     url: '/oauth/token',
@@ -227,8 +236,30 @@ export async function caller(
     clientId: client.id,
     token,
     req: (method, url, body, headers = {}) =>
-      env.app.inject({ method: method as never, url, payload: body as never, headers: { authorization: `Bearer ${token}`, ...headers } }),
+      env.app.inject({ method, url, payload: body, headers: { authorization: `Bearer ${token}`, ...headers } }),
   };
+}
+
+/** Appends an event the way the server does, so the outbox relay and the change feed pick it up. */
+export async function emitEvent(
+  db: Db,
+  e: { type: string; jobId: string; data?: Record<string, unknown> },
+): Promise<void> {
+  const client = await db.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock($1)', [727002]); // serializes event writers: seq order = commit order
+    await client.query(
+      `INSERT INTO events (id, type, subject, job_id, actor, request_id, data) VALUES ($1, $2, $3, $3, $4, NULL, $5)`,
+      [`evt_${randomBytes(12).toString('hex')}`, e.type, e.jobId, { clientId: 'x', name: 'x', role: 'admin' }, e.data ?? {}],
+    );
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 export const point = (lon = -97.74, lat = 30.27) => ({ type: 'Point', coordinates: [lon, lat] });

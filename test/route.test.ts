@@ -1,25 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { caller, makeCrew, orgId, point, setupTestEnv, type Caller, type TestEnv } from './helpers.js';
-import { haversineKm, orderStops } from '../src/scheduling/route.js';
 
 // Jobs along an east-west street, 0.01° of longitude apart (about 1 km at Austin's latitude).
 const lonAt = (i: number) => -97.74 + i * 0.01;
-
-describe('route ordering: pure', () => {
-  it('orders an out-of-sequence street from the first stop', () => {
-    const stops = [0, 3, 1, 4, 2].map((i) => ({ id: i, lat: 30.27, lon: lonAt(i) }));
-    expect(orderStops(stops, null).map((s) => s.id)).toEqual([0, 1, 2, 3, 4]);
-  });
-
-  it('starts from a depot when given one', () => {
-    const stops = [0, 1, 2].map((i) => ({ id: i, lat: 30.27, lon: lonAt(i) }));
-    expect(orderStops(stops, { lat: 30.27, lon: lonAt(3) }).map((s) => s.id)).toEqual([2, 1, 0]);
-  });
-
-  it('measures distance in km', () => {
-    expect(haversineKm({ lat: 30.27, lon: lonAt(0) }, { lat: 30.27, lon: lonAt(1) })).toBeCloseTo(0.96, 1);
-  });
-});
 
 describe('GET /crews/:id/route and POST /crews/:id/route/apply', () => {
   let env: TestEnv;

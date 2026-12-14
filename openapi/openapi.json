@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Field Job Management System API",
+    "title": "Fieldline API",
     "version": "1.0.0",
     "description": "Source of truth for field jobs. Authenticate with OAuth2 client credentials (POST /oauth/token). Mutations accept an Idempotency-Key header; PATCH requires If-Match with the ETag from a previous read. Changes are published as CloudEvents via webhooks and the GET /events change feed."
   },

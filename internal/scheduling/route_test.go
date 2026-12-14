@@ -1,6 +1,7 @@
 package scheduling
 
 import (
+	"math"
 	"reflect"
 	"testing"
 )
@@ -40,5 +41,30 @@ func TestRound1(t *testing.T) {
 		if got := round1(in); got != want {
 			t.Fatalf("round1(%v) = %v, want %v", in, got, want)
 		}
+	}
+}
+
+// A street of stops 0.01 degrees of longitude apart (about 1 km at Austin's latitude).
+func street(i int) pt { return pt{30.27, -97.74 + float64(i)*0.01} }
+
+func TestOrderStopsFixesAnOutOfSequenceStreet(t *testing.T) {
+	order := []int{0, 3, 1, 4, 2}
+	got := orderStops(order, func(i int) pt { return street(i) }, nil)
+	if !reflect.DeepEqual(got, []int{0, 1, 2, 3, 4}) {
+		t.Fatalf("from the first stop: %v", got)
+	}
+}
+
+func TestOrderStopsStartsFromADepotWhenGiven(t *testing.T) {
+	depot := street(3)
+	got := orderStops([]int{0, 1, 2}, func(i int) pt { return street(i) }, &depot)
+	if !reflect.DeepEqual(got, []int{2, 1, 0}) {
+		t.Fatalf("from a depot: %v", got)
+	}
+}
+
+func TestHaversineMeasuresKm(t *testing.T) {
+	if km := haversineKm(street(0), street(1)); math.Abs(km-0.96) > 0.05 {
+		t.Fatalf("got %v km, want about 0.96", km)
 	}
 }

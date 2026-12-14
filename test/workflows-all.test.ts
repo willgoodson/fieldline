@@ -10,7 +10,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { caller, orgId, point, setupTestEnv, slot, makeCrew } from './helpers.js';
-import { isTerminal, transitionsFrom } from '../src/workflow/definition.js';
+import { isTerminal, transitionsFrom } from './workflow-def.js';
 import {
   ACTION_TYPES, CHECKED_ACTIONS, GUARD_IMPLS, GUARD_TYPES, advanceTo, checkActions, clickable, createJob, getJob, historyOf, jobTypeSchema,
   loadPublishedWorkflows, makeHarness, ok, patchJob, plantActionProbes, satisfyAll, snapshot, today, transitionEntry,
@@ -153,7 +153,7 @@ for (const wf of workflows) {
         }, 120_000);
 
         it(`moves the job to ${t.to}`, async () => {
-          const actorRole = t.roles?.find((r) => ACTOR_CANDIDATES.includes(r)) ?? (t.roles ? undefined : 'dispatcher');
+          const actorRole = t.roles?.find((r: string) => ACTOR_CANDIDATES.includes(r)) ?? (t.roles ? undefined : 'dispatcher');
           const actor = actorRole ? h.roles[actorRole]! : h.admin;
           s.actorRole = actorRole ?? 'admin';
           await plantActionProbes(h, s.id!, t);

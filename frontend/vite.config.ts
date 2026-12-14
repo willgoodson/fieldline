@@ -1,6 +1,5 @@
 // Fieldline frontend: a Vite multi-page app. Every page keeps its URL (/signin/, /workorders/ ...): a page is a folder
-// here with an index.html, and the build lands in ../internal/web/dist, which the Go binary embeds. Pages that are not
-// built yet are still served by Go from web/.
+// here with an index.html, and the build lands in ../internal/web/dist, which the Go binary embeds.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import vue from '@vitejs/plugin-vue';
@@ -15,15 +14,13 @@ const ported = readdirSync(root, { withFileTypes: true })
   .filter((d) => d.isDirectory() && existsSync(resolve(root, d.name, 'index.html')))
   .map((d) => d.name)
   .sort();
-/** All page URLs of the app. The ones that are not ported yet are still served by the Go server (web/). */
-const ALL_PAGES = ['signin', 'board', 'workorders', 'portal', 'setup', 'admin', 'ops', 'home', 'shared', 'vendor'];
 
 /** The API's first path segments, from the contract, so the dev proxy cannot drift from the server (the Go list is web.APIPrefixes). */
 function apiPrefixes(): string[] {
   const spec = JSON.parse(readFileSync(resolve(root, '../openapi/openapi.json'), 'utf8')) as { paths: Record<string, unknown> };
   const fromSpec = Object.keys(spec.paths).map((p) => p.split('/')[1] ?? '').filter(Boolean);
   // Served by the Go server but not described by the contract.
-  return [...new Set([...fromSpec, 'health', 'ready', 'openapi.json', 'docs'])];
+  return [...new Set([...fromSpec, 'health', 'ready', 'openapi.json'])];
 }
 
 /** Puts the theme script in every page's <head>, so the right colours apply before first paint. */
@@ -41,7 +38,7 @@ function keepPlaceholder(): Plugin {
 }
 
 const target = process.env.FE_API ?? 'http://127.0.0.1:57000';
-const proxied = [...apiPrefixes(), ...ALL_PAGES.filter((p) => !ported.includes(p))];
+const proxied = apiPrefixes();
 
 export default defineConfig({
   root,
@@ -68,7 +65,7 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 57030,
     strictPort: true,
-    // Everything that is not a ported page goes to the Go server (FE_API): the API, and pages not ported yet.
+    // The API goes to the Go server (FE_API); the pages are served by Vite itself.
     proxy: { [`^/(${proxied.join('|')})(/|$)`]: { target, changeOrigin: false } },
   },
 });

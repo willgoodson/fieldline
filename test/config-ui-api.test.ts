@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { caller, point, setupTestEnv, type Caller, type TestEnv } from './helpers.js';
-import { DROP_INSTALL_SCHEMA, FIBER_CUT_SCHEMA, FORM_TEMPLATES, FTTH_PROJECT_SCHEMA } from '../src/seed/fiber.js';
-// The field builder's pure half: plain JS shared with the browser.
-// @ts-expect-error: a browser module without type declarations
-import { changeType, keyFromLabel, modelToSchema, newField, problems, schemaToModel } from '../web/admin/field-schema.js';
+import { DROP_INSTALL_SCHEMA, FIBER_CUT_SCHEMA, FORM_TEMPLATES, FTTH_PROJECT_SCHEMA } from './seed.js';
+// The field builder's pure half, shared with the admin page (the frontend's own module, not a copy).
+import type { FieldKind } from '../frontend/src/pages/admin/fieldbuilder/fieldSchema.js';
+import { changeType, keyFromLabel, modelToSchema, newField, problems, schemaToModel } from '../frontend/src/pages/admin/fieldbuilder/fieldSchema.js';
 
 /** Builds a field the way the builder UI does: new field, label typed (key follows), settings filled in. */
-function field(type: string, label: string, extra: Record<string, unknown> = {}) {
+function field(type: FieldKind, label: string, extra: Record<string, unknown> = {}) {
   return Object.assign(newField(type, label), extra);
 }
 
@@ -21,8 +21,9 @@ describe('field builder: schema <-> fields', () => {
     const otdr = FORM_TEMPLATES.find((t) => t.key === 'otdr_test')!;
     const m = schemaToModel(otdr.schema, otdr.ui);
     const fibers = m.fields.find((f: { key: string }) => f.key === 'fibers');
+    expect(fibers).toBeDefined();
     expect(fibers).toMatchObject({ type: 'rows', required: true, minItems: 1, label: 'Fibers tested' });
-    expect(fibers.columns.map((c: { key: string; type: string; required: boolean }) => [c.key, c.type, c.required]))
+    expect(fibers!.columns!.map((c: { key: string; type: string; required: boolean }) => [c.key, c.type, c.required]))
       .toEqual([['fiber', 'integer', true], ['loss_db', 'number', true], ['length_m', 'number', false], ['pass', 'boolean', true]]);
     expect(m.fields[0]).toMatchObject({ key: 'wavelength_nm', type: 'choice', optionType: 'integer' });
   });
@@ -49,7 +50,7 @@ describe('field builder: schema <-> fields', () => {
     };
     const m = schemaToModel(schema, {}, { labels: 'title' });
     expect(m.fields.map((f: { type: string }) => f.type)).toEqual(['text', 'other', 'other', 'other']);
-    m.fields[0].label = 'Serial number'; // edit one field; the rest must survive untouched
+    m.fields[0]!.label = 'Serial number'; // edit one field; the rest must survive untouched
     const out = modelToSchema(m).schema;
     expect(out).toEqual({ ...schema, properties: { ...schema.properties, serial: { ...schema.properties.serial, title: 'Serial number' } } });
   });

@@ -1,6 +1,9 @@
+import path from 'node:path';
 import { defineConfig } from 'vitest/config';
 
+// The API suite: black-box tests against the Go binary (bin/fieldline, built by `npm run go:build`).
 export default defineConfig({
+  resolve: { alias: { '@': path.resolve(import.meta.dirname, 'frontend/src') } },
   test: {
     include: ['test/**/*.test.ts'],
     // All API tests share one Postgres test database, so files run one at a time.

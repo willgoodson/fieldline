@@ -26,10 +26,6 @@ type Config struct {
 	LogLevel       string
 	// TestHooks enables the /_test/* endpoints (JMS_TEST_HOOKS=1). Never set it in production.
 	TestHooks bool
-	// WebDir is the folder whose subfolders are served as pages (JMS_WEB_DIR, default: ./web).
-	WebDir string
-	// LeafletDir is served at /vendor/leaflet/ (JMS_LEAFLET_DIR, default: ./node_modules/leaflet/dist).
-	LeafletDir string
 	// Storage is nil when S3_ENDPOINT or S3_BUCKET is unset (attachment endpoints then answer 503).
 	Storage *Storage
 }
@@ -88,8 +84,6 @@ func Load(env Getenv) (*Config, error) {
 		RunWorkers: get(env, "JMS_RUN_WORKERS", "true") != "false",
 		LogLevel:   get(env, "LOG_LEVEL", "info"),
 		TestHooks:  get(env, "JMS_TEST_HOOKS", "") == "1",
-		WebDir:     get(env, "JMS_WEB_DIR", "web"),
-		LeafletDir: get(env, "JMS_LEAFLET_DIR", "node_modules/leaflet/dist"),
 	}
 	var err error
 	if c.DatabaseURL, err = required(env, "DATABASE_URL"); err != nil {

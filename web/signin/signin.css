@@ -1,7 +1,0 @@
-.signin h1 { margin: 0; }
-.signin-form { display: grid; gap: 12px; }
-.signin label:not(.inline) { display: grid; gap: 4px; }
-.code-input { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 20px; letter-spacing: 0.12em; text-transform: uppercase; text-align: center; }
-.signin details { border-top: 1px solid var(--line); padding-top: 12px; }
-.signin details summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-bottom: 10px; }
-.signin button { width: 100%; }

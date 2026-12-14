@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { caller, makeCrew, orgId, point, setupTestEnv, slot, type Caller, type TestEnv } from './helpers.js';
-import { DROP_INSTALL_WORKFLOW } from '../src/seed/fiber.js';
+import { DROP_INSTALL_WORKFLOW } from './seed.js';
 
 describe('platform guarantees', () => {
   let env: TestEnv;

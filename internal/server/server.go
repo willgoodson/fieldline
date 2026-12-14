@@ -56,7 +56,7 @@ func Handler(a *app.App) (http.Handler, error) {
 	reports.Register(rt, a)
 	testhooks.Register(rt, a)
 
-	if err := web.Register(rt, a.Config.WebDir, a.Config.LeafletDir); err != nil {
+	if err := web.Register(rt); err != nil {
 		return nil, err
 	}
 	registerStubs(rt)
@@ -99,9 +99,4 @@ func registerStubs(rt *httpx.Router) {
 		}
 		rt.Handle(route)
 	}
-	// Swagger UI (src/app.ts registers @fastify/swagger-ui at /docs).
-	rt.Get("/docs", stub)
-	rt.Mount("GET", "/docs/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		httpx.WriteError(w, r, nil, httpx.NotImplemented(r.Method, r.URL.Path))
-	}))
 }

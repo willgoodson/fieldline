@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import { sign, verify } from '../src/webhooks/signing.js';
+import { sign, verify } from './lib/signing.js';
 
 /**
  * Stand-ins for the external systems in the demo, on 127.0.0.1:57040:
@@ -11,9 +11,9 @@ import { sign, verify } from '../src/webhooks/signing.js';
  * Both verify the JMS signature. Answers go back to the JMS inbound integration, signed with
  * the secrets `npm run demo` saved in .demo-integrations.json. Secrets are never printed.
  */
-const PORT = 57040;
-const JMS = process.env.JMS_URL ?? 'http://127.0.0.1:57000';
-const secrets = JSON.parse(await readFile('.demo-integrations.json', 'utf8')) as { inbound: Record<string, string>; outbound: Record<string, string> };
+const PORT = Number(process.env.MOCK_PORT ?? 57040);
+const JMS = process.env.JMS_URL ?? `http://127.0.0.1:${process.env.JMS_PORT ?? 57000}`;
+const secrets = JSON.parse(await readFile(process.env.DEMO_INTEGRATIONS_FILE ?? '.demo-integrations.json', 'utf8')) as { inbound: Record<string, string>; outbound: Record<string, string> };
 const later = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const log = (...a: unknown[]) => console.log(new Date().toLocaleTimeString(), ...a);
 

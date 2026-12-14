@@ -238,21 +238,19 @@ describe('Phase 2: field operations', () => {
   });
 
   describe('dispatch board', () => {
-    it('serves the web clients and the map library', async () => {
+    it('serves the web clients', async () => {
       const page = await env.app.inject({ method: 'GET', url: '/board/' });
       expect(page.statusCode).toBe(200);
       expect(page.body).toContain('Dispatch Board');
-      expect((await env.app.inject({ method: 'GET', url: '/vendor/leaflet/leaflet.js' })).statusCode).toBe(200);
       expect((await env.app.inject({ method: 'GET', url: '/board' })).statusCode).toBe(302);
-      // Each page and every script it references load (plain pages or the built Vue bundles).
+      // Each page and every script it references load (the built Vue bundles; the map library is bundled with them).
       for (const pageUrl of ['/board/', '/admin/', '/portal/', '/ops/']) {
         const res = await env.app.inject({ method: 'GET', url: pageUrl });
         expect(res.statusCode, pageUrl).toBe(200);
-        const srcs = [...res.body.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)].map((m) => new URL(m[1], `http://x${pageUrl}`).pathname);
+        const srcs = [...res.body.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)].map((m) => new URL(m[1]!, `http://x${pageUrl}`).pathname);
         expect(srcs.length, pageUrl).toBeGreaterThan(0);
         for (const url of srcs) expect((await env.app.inject({ method: 'GET', url })).statusCode, url).toBe(200);
       }
-      expect((await env.app.inject({ method: 'GET', url: '/shared/base.css' })).statusCode).toBe(200);
     });
 
     it('answers the calls the board makes', async () => {

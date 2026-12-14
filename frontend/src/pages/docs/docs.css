@@ -1,0 +1,2 @@
+/* Swagger UI draws its own light theme; keep the page behind it plain. */
+html, body { margin: 0; background: #fafafa; color-scheme: light; }

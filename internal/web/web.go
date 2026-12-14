@@ -1,9 +1,6 @@
-// Package web serves the browser pages, Leaflet at /vendor/leaflet/, and / redirecting to the front page (src/app.ts).
-//
-// A page comes from one of two places. The Vue frontend (frontend/, built by `npm run fe:build` into internal/web/dist
-// and embedded in the binary) wins for every page it has built: dist/<name>/index.html is served at /<name>/ and
-// dist/assets/ at /assets/. Pages not ported yet fall back to their folder under web/ (JMS_WEB_DIR), so the app stays
-// usable while pages move over one at a time.
+// Package web serves the browser pages and / redirecting to the front page. The pages are the Vue frontend (frontend/,
+// built by `npm run fe:build` into internal/web/dist and embedded in the binary): dist/<name>/index.html is served at
+// /<name>/ and dist/assets/ at /assets/. Leaflet is bundled into those assets.
 package web
 
 import (
@@ -14,9 +11,7 @@ import (
 	"io/fs"
 	"mime"
 	"net/http"
-	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -27,9 +22,9 @@ import (
 
 // APIPrefixes are first path segments the API uses. A page folder with one of these names would shadow API routes
 // (its asset URLs would hit them), so the server refuses to start.
-var APIPrefixes = []string{"action-targets", "assignments", "attachments", "clients", "comments", "crews", "departments", "docs", "events", "exports",
+var APIPrefixes = []string{"action-targets", "assignments", "attachments", "clients", "comments", "crews", "departments", "events", "exports",
 	"form-submissions", "form-templates", "health", "integrations", "jobs", "job-types", "me", "oauth", "openapi.json", "orgs", "ready", "reports",
-	"schedule", "scopes", "sessions", "sync", "tasks", "usage", "usage-codes", "vendor", "webhooks", "workflows"}
+	"schedule", "scopes", "sessions", "sync", "tasks", "usage", "usage-codes", "webhooks", "workflows"}
 
 //go:embed all:dist
 var distFS embed.FS
@@ -46,25 +41,6 @@ func Dist() fs.FS {
 type emptyFS struct{}
 
 func (emptyFS) Open(string) (fs.File, error) { return nil, fs.ErrNotExist }
-
-// Pages lists the page folders under dir, sorted, and fails on a clash with an API path.
-func Pages(dir string) ([]string, error) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil, err
-	}
-	var uis []string
-	for _, e := range entries {
-		if e.IsDir() {
-			uis = append(uis, e.Name())
-		}
-	}
-	slices.Sort(uis)
-	if err := checkClash("web/", uis); err != nil {
-		return nil, err
-	}
-	return uis, nil
-}
 
 func checkClash(prefix string, names []string) error {
 	var clash []string
@@ -88,7 +64,7 @@ func Inspect(dist fs.FS) (Built, error) {
 	var b Built
 	entries, err := fs.ReadDir(dist, ".")
 	if err != nil {
-		return b, nil // not built: every page falls back to web/
+		return b, nil // not built: no pages
 	}
 	var all []string
 	for _, e := range entries {
@@ -105,43 +81,24 @@ func Inspect(dist fs.FS) (Built, error) {
 	return b, checkClash("frontend/dist/", all)
 }
 
-// Register mounts the pages, Leaflet and the / redirect, using the embedded frontend build.
-func Register(rt *httpx.Router, webDir, leafletDir string) error {
-	return RegisterFS(rt, webDir, leafletDir, Dist())
+// Register mounts the pages and the / redirect, using the embedded frontend build.
+func Register(rt *httpx.Router) error {
+	return RegisterFS(rt, Dist())
 }
 
 // RegisterFS is Register with an explicit frontend build.
-func RegisterFS(rt *httpx.Router, webDir, leafletDir string, dist fs.FS) error {
-	old, err := Pages(webDir)
-	if err != nil {
-		return err
-	}
+func RegisterFS(rt *httpx.Router, dist fs.FS) error {
 	built, err := Inspect(dist)
 	if err != nil {
 		return err
 	}
-	uis := slices.Clone(old)
-	for _, p := range built.Pages {
-		if !slices.Contains(uis, p) {
-			uis = append(uis, p)
-		}
-	}
-	slices.Sort(uis)
-	for _, ui := range uis {
-		var h http.Handler
-		if slices.Contains(built.Pages, ui) {
-			sub, err := fs.Sub(dist, ui)
-			if err != nil {
-				return err
-			}
-			h = FS(sub, "/"+ui+"/", false)
-		} else if h, err = Dir(filepath.Join(webDir, ui), "/"+ui+"/"); err != nil {
+	for _, ui := range built.Pages {
+		sub, err := fs.Sub(dist, ui)
+		if err != nil {
 			return err
 		}
-		rt.Mount("GET", "/"+ui+"/", h)
-		if ui != "shared" {
-			rt.Mount("GET", "/"+ui, httpx.Redirect("/"+ui+"/"))
-		}
+		rt.Mount("GET", "/"+ui+"/", FS(sub, "/"+ui+"/", false))
+		rt.Mount("GET", "/"+ui, httpx.Redirect("/"+ui+"/"))
 	}
 	for _, s := range built.Static {
 		sub, err := fs.Sub(dist, s)
@@ -151,11 +108,8 @@ func RegisterFS(rt *httpx.Router, webDir, leafletDir string, dist fs.FS) error {
 		// Built asset names carry a content hash, so they never change under the same URL.
 		rt.Mount("GET", "/"+s+"/", FS(sub, "/"+s+"/", true))
 	}
-	if leaflet, err := Dir(leafletDir, "/vendor/leaflet/"); err == nil {
-		rt.Mount("GET", "/vendor/leaflet/", leaflet)
-	}
 	front := "/board/"
-	if slices.Contains(uis, "home") {
+	if slices.Contains(built.Pages, "home") {
 		front = "/home/"
 	}
 	// The front door: /home/ routes each person to their page (or shows the sign-in form).
@@ -163,19 +117,9 @@ func RegisterFS(rt *httpx.Router, webDir, leafletDir string, dist fs.FS) error {
 	return nil
 }
 
-// Dir serves files under root at prefix, like @fastify/static: index.html for a folder, no listings, no dotfiles,
-// and a missing file answers the API's 404 problem.
-func Dir(root, prefix string) (http.Handler, error) {
-	r, err := os.OpenRoot(root)
-	if err != nil {
-		return nil, err
-	}
-	return FS(r.FS(), prefix, false), nil
-}
-
 var etags sync.Map // embedded file path -> ETag (embedded files have no modification time)
 
-// FS serves a file system under prefix with the same rules as Dir. immutable marks content-hashed files that
+// FS serves a file system under prefix like @fastify/static did: index.html for a folder, no listings, no dotfiles, and a missing file answers the API's 404 problem. immutable marks content-hashed files that
 // browsers may keep for a year.
 func FS(fsys fs.FS, prefix string, immutable bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {

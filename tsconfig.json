@@ -1,17 +1,17 @@
 {
   "compilerOptions": {
     "target": "ES2023",
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "resolveJsonModule": true,
-    "outDir": "dist",
-    "rootDir": ".",
-    "sourceMap": true
+    "allowImportingTsExtensions": false,
+    "noEmit": true,
+    "paths": { "@/*": ["./frontend/src/*"] }
   },
-  "include": ["src", "scripts", "test", "vitest.config.ts"]
+  "include": ["scripts", "test", "vitest.config.ts"]
 }

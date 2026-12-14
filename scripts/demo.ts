@@ -1,38 +1,65 @@
-import { writeFile } from 'node:fs/promises';
-import { buildApp } from '../src/app.js';
-import { loadConfig } from '../src/config.js';
-import { createPool } from '../src/db/pool.js';
-import { migrate } from '../src/db/migrate.js';
-import { seedFiber } from '../src/seed/fiber.js';
-import { createClient } from '../src/auth/clients.js';
-import { SCOPES } from '../src/auth/principal.js';
+import { execFile } from 'node:child_process';
+import { readFile, writeFile } from 'node:fs/promises';
+import { promisify } from 'node:util';
+import pg from 'pg';
+import { sign } from './lib/signing.js';
 
 /**
- * Loads demo data into the DEV database through the public API: a contractor org,
- * crews, a dispatcher login, and ~14 jobs around Austin, TX, some booked this week.
- * Safe to re-run: jobs are upserted by demo external ids; crews/clients are reused.
+ * Loads demo data into the DEV database through the public API of a running server (`bin/fieldline serve`, at JMS_URL,
+ * default http://127.0.0.1:$JMS_PORT): a contractor org, crews, a dispatcher login, and ~14 jobs around Austin, TX,
+ * some booked this week. Safe to re-run: jobs are upserted by demo external ids; crews/clients are reused.
  * Credentials go to .demo-credentials.json (git-ignored), never to stdout.
+ * Needs bin/fieldline (npm run go:build) and DATABASE_URL; it migrates and seeds the database first.
  */
-const config = loadConfig();
-const db = createPool(config.databaseUrl);
-await migrate(db);
-await seedFiber(db);
-const app = await buildApp({ config, db, logger: false });
-await app.ready();
+const run = promisify(execFile);
+const BIN = 'bin/fieldline';
+const BASE = process.env.JMS_URL ?? `http://127.0.0.1:${process.env.JMS_PORT ?? 57000}`;
+const CREDS_FILE = process.env.DEMO_CREDENTIALS_FILE ?? '.demo-credentials.json';
+const INTEG_FILE = process.env.DEMO_INTEGRATIONS_FILE ?? '.demo-integrations.json';
+const SCOPES = [
+  'jobs:read', 'jobs:write', 'jobs:transition', 'events:read', 'webhooks:manage', 'admin:config', 'admin:clients', 'reports:read', 'integrations:manage',
+];
+if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is not set');
+const db = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 2 });
+await run(BIN, ['migrate']);
+await run(BIN, ['seed']);
+
+/** A request to the running server, answering like Fastify's inject(): statusCode, body, json(). */
+const app = {
+  async inject(o: { method: string; url: string; payload?: unknown; headers?: Record<string, string> }) {
+    const headers = { ...(o.headers ?? {}) };
+    let body: string | undefined;
+    if (o.payload !== undefined) {
+      body = typeof o.payload === 'string' ? o.payload : JSON.stringify(o.payload);
+      if (typeof o.payload !== 'string') headers['content-type'] ??= 'application/json';
+    }
+    const res = await fetch(BASE + o.url, { method: o.method, headers, body });
+    const text = await res.text();
+    return { statusCode: res.status, body: text, json: () => JSON.parse(text) };
+  },
+};
+try {
+  await app.inject({ method: 'GET', url: '/health' });
+} catch {
+  throw new Error(`no server answering at ${BASE}: start it first with bin/fieldline serve`);
+}
 
 let creds: Record<string, { client_id: string; client_secret: string }> = {};
 try {
-  creds = JSON.parse(await (await import('node:fs/promises')).readFile('.demo-credentials.json', 'utf8'));
+  creds = JSON.parse(await readFile(CREDS_FILE, 'utf8'));
 } catch { /* first run */ }
 
-async function client(key: string, role: Parameters<typeof createClient>[1]['role'], scopes: string[], extra: { orgId?: string; departments?: string[] } = {}) {
+async function client(key: string, role: string, scopes: string[], extra: { orgId?: string; departments?: string[] } = {}) {
   if (creds[key]) {
     const { rowCount } = await db.query('SELECT 1 FROM api_clients WHERE id = $1 AND active', [creds[key].client_id]);
     if (rowCount) return creds[key].client_id;
   }
-  const { client: c, secret } = await createClient(db, { name: key, role, scopes, ...extra });
-  creds[key] = { client_id: c.id, client_secret: secret };
-  return c.id;
+  const args = ['client', 'create', '--name', key, '--role', role, '--scopes', scopes.join(',')];
+  if (extra.orgId) args.push('--org', extra.orgId);
+  if (extra.departments?.length) args.push('--departments', extra.departments.join(','));
+  const created = JSON.parse((await run(BIN, args)).stdout) as { client_id: string; client_secret: string };
+  creds[key] = { client_id: created.client_id, client_secret: created.client_secret };
+  return created.client_id;
 }
 
 const adminId = await client('demo-admin', 'admin', [...SCOPES]);
@@ -42,7 +69,7 @@ const token = async (id: string) =>
   (await app.inject({ method: 'POST', url: '/oauth/token', payload: { grant_type: 'client_credentials', client_id: id, client_secret: Object.values(creds).find((c) => c.client_id === id)!.client_secret } })).json().access_token;
 const adminToken = await token(adminId);
 const call = async (method: string, url: string, body?: unknown, headers: Record<string, string> = {}) => {
-  const res = await app.inject({ method: method as never, url, payload: body as never, headers: { authorization: `Bearer ${adminToken}`, ...headers } });
+  const res = await app.inject({ method, url, payload: body, headers: { authorization: `Bearer ${adminToken}`, ...headers } });
   if (res.statusCode >= 400 && res.statusCode !== 409) throw new Error(`${method} ${url} -> ${res.statusCode} ${res.body}`);
   return res.statusCode === 204 ? null : res.json();
 };
@@ -112,7 +139,7 @@ await call('PUT', '/jobs/by-external-ref/noc/DEMO-ALARM-77', {
 const asClient = async (id: string) => {
   const t = await token(id);
   return async (method: string, url: string, body?: unknown, headers: Record<string, string> = {}) => {
-    const res = await app.inject({ method: method as never, url, payload: body as never, headers: { authorization: `Bearer ${t}`, ...headers } });
+    const res = await app.inject({ method, url, payload: body, headers: { authorization: `Bearer ${t}`, ...headers } });
     if (res.statusCode >= 400) throw new Error(`${method} ${url} -> ${res.statusCode} ${res.body}`);
     return res.json();
   };
@@ -149,10 +176,10 @@ if (bore && bore.stage.key === 'planned') {
 await client('demo-construction-lead', 'department_lead', ['jobs:read', 'jobs:write', 'jobs:transition'], { departments: ['construction'] });
 
 // Phase 4: integrations. Secrets go to .demo-integrations.json (git-ignored), read by scripts/mock-systems.ts.
-const MOCK = 'http://127.0.0.1:57040';
+const MOCK = `http://127.0.0.1:${process.env.MOCK_PORT ?? 57040}`;
 let integ: { inbound: Record<string, string>; outbound: Record<string, string> } = { inbound: {}, outbound: {} };
 try {
-  integ = JSON.parse(await (await import('node:fs/promises')).readFile('.demo-integrations.json', 'utf8'));
+  integ = JSON.parse(await readFile(INTEG_FILE, 'utf8'));
 } catch { /* first run */ }
 for (const [key, name, config] of [
   ['bss', 'BSS service orders', {}],
@@ -179,9 +206,8 @@ for (const [key, name, path, transform, transformConfig] of [
     integ.outbound[key] = (await call('PUT', `/action-targets/${key}`, { name, url: `${MOCK}${path}`, transform, transformConfig })).secret;
   }
 }
-await writeFile('.demo-integrations.json', JSON.stringify(integ, null, 2) + '\n', { mode: 0o600 });
+await writeFile(INTEG_FILE, JSON.stringify(integ, null, 2) + '\n', { mode: 0o600 });
 
-const { sign } = await import('../src/webhooks/signing.js');
 const inbound = async (key: string, id: string, type: string, data: unknown) => {
   const body = JSON.stringify({ type, timestamp: new Date().toISOString(), data });
   const ts = Math.floor(Date.now() / 1000);
@@ -209,11 +235,10 @@ if (job1.stage.key === 'received') {
 }
 await inbound('gis', 'demo-gis-1', 'feature.updated', { layer: 'fdh', featureId: 'FDH-07', attributes: { ports: 288 } });
 
-await writeFile('.demo-credentials.json', JSON.stringify(creds, null, 2) + '\n', { mode: 0o600 });
+await writeFile(CREDS_FILE, JSON.stringify(creds, null, 2) + '\n', { mode: 0o600 });
 console.log(`demo data ready: ${streets.length + 1} jobs, ${booked} new bookings, ${crews.length} crews`);
 console.log('project FTTH Area 12 released to construction; bore given to Lonestar Crew 1');
 console.log('BSS orders SO-DEMO-1001..1004 sent (one ignored, one failing for the replay demo); SO-DEMO-1001 is waiting on an 811 locate');
 console.log('logins written to .demo-credentials.json: demo-dispatcher (board), demo-admin (workflows, operations), demo-lonestar-tech (contractor portal)');
 console.log('run `npm run mock-systems` to play the 811 center and billing system on port 57040');
-await app.close();
 await db.end();

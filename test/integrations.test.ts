@@ -1,9 +1,9 @@
 import { createServer, type Server } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { caller, eventTypes, makeCrew, orgId, point, setupTestEnv, slot, type Caller, type TestEnv } from './helpers.js';
-import { sign, verify } from '../src/webhooks/signing.js';
-import { defaultWorkerOptions, type WorkerOptions } from '../src/webhooks/workers.js';
+import { caller, emitEvent, eventTypes, makeCrew, orgId, point, setupTestEnv, slot, type Caller, type TestEnv } from './helpers.js';
+import { sign, verify } from '../scripts/lib/signing.js';
+import { defaultWorkerOptions, type WorkerOptions } from './workers.js';
 import { deliverOnce, relayOnce } from './workers.js';
 
 // Receiver port must stay inside the project's 57000-57500 range.
@@ -237,10 +237,8 @@ describe('Phase 4: integrations', () => {
       await env.db.query(`INSERT INTO usage_entries (id, job_id, org_id, code, kind, unit, quantity, work_date, status, stage, submitted_by)
         SELECT 'use_t1', $1, (SELECT id FROM orgs WHERE key = 'utility'), code, kind, unit, 220, current_date, 'approved', 'in_progress', 'x' FROM usage_codes WHERE code = 'UNIT-BORE-FT'`, [bore.id]);
       await env.db.query(`UPDATE jobs SET stage = 'complete', stage_category = 'done', closed_at = now() WHERE id = $1`, [bore.id]);
-      const { emitEvent } = await import('../src/events/emit.js');
-      const { withTx } = await import('../src/db/pool.js');
       for (const id of [bore.id, (await dispatcher.req('POST', '/jobs', { jobType: 'drop_install', title: 'Drop', location: point() })).json().id]) {
-        await withTx(env.db, (tx) => emitEvent(tx, { type: 'job.completed', jobId: id, actor: { clientId: 'x', name: 'x', role: 'admin' }, data: {} }));
+        await emitEvent(env.db, { type: 'job.completed', jobId: id });
       }
       await pump();
       const bills = received.filter((r) => r.path === '/billing').map((r) => JSON.parse(r.body));

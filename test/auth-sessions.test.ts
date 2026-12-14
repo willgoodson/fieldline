@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { caller, setupTestEnv, type Caller, type TestEnv } from './helpers.js';
-import { CODE_GRANT_LIMIT } from '../src/auth/sessions.js';
+// Code attempts per IP address per 15 minutes (internal/auth CodeGrantLimit).
+const CODE_GRANT_LIMIT = 30;
 
 const CODE_GRANT = 'urn:field-jms:sign-in-code';
 

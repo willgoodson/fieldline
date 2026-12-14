@@ -204,6 +204,27 @@ func UpsertCode(ctx context.Context, q db.Querier, code string, in CodeInput) (*
 	return c, prev == nil, nil
 }
 
+// DeleteCode removes a code nothing has used. A code with entries (even deleted ones) stays: deactivate it instead.
+func DeleteCode(ctx context.Context, q db.Querier, code string) error {
+	ok, err := db.Exists(ctx, q, `SELECT 1 FROM usage_codes WHERE code = $1`, code)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return httpx.NotFound(fmt.Sprintf("Code '%s'", code))
+	}
+	var n int
+	if err := q.QueryRow(ctx, `SELECT count(*)::int FROM usage_entries WHERE code = $1`, code).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return httpx.Conflict("code_in_use", fmt.Sprintf("'%s' has %d time & materials entr%s, so it has to stay. Deactivate it instead.", code, n, map[bool]string{true: "y", false: "ies"}[n == 1]),
+			map[string]any{"entries": n})
+	}
+	_, err = q.Exec(ctx, `DELETE FROM usage_codes WHERE code = $1`, code)
+	return err
+}
+
 func emit(ctx context.Context, c jobs.Ctx, tx pgx.Tx, typ string, u *Row, data any) error {
 	_, err := events.Emit(ctx, tx, events.New{Type: typ, JobID: u.JobID, Actor: c.Principal.Actor(), RequestID: c.RequestID, Data: data})
 	return err

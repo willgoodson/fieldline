@@ -162,7 +162,10 @@ ul.history { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 
 
 /* Other files */
 .file-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.file-list .file { width: 100%; text-align: left; min-height: 44px; }
+.file-list li { display: flex; gap: 6px; align-items: center; }
+.file-list .file { overflow-wrap: anywhere; flex: 1; min-width: 0; text-align: left; min-height: 44px; }
+.file-list .file .small { margin-left: 8px; }
+.file-list span.file { display: flex; flex-wrap: wrap; align-items: center; padding: 4px 12px; border: 1px dashed var(--line); border-radius: 8px; }
 button.danger { background: var(--danger-bg); color: var(--danger-ink); border-color: var(--danger-line); }
 button.danger:hover { background: var(--danger-bg); filter: brightness(.97); }
 

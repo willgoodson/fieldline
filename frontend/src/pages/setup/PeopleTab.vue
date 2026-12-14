@@ -7,6 +7,7 @@ import { toast } from '@/shared/toast';
 import type { CrewRow, Department, Org, Person } from './SetupMain.vue';
 import CodeDialog from './CodeDialog.vue';
 import DevicesDialog from './DevicesDialog.vue';
+import PasswordDialog from './PasswordDialog.vue';
 import PersonDialog from './PersonDialog.vue';
 import SecretDialog from './SecretDialog.vue';
 import { roleLabel } from './roles';
@@ -20,6 +21,7 @@ const editing = ref<{ person: Person | null } | null>(null);
 const secret = ref<{ name: string; id: string; secret: string } | null>(null);
 const code = ref<{ name: string; code: string; link: string; expiresAt: string } | null>(null);
 const devices = ref<Person | null>(null);
+const passwordFor = ref<Person | null>(null);
 
 const deptName = (k: string) => props.departments.find((d) => d.key === k)?.name ?? k;
 const orgName = (id: string | null) => props.orgs.find((o) => o.id === id)?.name ?? '—';
@@ -81,7 +83,7 @@ function saved(name: string, created: { client: { id: string; name: string }; se
           <td>
             <strong>{{ p.name }}</strong><span v-if="p.id === meId" class="muted small"> (you)</span>
             <span v-if="!p.active" class="tag off">deactivated</span>
-            <div class="muted small">{{ p.id }}</div>
+            <div class="muted small">{{ p.id }}<template v-if="p.loginName"> · login <code>{{ p.loginName }}</code></template></div>
           </td>
           <td>{{ roleLabel(p.role) }}</td>
           <td><template v-if="p.orgId">{{ orgName(p.orgId) }}</template><span v-else class="muted">—</span></td>
@@ -95,6 +97,7 @@ function saved(name: string, created: { client: { id: string; name: string }; se
           </td>
           <td class="row-actions">
             <button class="small" type="button" @click="editing = { person: p }">Edit</button>
+            <button v-if="p.role !== 'service'" class="small" type="button" :disabled="!p.active" title="Set the login name and password this person signs in with" @click="passwordFor = p">{{ p.hasPassword ? 'Reset password…' : 'Set password…' }}</button>
             <button v-if="p.role !== 'service'" class="small" type="button" :disabled="!p.active" title="A one-time code to sign in on a phone or computer, no secret needed" @click="issueCode(p)">Sign-in code…</button>
             <button v-if="p.role !== 'service'" class="small" type="button" title="Where this person is signed in" @click="devices = p">Devices…</button>
             <button class="small" type="button" :disabled="!p.active" title="Issue a new secret; the old one stops working" @click="resetSecret(p)">Reset secret</button>
@@ -108,6 +111,7 @@ function saved(name: string, created: { client: { id: string; name: string }; se
     <PersonDialog v-if="editing" :person="editing.person" :orgs="orgs" :departments="departments" :scopes="scopes" @cancel="editing = null" @saved="saved" />
     <SecretDialog v-if="secret" :name="secret.name" :client-id="secret.id" :secret="secret.secret" @done="secret = null" />
     <CodeDialog v-if="code" :name="code.name" :code="code.code" :link="code.link" :expires-at="code.expiresAt" @done="code = null" />
+    <PasswordDialog v-if="passwordFor" :person="passwordFor" @cancel="passwordFor = null" @saved="(n) => { passwordFor = null; toast(`Password set for ${n}`); emit('changed'); }" />
     <DevicesDialog v-if="devices" :person="devices" @done="devices = null" />
   </section>
 </template>

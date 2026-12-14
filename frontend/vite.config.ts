@@ -20,7 +20,8 @@ function apiPrefixes(): string[] {
   const spec = JSON.parse(readFileSync(resolve(root, '../openapi/openapi.json'), 'utf8')) as { paths: Record<string, unknown> };
   const fromSpec = Object.keys(spec.paths).map((p) => p.split('/')[1] ?? '').filter(Boolean);
   // Served by the Go server but not described by the contract.
-  return [...new Set([...fromSpec, 'health', 'ready', 'openapi.json'])];
+  // /setup is also a page (the people page): only its two API routes go to the server, see `proxy` below.
+  return [...new Set([...fromSpec, 'health', 'ready', 'openapi.json'])].filter((p) => !ported.includes(p));
 }
 
 /** Puts the theme script in every page's <head>, so the right colours apply before first paint. */
@@ -66,6 +67,10 @@ export default defineConfig({
     port: 57030,
     strictPort: true,
     // The API goes to the Go server (FE_API); the pages are served by Vite itself.
-    proxy: { [`^/(${proxied.join('|')})(/|$)`]: { target, changeOrigin: false } },
+    proxy: {
+      [`^/(${proxied.join('|')})(/|$)`]: { target, changeOrigin: false },
+      // First-run setup shares its name with the setup page: GET /setup/status and POST /setup are API, the rest is the page.
+      '^/setup(/status)?$': { target, changeOrigin: false, bypass: (req) => (req.method === 'GET' && req.url?.startsWith('/setup') && !req.url.startsWith('/setup/status') ? '/setup/' : undefined) },
+    },
   },
 });

@@ -431,6 +431,32 @@ func Put(ctx context.Context, pool *pgxpool.Pool, key string, in PutInput) (*Put
 	})
 }
 
+// Delete removes an integration that never received a message. One with a message log stays (deactivate it
+// instead), because the log is the record of what it did. Its service client is switched off with it.
+func Delete(ctx context.Context, pool *pgxpool.Pool, key string) error {
+	return db.WithTx(ctx, pool, func(tx pgx.Tx) error {
+		integ, err := scanIntegration(tx.QueryRow(ctx, "SELECT "+integrationColumns+" FROM integrations WHERE key = $1 FOR UPDATE", key))
+		if err != nil {
+			if db.IsNoRows(err) {
+				return httpx.NotFound(fmt.Sprintf("Integration '%s'", key))
+			}
+			return err
+		}
+		var n int
+		if err := tx.QueryRow(ctx, "SELECT count(*)::int FROM integration_messages WHERE integration = $1", key).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			return httpx.Conflict("integration_in_use", fmt.Sprintf("'%s' has %d message(s) in its log, so it has to stay. Deactivate it instead.", integ.Name, n), map[string]any{"messages": n})
+		}
+		if _, err := tx.Exec(ctx, "DELETE FROM integrations WHERE key = $1", key); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, "UPDATE api_clients SET active = false WHERE id = $1", integ.ClientID)
+		return err
+	})
+}
+
 // RotateSecret issues a new inbound signing secret (the old one stops working at once).
 func RotateSecret(ctx context.Context, q db.Querier, key string) (string, error) {
 	if _, err := getIntegration(ctx, q, key); err != nil {

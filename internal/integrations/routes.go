@@ -67,6 +67,13 @@ func Register(rt *httpx.Router, a *app.App) {
 		return httpx.JSON(w, status, out)
 	}, manage)
 
+	rt.Delete("/integrations/{key}", func(w http.ResponseWriter, r *http.Request) error {
+		if err := Delete(r.Context(), pool, r.PathValue("key")); err != nil {
+			return err
+		}
+		return httpx.NoContent(w)
+	}, manage)
+
 	rt.Post("/integrations/{key}/rotate-secret", func(w http.ResponseWriter, r *http.Request) error {
 		secret, err := RotateSecret(r.Context(), pool, r.PathValue("key"))
 		if err != nil {

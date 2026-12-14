@@ -1,16 +1,30 @@
 package attachments
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/willgoodson/fieldline/internal/app"
+	"github.com/willgoodson/fieldline/internal/db"
 	"github.com/willgoodson/fieldline/internal/httpx"
 	"github.com/willgoodson/fieldline/internal/jobs"
+	"github.com/willgoodson/fieldline/internal/storage"
 )
 
 // Register mounts the attachments routes (src/attachments/routes.ts).
 func Register(rt *httpx.Router, a *app.App) {
+	storage.Register(rt, a.Storage, a.Log)
 	pool := a.Pool
+	a.Storage.AllowUpload = func(ctx context.Context, key string) error {
+		ok, err := db.Exists(ctx, pool, "SELECT 1 FROM attachments WHERE storage_key = $1 AND status = 'pending'", key)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return httpx.Conflict("upload_closed", "this upload is already finished or was removed")
+		}
+		return nil
+	}
 	const (
 		read  = "jobs:read"
 		write = "jobs:write"
@@ -20,15 +34,11 @@ func Register(rt *httpx.Router, a *app.App) {
 	}
 
 	rt.Post("/jobs/{id}/attachments", func(w http.ResponseWriter, r *http.Request) error {
-		store, err := RequireStore(a.Storage)
-		if err != nil {
-			return err
-		}
 		var in NewInput
 		if err := httpx.Bind(r, &in); err != nil {
 			return err
 		}
-		att, up, err := StartUpload(r.Context(), svcCtx(r), store, r.PathValue("id"), in)
+		att, up, err := StartUpload(r.Context(), svcCtx(r), a.Storage, r.PathValue("id"), in)
 		if err != nil {
 			return err
 		}
@@ -39,11 +49,7 @@ func Register(rt *httpx.Router, a *app.App) {
 	}, write)
 
 	rt.Post("/attachments/{id}/complete", func(w http.ResponseWriter, r *http.Request) error {
-		store, err := RequireStore(a.Storage)
-		if err != nil {
-			return err
-		}
-		att, err := CompleteUpload(r.Context(), svcCtx(r), store, r.PathValue("id"))
+		att, err := CompleteUpload(r.Context(), svcCtx(r), a.Storage, r.PathValue("id"))
 		if err != nil {
 			return err
 		}
@@ -80,8 +86,8 @@ func Register(rt *httpx.Router, a *app.App) {
 			return err
 		}
 		var url *string
-		if att.Status == "stored" && a.Storage != nil {
-			u, err := a.Storage.PresignGet(r.Context(), att.StorageKey, att.Filename)
+		if att.Status == "stored" {
+			u, err := DownloadURL(r.Context(), a.Storage, att)
 			if err != nil {
 				return err
 			}
@@ -101,11 +107,7 @@ func Register(rt *httpx.Router, a *app.App) {
 		if att.Status != "stored" {
 			return httpx.Conflict("not_stored", "attachment is "+att.Status)
 		}
-		store, err := RequireStore(a.Storage)
-		if err != nil {
-			return err
-		}
-		u, err := store.PresignGet(r.Context(), att.StorageKey, att.Filename)
+		u, err := DownloadURL(r.Context(), a.Storage, att)
 		if err != nil {
 			return err
 		}

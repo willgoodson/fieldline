@@ -88,11 +88,11 @@
     },
     "/oauth/token": {
       "post": {
-        "summary": "Get an access token (client credentials, refresh token or sign-in code)",
+        "summary": "Get an access token (client credentials, password, refresh token or sign-in code)",
         "tags": [
           "auth"
         ],
-        "description": "Form-encoded or JSON. `client_credentials`: credentials in the body or with HTTP Basic auth; `scope` optionally narrows the granted scopes; people (any role but service) also get a refresh token with `issue_refresh=true`. `urn:field-jms:sign-in-code`: redeem a one-time code from POST /clients/{id}/sign-in-codes (`code`, optional `device_label`); always returns a refresh token. `refresh_token`: rotates the refresh token (the old one stops working; reusing it signs that device out) and re-reads the person's scopes. Refresh tokens last JMS_REFRESH_TTL_DAYS from their last use.",
+        "description": "Form-encoded or JSON. `client_credentials`: credentials in the body or with HTTP Basic auth; `scope` optionally narrows the granted scopes; people (any role but service) also get a refresh token with `issue_refresh=true`. `urn:field-jms:sign-in-code`: redeem a one-time code from POST /clients/{id}/sign-in-codes (`code`, optional `device_label`); always returns a refresh token. `password`: a person's `username` (login name) and `password`; always returns a refresh token; rate-limited per IP address like sign-in codes. `refresh_token`: rotates the refresh token (the old one stops working; reusing it signs that device out) and re-reads the person's scopes. Refresh tokens last JMS_REFRESH_TTL_DAYS from their last use.",
         "requestBody": {
           "required": true,
           "content": {
@@ -122,6 +122,12 @@
                         "enum": [
                           "urn:field-jms:sign-in-code"
                         ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "password"
+                        ]
                       }
                     ]
                   },
@@ -150,6 +156,16 @@
                     "type": "string",
                     "maxLength": 80,
                     "description": "Name for this device in the list of signed-in devices"
+                  },
+                  "username": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "description": "password grant: the person's login name"
+                  },
+                  "password": {
+                    "type": "string",
+                    "maxLength": 400,
+                    "description": "password grant: the person's password"
                   }
                 }
               }
@@ -11526,7 +11542,9 @@
                           "orgId",
                           "departments",
                           "active",
-                          "createdAt"
+                          "createdAt",
+                          "loginName",
+                          "hasPassword"
                         ],
                         "properties": {
                           "id": {
@@ -11566,6 +11584,21 @@
                           "createdAt": {
                             "type": "string",
                             "format": "date-time"
+                          },
+                          "loginName": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ],
+                            "description": "Lower-case name the person signs in with (with a password)"
+                          },
+                          "hasPassword": {
+                            "type": "boolean",
+                            "description": "Whether a password is set"
                           }
                         }
                       }
@@ -11665,6 +11698,16 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "loginName": {
+                    "type": "string",
+                    "description": "Login name for password sign-in (people only); give it with `password`"
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 200,
+                    "description": "Password for password sign-in (people only), at least 10 characters; give it with `loginName`"
                   }
                 }
               }
@@ -11693,7 +11736,9 @@
                         "orgId",
                         "departments",
                         "active",
-                        "createdAt"
+                        "createdAt",
+                        "loginName",
+                        "hasPassword"
                       ],
                       "properties": {
                         "id": {
@@ -11733,6 +11778,21 @@
                         "createdAt": {
                           "type": "string",
                           "format": "date-time"
+                        },
+                        "loginName": {
+                          "anyOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ],
+                          "description": "Lower-case name the person signs in with (with a password)"
+                        },
+                        "hasPassword": {
+                          "type": "boolean",
+                          "description": "Whether a password is set"
                         }
                       }
                     },
@@ -11985,6 +12045,17 @@
                         "type": "string"
                       }
                     ]
+                  },
+                  "loginName": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ],
+                    "description": "New login name; null removes the login name and the password with it"
                   }
                 },
                 "additionalProperties": false
@@ -12017,7 +12088,9 @@
                     "orgId",
                     "departments",
                     "active",
-                    "createdAt"
+                    "createdAt",
+                    "loginName",
+                    "hasPassword"
                   ],
                   "properties": {
                     "id": {
@@ -12057,6 +12130,21 @@
                     "createdAt": {
                       "type": "string",
                       "format": "date-time"
+                    },
+                    "loginName": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ],
+                      "description": "Lower-case name the person signs in with (with a password)"
+                    },
+                    "hasPassword": {
+                      "type": "boolean",
+                      "description": "Whether a password is set"
                     }
                   }
                 }
@@ -12295,7 +12383,9 @@
                         "orgId",
                         "departments",
                         "active",
-                        "createdAt"
+                        "createdAt",
+                        "loginName",
+                        "hasPassword"
                       ],
                       "properties": {
                         "id": {
@@ -12335,6 +12425,21 @@
                         "createdAt": {
                           "type": "string",
                           "format": "date-time"
+                        },
+                        "loginName": {
+                          "anyOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ],
+                          "description": "Lower-case name the person signs in with (with a password)"
+                        },
+                        "hasPassword": {
+                          "type": "boolean",
+                          "description": "Whether a password is set"
                         }
                       }
                     },
@@ -17520,6 +17625,180 @@
             }
           },
           "422": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a crew that was never booked",
+        "tags": [
+          "scheduling"
+        ],
+        "description": "Refused (409 crew_in_use) when bookings (any status) or time & materials entries point at it; deactivate it instead. Its members come off with it. Emits crew.deleted.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Default Response"
+          },
+          "401": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "409": {
             "description": "RFC 9457 problem details",
             "content": {
               "application/json": {
@@ -23270,7 +23549,7 @@
         "tags": [
           "attachments"
         ],
-        "description": "1) POST metadata here; 2) PUT the bytes to `upload.url` with the given headers (directly to object storage); 3) POST /attachments/{id}/complete. Only completed attachments count as evidence for workflow guards.",
+        "description": "1) POST metadata here; 2) PUT the bytes to `upload.url` with the given headers; 3) POST /attachments/{id}/complete. `upload.via` says where the bytes go: \"storage\" is a presigned URL on the S3-compatible store, \"server\" is this server's own signed upload URL (local disk and FTP back-ends; no bearer token needed, valid 15 minutes). A relative `upload.url` is relative to the API origin. Clients do the same either way. Photos and documents are accepted (JPEG, PNG, WebP, GIF, TIFF, HEIC/HEIF, PDF, DOCX, XLSX, PPTX, DOC, XLS, CSV, text, KML/KMZ, DXF/DWG, ZIP), each with its own size limit (see GET /admin/storage `limits`); the content is checked against the declared type. Only completed attachments count as evidence for workflow guards.",
         "requestBody": {
           "required": true,
           "content": {
@@ -23601,12 +23880,20 @@
                     "upload": {
                       "type": "object",
                       "required": [
+                        "via",
                         "method",
                         "url",
                         "headers",
                         "expiresAt"
                       ],
                       "properties": {
+                        "via": {
+                          "type": "string",
+                          "enum": [
+                            "storage",
+                            "server"
+                          ]
+                        },
                         "method": {
                           "type": "string",
                           "enum": [
@@ -27564,6 +27851,180 @@
             }
           },
           "403": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a code nothing has used",
+        "tags": [
+          "time & materials"
+        ],
+        "description": "Refused (409 code_in_use) once any time & materials entry used it, even a deleted one; deactivate it instead.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "code",
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Default Response"
+          },
+          "401": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "404": {
             "description": "RFC 9457 problem details",
             "content": {
               "application/json": {
@@ -32817,6 +33278,180 @@
             }
           }
         }
+      },
+      "delete": {
+        "summary": "Delete an integration that never received a message",
+        "tags": [
+          "integrations"
+        ],
+        "description": "Refused (409 integration_in_use) once its message log has anything in it; deactivate it instead. Its service client is switched off with it.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "key",
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Default Response"
+          },
+          "401": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/integrations/{key}/rotate-secret": {
@@ -36974,6 +37609,1975 @@
             }
           },
           "404": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/jobs/{id}/external-refs/{system}/{externalId}": {
+      "delete": {
+        "summary": "Unlink an external record from a job",
+        "tags": [
+          "jobs"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "system",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "externalId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "number",
+                    "jobType",
+                    "workflow",
+                    "stage",
+                    "title",
+                    "description",
+                    "priority",
+                    "location",
+                    "address",
+                    "parentId",
+                    "assignedOrgId",
+                    "customData",
+                    "externalRefs",
+                    "onHold",
+                    "openHoldTypes",
+                    "version",
+                    "createdBy",
+                    "createdAt",
+                    "updatedAt",
+                    "closedAt",
+                    "siteContact"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "number": {
+                      "type": "string",
+                      "description": "Human-friendly number, e.g. JOB-2026-000042"
+                    },
+                    "jobType": {
+                      "type": "string"
+                    },
+                    "workflow": {
+                      "type": "object",
+                      "required": [
+                        "key",
+                        "version"
+                      ],
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "stage": {
+                      "type": "object",
+                      "required": [
+                        "key",
+                        "name",
+                        "category",
+                        "department",
+                        "enteredAt",
+                        "slaDueAt"
+                      ],
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "category": {
+                          "type": "string",
+                          "enum": [
+                            "open",
+                            "active",
+                            "done",
+                            "cancelled"
+                          ]
+                        },
+                        "department": {
+                          "anyOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "enteredAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "slaDueAt": {
+                          "anyOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "priority": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "emergency"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "high"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "normal"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "low"
+                          ]
+                        }
+                      ]
+                    },
+                    "location": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        }
+                      ]
+                    },
+                    "address": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        }
+                      ]
+                    },
+                    "parentId": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "assignedOrgId": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "customData": {
+                      "type": "object",
+                      "additionalProperties": true
+                    },
+                    "externalRefs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "system",
+                          "externalId",
+                          "snapshot",
+                          "syncedAt"
+                        ],
+                        "properties": {
+                          "system": {
+                            "type": "string"
+                          },
+                          "externalId": {
+                            "type": "string"
+                          },
+                          "snapshot": {},
+                          "syncedAt": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "onHold": {
+                      "type": "boolean"
+                    },
+                    "openHoldTypes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "version": {
+                      "type": "integer",
+                      "description": "Optimistic-concurrency version; also returned as the ETag"
+                    },
+                    "createdBy": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "closedAt": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      ]
+                    },
+                    "siteContact": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "phone",
+                            "notes"
+                          ],
+                          "properties": {
+                            "name": {
+                              "anyOf": [
+                                {
+                                  "type": "null"
+                                },
+                                {
+                                  "type": "string",
+                                  "maxLength": 200
+                                }
+                              ]
+                            },
+                            "phone": {
+                              "anyOf": [
+                                {
+                                  "type": "null"
+                                },
+                                {
+                                  "type": "string",
+                                  "maxLength": 50
+                                }
+                              ]
+                            },
+                            "notes": {
+                              "anyOf": [
+                                {
+                                  "type": "null"
+                                },
+                                {
+                                  "type": "string",
+                                  "maxLength": 2000,
+                                  "description": "Access notes: gate code, dog, which door"
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false,
+                          "description": "Who to call on site, and how to get in"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          }
+        },
+        "description": "Removes the link (a mistaken one, or a record that no longer applies); linking it again later is fine. Bumps the job version and emits job.external_ref_unlinked. A technician who is not booked on the job cannot unlink."
+      }
+    },
+    "/setup/status": {
+      "get": {
+        "summary": "Does the system still need first-run setup?",
+        "tags": [
+          "setup"
+        ],
+        "security": [],
+        "description": "Public. `needsSetup` is true while no active admin exists; every page then sends the browser to /welcome/. `minPasswordLength` is what POST /setup asks of the first admin's password.",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "needsSetup",
+                    "minPasswordLength"
+                  ],
+                  "properties": {
+                    "needsSetup": {
+                      "type": "boolean"
+                    },
+                    "minPasswordLength": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/setup": {
+      "post": {
+        "summary": "First-run setup: name the organization and create the first admin",
+        "tags": [
+          "setup"
+        ],
+        "security": [],
+        "description": "Public, but only works while no active admin exists (see GET /setup/status); afterwards it answers 409 `already_set_up`. Concurrent requests are serialized by an advisory lock, so exactly one wins. Creates the internal organization, the first admin (all scopes; signs in with `loginName` and `password` at POST /oauth/token) and, unless `starterSet` is false, the fiber starter set (departments, job types, workflows, forms, usage codes).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "organizationName",
+                  "displayName",
+                  "loginName",
+                  "password"
+                ],
+                "properties": {
+                  "organizationName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "displayName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "loginName": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "description": "3 to 64 characters: letters, digits and . _ @ + -"
+                  },
+                  "password": {
+                    "type": "string",
+                    "maxLength": 400,
+                    "description": "At least 10 characters"
+                  },
+                  "starterSet": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Also load the fiber starter set (default true)"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "client",
+                    "organization",
+                    "starterSet"
+                  ],
+                  "properties": {
+                    "client": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "name",
+                        "role",
+                        "scopes",
+                        "orgId",
+                        "departments",
+                        "active",
+                        "createdAt",
+                        "loginName",
+                        "hasPassword"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "type": "string"
+                        },
+                        "scopes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "orgId": {
+                          "anyOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "departments": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "active": {
+                          "type": "boolean"
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "loginName": {
+                          "anyOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ],
+                          "description": "Lower-case name the person signs in with (with a password)"
+                        },
+                        "hasPassword": {
+                          "type": "boolean",
+                          "description": "Whether a password is set"
+                        }
+                      }
+                    },
+                    "organization": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "starterSet": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clients/{id}/password": {
+      "put": {
+        "summary": "Set or reset a person's password (and login name)",
+        "tags": [
+          "auth"
+        ],
+        "description": "Sets the password people sign in with at POST /oauth/token (grant_type=password). `loginName` is required the first time and optional after. Every sign-in session of that person ends. Service clients have no password.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "password"
+                ],
+                "properties": {
+                  "password": {
+                    "type": "string",
+                    "maxLength": 400,
+                    "description": "At least 10 characters"
+                  },
+                  "loginName": {
+                    "type": "string",
+                    "maxLength": 100
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "client"
+                  ],
+                  "properties": {
+                    "client": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "name",
+                        "role",
+                        "scopes",
+                        "orgId",
+                        "departments",
+                        "active",
+                        "createdAt",
+                        "loginName",
+                        "hasPassword"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "type": "string"
+                        },
+                        "scopes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "orgId": {
+                          "anyOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "departments": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "active": {
+                          "type": "boolean"
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "loginName": {
+                          "anyOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ],
+                          "description": "Lower-case name the person signs in with (with a password)"
+                        },
+                        "hasPassword": {
+                          "type": "boolean",
+                          "description": "Whether a password is set"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/storage": {
+      "get": {
+        "summary": "File storage settings",
+        "description": "Needs admin:config. Where attachments are stored (local disk, S3-compatible or FTP/FTPS) and each back-end's settings, credentials masked.",
+        "tags": [
+          "storage"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "active": {
+                      "type": "string",
+                      "enum": [
+                        "local",
+                        "s3",
+                        "ftp"
+                      ],
+                      "description": "Where new files go. Files already stored stay where they are and stay readable."
+                    },
+                    "local": {
+                      "type": "object",
+                      "properties": {
+                        "dir": {
+                          "type": "string",
+                          "description": "Directory on the server's disk."
+                        }
+                      },
+                      "required": [
+                        "dir"
+                      ]
+                    },
+                    "s3": {
+                      "type": "object",
+                      "properties": {
+                        "configured": {
+                          "type": "boolean"
+                        },
+                        "endpoint": {
+                          "type": "string"
+                        },
+                        "publicEndpoint": {
+                          "type": "string",
+                          "description": "Endpoint browsers use in presigned URLs, when it differs from `endpoint`."
+                        },
+                        "region": {
+                          "type": "string"
+                        },
+                        "bucket": {
+                          "type": "string"
+                        },
+                        "accessKeyId": {
+                          "type": "string",
+                          "description": "Credential: always \"********\" when set, \"\" when not. Send \"********\" (or omit) to keep the stored value; \"\" clears it."
+                        },
+                        "secretAccessKey": {
+                          "type": "string",
+                          "description": "Credential: always \"********\" when set, \"\" when not. Send \"********\" (or omit) to keep the stored value; \"\" clears it."
+                        },
+                        "forcePathStyle": {
+                          "type": "boolean"
+                        },
+                        "presignSeconds": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "configured",
+                        "endpoint",
+                        "publicEndpoint",
+                        "region",
+                        "bucket",
+                        "accessKeyId",
+                        "secretAccessKey",
+                        "forcePathStyle",
+                        "presignSeconds"
+                      ]
+                    },
+                    "ftp": {
+                      "type": "object",
+                      "properties": {
+                        "configured": {
+                          "type": "boolean"
+                        },
+                        "host": {
+                          "type": "string"
+                        },
+                        "port": {
+                          "type": "integer"
+                        },
+                        "user": {
+                          "type": "string"
+                        },
+                        "password": {
+                          "type": "string",
+                          "description": "Credential: always \"********\" when set, \"\" when not. Send \"********\" (or omit) to keep the stored value; \"\" clears it."
+                        },
+                        "dir": {
+                          "type": "string"
+                        },
+                        "tls": {
+                          "type": "string",
+                          "enum": [
+                            "none",
+                            "explicit",
+                            "implicit"
+                          ]
+                        },
+                        "skipVerify": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "configured",
+                        "host",
+                        "port",
+                        "user",
+                        "password",
+                        "dir",
+                        "tls",
+                        "skipVerify"
+                      ]
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedBy": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "maxUploadBytes": {
+                      "type": "integer"
+                    },
+                    "limits": {
+                      "type": "array",
+                      "description": "Accepted content types and the size limit of each.",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "contentType": {
+                            "type": "string"
+                          },
+                          "maxBytes": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "contentType",
+                          "maxBytes"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "active",
+                    "local",
+                    "s3",
+                    "ftp",
+                    "updatedAt",
+                    "updatedBy",
+                    "maxUploadBytes",
+                    "limits"
+                  ],
+                  "description": "File storage settings. Credentials are never returned."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Change file storage",
+        "description": "Needs admin:config. Picks the active back-end and edits settings. Credentials are encrypted at rest and never returned.",
+        "tags": [
+          "storage"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Any of `active`, `local`, `s3`, `ftp`. Each back-end object is merged over what is stored. Changing the active back-end (or its settings) first runs the connection test and is refused with 422 storage_test_failed if it fails.",
+                "properties": {
+                  "active": {
+                    "type": "string",
+                    "enum": [
+                      "local",
+                      "s3",
+                      "ftp"
+                    ]
+                  },
+                  "local": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "dir": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  "s3": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "endpoint": {
+                        "type": "string"
+                      },
+                      "publicEndpoint": {
+                        "type": "string"
+                      },
+                      "region": {
+                        "type": "string"
+                      },
+                      "bucket": {
+                        "type": "string"
+                      },
+                      "accessKeyId": {
+                        "type": "string"
+                      },
+                      "secretAccessKey": {
+                        "type": "string"
+                      },
+                      "forcePathStyle": {
+                        "type": "boolean"
+                      },
+                      "presignSeconds": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 604800
+                      }
+                    }
+                  },
+                  "ftp": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "host": {
+                        "type": "string"
+                      },
+                      "port": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 65535
+                      },
+                      "user": {
+                        "type": "string"
+                      },
+                      "password": {
+                        "type": "string"
+                      },
+                      "dir": {
+                        "type": "string"
+                      },
+                      "tls": {
+                        "type": "string",
+                        "enum": [
+                          "none",
+                          "explicit",
+                          "implicit"
+                        ]
+                      },
+                      "skipVerify": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "active": {
+                      "type": "string",
+                      "enum": [
+                        "local",
+                        "s3",
+                        "ftp"
+                      ],
+                      "description": "Where new files go. Files already stored stay where they are and stay readable."
+                    },
+                    "local": {
+                      "type": "object",
+                      "properties": {
+                        "dir": {
+                          "type": "string",
+                          "description": "Directory on the server's disk."
+                        }
+                      },
+                      "required": [
+                        "dir"
+                      ]
+                    },
+                    "s3": {
+                      "type": "object",
+                      "properties": {
+                        "configured": {
+                          "type": "boolean"
+                        },
+                        "endpoint": {
+                          "type": "string"
+                        },
+                        "publicEndpoint": {
+                          "type": "string",
+                          "description": "Endpoint browsers use in presigned URLs, when it differs from `endpoint`."
+                        },
+                        "region": {
+                          "type": "string"
+                        },
+                        "bucket": {
+                          "type": "string"
+                        },
+                        "accessKeyId": {
+                          "type": "string",
+                          "description": "Credential: always \"********\" when set, \"\" when not. Send \"********\" (or omit) to keep the stored value; \"\" clears it."
+                        },
+                        "secretAccessKey": {
+                          "type": "string",
+                          "description": "Credential: always \"********\" when set, \"\" when not. Send \"********\" (or omit) to keep the stored value; \"\" clears it."
+                        },
+                        "forcePathStyle": {
+                          "type": "boolean"
+                        },
+                        "presignSeconds": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "configured",
+                        "endpoint",
+                        "publicEndpoint",
+                        "region",
+                        "bucket",
+                        "accessKeyId",
+                        "secretAccessKey",
+                        "forcePathStyle",
+                        "presignSeconds"
+                      ]
+                    },
+                    "ftp": {
+                      "type": "object",
+                      "properties": {
+                        "configured": {
+                          "type": "boolean"
+                        },
+                        "host": {
+                          "type": "string"
+                        },
+                        "port": {
+                          "type": "integer"
+                        },
+                        "user": {
+                          "type": "string"
+                        },
+                        "password": {
+                          "type": "string",
+                          "description": "Credential: always \"********\" when set, \"\" when not. Send \"********\" (or omit) to keep the stored value; \"\" clears it."
+                        },
+                        "dir": {
+                          "type": "string"
+                        },
+                        "tls": {
+                          "type": "string",
+                          "enum": [
+                            "none",
+                            "explicit",
+                            "implicit"
+                          ]
+                        },
+                        "skipVerify": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "configured",
+                        "host",
+                        "port",
+                        "user",
+                        "password",
+                        "dir",
+                        "tls",
+                        "skipVerify"
+                      ]
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedBy": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "maxUploadBytes": {
+                      "type": "integer"
+                    },
+                    "limits": {
+                      "type": "array",
+                      "description": "Accepted content types and the size limit of each.",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "contentType": {
+                            "type": "string"
+                          },
+                          "maxBytes": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "contentType",
+                          "maxBytes"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "active",
+                    "local",
+                    "s3",
+                    "ftp",
+                    "updatedAt",
+                    "updatedBy",
+                    "maxUploadBytes",
+                    "limits"
+                  ],
+                  "description": "File storage settings. Credentials are never returned."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/storage/test": {
+      "post": {
+        "summary": "Test a storage back-end",
+        "description": "Needs admin:config. Writes, reads back and deletes a small file. `config` (optional) holds unsaved settings merged over the saved ones, so a form can be tested before saving. Always answers 200; `ok` says whether it worked.",
+        "tags": [
+          "storage"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "backend": {
+                    "type": "string",
+                    "enum": [
+                      "local",
+                      "s3",
+                      "ftp"
+                    ]
+                  },
+                  "config": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                },
+                "required": [
+                  "backend"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "backend": {
+                      "type": "string",
+                      "enum": [
+                        "local",
+                        "s3",
+                        "ftp"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "durationMs": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "backend",
+                    "message",
+                    "durationMs"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "422": {
             "description": "RFC 9457 problem details",
             "content": {
               "application/json": {

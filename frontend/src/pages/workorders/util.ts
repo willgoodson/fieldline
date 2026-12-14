@@ -35,6 +35,10 @@ export function abilities(me: Me, job?: Pick<Job, 'stage'>) {
     tasks: writes,
     taskDept: (dept: string) => writes && (!['technician', 'contractor', 'department_lead'].includes(me.role) || !me.departments?.length || me.departments.includes(dept)),
     transition: me.scopes.includes('jobs:transition') && me.role !== 'read_only',
+    recordUsage: me.scopes.includes('jobs:write') && me.role !== 'read_only',
+    planDependencies: writes && ['admin', 'dispatcher', 'department_lead', 'service'].includes(me.role),
+    book: writes && !['technician', 'contractor'].includes(me.role),
+    linkRecords: writes && !['technician', 'contractor'].includes(me.role),
     reviewUsage: ['admin', 'dispatcher', 'department_lead'].includes(me.role),
   };
 }

@@ -4,6 +4,7 @@
 // there when the person comes back.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { api } from '@/shared/api';
+import { useMe } from '@/shared/app';
 import { addressText, fmtWindow, humanize, relTime } from '@/shared/format';
 import { describeError } from '@/shared/problem';
 import { crews, departmentName, departments, jobTypeName, jobTypes, loadReference, stages } from '@/shared/reference';
@@ -11,9 +12,19 @@ import { toast } from '@/shared/toast';
 import { CATEGORIES, defaultFilters, parseSearch, SELECT_KEYS, toQuery, toSearch } from './jobFilters';
 import PriorityChip from './PriorityChip.vue';
 import SlaChip from './SlaChip.vue';
+import NewJobDialog from '../board/NewJobDialog.vue';
 import { slaInfo, type JobListItem } from './util';
 
 const props = defineProps<{ active: boolean }>();
+
+const me = useMe();
+const canCreate = me.scopes.includes('jobs:write') && me.role !== 'read_only';
+const newJobOpen = ref(false);
+function created(id: string) {
+  newJobOpen.value = false;
+  void load();
+  location.hash = `job=${encodeURIComponent(id)}`;
+}
 
 const PAGE = 50;
 const EXPORT_MAX = 5000;
@@ -212,6 +223,7 @@ onBeforeUnmount(() => { window.removeEventListener('popstate', onPopState); clea
         <button id="clear-filters" type="button" @click="clearFilters">Clear filters</button>
         <span class="spacer" />
         <button id="export-csv" type="button" :disabled="exporting" @click="exportCsv">Export CSV</button>
+        <button v-if="canCreate" id="new-job" type="button" class="primary" @click="newJobOpen = true">+ New job</button>
       </div>
       <fieldset class="status-row">
         <legend>Status</legend>
@@ -263,6 +275,7 @@ onBeforeUnmount(() => { window.removeEventListener('popstate', onPopState); clea
         </thead>
         <tbody id="jobs-rows">
           <tr v-if="loadError"><td colspan="10" class="error">{{ loadError }}</td></tr>
+          <tr v-else-if="!loading && !items.length"><td colspan="10" class="muted">No jobs match these filters.{{ canCreate ? ' Clear them, or add one with + New job.' : '' }}</td></tr>
           <tr v-for="job in items" :key="job.id" class="job-row" :class="{ held: job.onHold }" @click="openJob($event, job.id)">
             <td data-label="Job" class="num"><a :href="jobHref(job.id)">{{ job.number }}</a></td>
             <td data-label="Title" class="title">{{ job.title }}</td>
@@ -284,6 +297,7 @@ onBeforeUnmount(() => { window.removeEventListener('popstate', onPopState); clea
         </tbody>
       </table>
     </div>
+    <NewJobDialog :open="newJobOpen" :queue="[]" :items="[]" @close="newJobOpen = false" @created="created" />
     <p class="more-row"><button v-if="cursor" id="load-more" type="button" :disabled="loading" @click="load({ more: true })">Load more</button></p>
   </main>
 </template>

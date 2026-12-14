@@ -9,6 +9,7 @@ import { failureText, fieldsFromSchema, fieldsStepNeeds, stepFieldSpecs, type Gu
 import { humanize } from '@/shared/format';
 import { describeError } from '@/shared/problem';
 import { toast } from '@/shared/toast';
+import { UPLOAD_ACCEPT, withType } from '@/shared/upload';
 import { setTask } from './checklist';
 import { askWithDraft, clearDraft, draftKey } from './drafts';
 import { downscaleImage } from './gallery';
@@ -193,11 +194,12 @@ export async function fillForm(job: FullJob, template: Template, { initial = {},
 // Photos and files
 // ---------------------------------------------------------------------------
 
-export const IMAGE_OR_DOC = 'image/jpeg,image/png,image/webp,image/heic,application/pdf';
+export const IMAGE_OR_DOC = UPLOAD_ACCEPT;
 
 /** Upload now; with no signal, keep the file on the phone and upload it when signal is back. */
 export async function uploadFile(job: JobRef, original: File, kind: string, tag: string): Promise<void> {
-  const file = await downscaleImage(original).catch(() => original);
+  const typed = withType(original);
+  const file = await downscaleImage(typed).catch(() => typed);
   const location = kind === 'photo' ? await offline.currentPoint() : null;
   try {
     await offline.uploadNow(job.id, file, kind, tag, undefined, location);
@@ -243,6 +245,38 @@ export function pickAndUpload(job: JobRef, kind: string, tag: string, camera: bo
 
 export const usageEdit = reactive<{ open: boolean; job: FullJob | null; entry: UsageEntry | null }>({ open: false, job: null, entry: null });
 export const editUsage = (job: FullJob, entry: UsageEntry | null = null): void => { usageEdit.job = job; usageEdit.entry = entry; usageEdit.open = true; };
+
+/** Withdraw an entry that is not approved yet. Needs signal (the office sees the deletion in the history). */
+export async function deleteUsage(job: FullJob, entry: UsageEntry): Promise<void> {
+  if (!await confirmDialog({
+    title: `Delete ${entry.code} × ${entry.quantity}?`,
+    message: 'It stops counting toward billing and pay. The office can still see that it was deleted.',
+    okLabel: 'Delete entry', danger: true,
+  })) return;
+  try {
+    await api.delete('/usage/{id}', { path: { id: entry.id } });
+    toast('Entry deleted');
+  } catch (err) {
+    toast(offline.isNetworkError(err) ? 'No signal. Delete the entry once you have signal.' : describeError(err), 'err');
+  }
+  await Promise.all([loadUsageList(), openJob(job.id)]);
+}
+
+/** Delete a stored document or as-built the signed-in person added (photos have their own delete in the viewer). */
+export async function deleteFile(job: JobRef, file: { id: string; filename: string }): Promise<void> {
+  if (!await confirmDialog({
+    title: `Delete ${file.filename}?`,
+    message: 'It no longer counts as evidence for this job. The office can still see that it was deleted.',
+    okLabel: 'Delete file', danger: true,
+  })) return;
+  try {
+    await api.delete('/attachments/{id}', { path: { id: file.id } });
+    toast('File deleted');
+  } catch (err) {
+    toast(offline.isNetworkError(err) ? 'No signal. Delete the file once you have signal.' : describeError(err), 'err');
+  }
+  await openJob(job.id, { quiet: true });
+}
 
 export async function saveUsage(job: FullJob, entry: UsageEntry | null, body: { code: string; quantity: number; workDate: string; crewId: string | null; worker: string | null; notes: string | null }): Promise<void> {
   if (entry) {

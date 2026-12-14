@@ -155,11 +155,20 @@ export const accessToken = (): string | null => readSession()?.access ?? null;
 
 export interface LoginOptions { remember?: boolean; deviceLabel?: string }
 
-/** Client ID and secret. People also get a refresh token, so the sign-in lasts (services just get an access token). */
+/** Client ID and secret (what services use). People also get a refresh token, so the sign-in lasts (services just get an access token). */
 export async function login(clientId: string, secret: string, { remember = true, deviceLabel }: LoginOptions = {}): Promise<void> {
   const res = await postToken({ grant_type: 'client_credentials', client_id: clientId, client_secret: secret, issue_refresh: true, ...(deviceLabel ? { device_label: deviceLabel } : {}) });
   if (!res.ok) throw new Error('Client ID or secret is wrong, or the client is inactive.');
   writeSession(fromTokenResponse((await res.json()) as TokenResponse), remember);
+}
+
+/** Login name and password. People get a refresh token, so the sign-in lasts. */
+export async function loginWithPassword(username: string, password: string, { remember = true, deviceLabel }: LoginOptions = {}): Promise<void> {
+  const res = await postToken({ grant_type: 'password', username, password, ...(deviceLabel ? { device_label: deviceLabel } : {}) });
+  const body = (await res.json().catch(() => null)) as TokenResponse | null;
+  if (res.status === 429) throw new Error(body?.error_description ?? 'Too many attempts. Wait a few minutes and try again.');
+  if (!res.ok || !body) throw new Error(body?.error_description ?? 'That login name or password is wrong. Check them, or ask your admin.');
+  writeSession(fromTokenResponse(body), remember);
 }
 
 /** One-time sign-in code from an admin, e.g. K7QF-M2XR. */
@@ -182,5 +191,5 @@ export async function logout(): Promise<void> {
 
 /** The pieces a component needs. `session` is reactive; the rest are plain functions. */
 export function useSession() {
-  return { session, login, loginWithCode, logout, clear: clearSession, refresh: refreshSession };
+  return { session, login, loginWithPassword, loginWithCode, logout, clear: clearSession, refresh: refreshSession };
 }

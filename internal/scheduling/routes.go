@@ -87,6 +87,13 @@ func Register(rt *httpx.Router, a *app.App) {
 		return sendCrew(w, c, http.StatusOK)
 	}, config)
 
+	rt.Delete("/crews/{id}", func(w http.ResponseWriter, r *http.Request) error {
+		if err := DeleteCrew(r.Context(), pool, r.PathValue("id"), who(r)); err != nil {
+			return err
+		}
+		return httpx.NoContent(w)
+	}, config)
+
 	rt.Put("/crews/{id}/members/{clientId}", func(w http.ResponseWriter, r *http.Request) error {
 		var body struct {
 			IsLead *bool `json:"isLead"`

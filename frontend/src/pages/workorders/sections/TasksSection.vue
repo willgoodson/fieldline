@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watchEffect } from 'vue';
 import { api, ifMatch } from '@/shared/api';
+import { askFields, confirmDialog } from '@/shared/dialogs';
 import { cap, fmtDateTime, humanize } from '@/shared/format';
 import { describeError } from '@/shared/problem';
 import { departmentName, departments } from '@/shared/reference';
@@ -20,6 +21,8 @@ const NEXT: Record<Status, [Status, string][]> = {
   done: [['open', 'Reopen task']],
   cancelled: [['open', 'Reopen task']],
 };
+/** A task is never deleted (it is history, and workflow guards count it): cancelling it is how it goes away. */
+const CAN_CANCEL: Status[] = ['open', 'in_progress'];
 
 const tasks = computed(() => [...props.job.tasks].sort((a, b) => ORDER[a.status] - ORDER[b.status]));
 const openCount = computed(() => tasks.value.filter((t) => t.status === 'open' || t.status === 'in_progress').length);
@@ -47,6 +50,34 @@ async function add() {
   emit('changed');
 }
 
+async function cancelTask(t: Task) {
+  if (!await confirmDialog({
+    title: `Cancel “${t.title}”?`,
+    message: 'It stays on the job as cancelled and no longer holds up the step. You can reopen it later.',
+    okLabel: 'Cancel task', cancelLabel: 'Keep it', danger: true,
+  })) return;
+  await setStatus(t, 'cancelled');
+}
+
+async function edit(t: Task) {
+  const v = await askFields(`Edit task`, [
+    { name: 'title', label: 'Task', type: 'text', required: true },
+    { name: 'description', label: 'Details', type: 'textarea', required: false },
+    { name: 'assignee', label: 'Assigned to', type: 'text', required: false },
+    { name: 'dueAt', label: 'Due', type: 'datetime', required: false },
+  ], { initial: { title: t.title, description: t.description ?? '', assignee: t.assignee ?? '', dueAt: t.dueAt ?? '' }, okLabel: 'Save task' });
+  if (!v) return;
+  const text = (x: unknown) => (typeof x === 'string' && x.trim() ? x.trim() : null);
+  const body = { title: text(v.title) ?? t.title, description: text(v.description), assignee: text(v.assignee), dueAt: typeof v.dueAt === 'string' ? v.dueAt : null };
+  try {
+    await api.patch('/tasks/{id}', { path: { id: t.id }, body: body as never, headers: ifMatch(t.version) });
+    toast(`${body.title}: saved`);
+  } catch (err) {
+    toast((err as { status?: number }).status === 412 ? 'That task changed while you had it open. Showing the latest.' : describeError(err), 'err');
+  }
+  emit('changed');
+}
+
 async function setStatus(t: Task, status: Status) {
   try {
     await api.patch('/tasks/{id}', { path: { id: t.id }, body: { status }, headers: ifMatch(t.version) });
@@ -70,6 +101,8 @@ async function setStatus(t: Task, status: Status) {
         </div>
         <div v-if="can.taskDept(t.department) && !finished" class="task-actions">
           <button v-for="[status, label] in NEXT[t.status]" :key="status" class="small" type="button" @click="setStatus(t, status)">{{ label }}</button>
+          <button class="small" type="button" @click="edit(t)">Edit</button>
+          <button v-if="CAN_CANCEL.includes(t.status)" class="small danger" type="button" @click="cancelTask(t)">Cancel task</button>
         </div>
       </li>
     </ul>

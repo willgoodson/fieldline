@@ -13,7 +13,7 @@ type Message = Answer<'/integrations/{key}/messages', 'get'>['items'][number];
 type Status = Message['status'];
 
 const props = defineProps<{ integ: Integration; adapter: Adapter | null; stamp: number }>();
-const emit = defineEmits<{ edit: []; rotate: []; toggle: []; changed: [] }>();
+const emit = defineEmits<{ edit: []; rotate: []; toggle: []; remove: []; changed: [] }>();
 
 const filter = ref<'' | Status>('');
 const items = ref<Message[]>([]);
@@ -109,6 +109,7 @@ async function replayAllFailed() {
         <button type="button" class="small" @click="emit('edit')">Edit</button>
         <button type="button" class="small" @click="emit('rotate')">Rotate secret</button>
         <button type="button" class="small" :class="{ danger: integ.active }" @click="emit('toggle')">{{ integ.active ? 'Deactivate' : 'Activate' }}</button>
+        <button type="button" class="small danger" title="Only an integration that never received a message can be deleted" @click="emit('remove')">Delete</button>
       </span>
     </div>
     <p class="muted small about">{{ adapter?.description ?? '' }}</p>

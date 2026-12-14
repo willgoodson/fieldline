@@ -217,7 +217,7 @@ const liveAsg = computed(() => (data.value?.asg ?? []).filter((a) => a.status !=
         </div>
       </section>
 
-      <PhotosBlock :job="data.job" :atts="data.atts" :stored="data.stored" :queued="data.queuedPhotos" />
+      <PhotosBlock :job="data.job" :atts="data.atts" :stored="data.stored" :queued="data.queuedPhotos" :queued-files="data.queuedFiles" />
       <FormsBlock :job="data.job" :forms="data.forms" :templates="data.templates" />
 
       <section id="notes-thread" class="card-block" aria-label="Notes">

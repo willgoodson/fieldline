@@ -4,6 +4,7 @@ import { useMe } from '@/shared/app';
 import TabBar, { type TabItem } from '@/shared/components/TabBar.vue';
 import IntegrationsTab from './IntegrationsTab.vue';
 import SlaTab from './SlaTab.vue';
+import StorageTab from './StorageTab.vue';
 import TargetsTab from './TargetsTab.vue';
 import WebhooksTab from './WebhooksTab.vue';
 import { TAB_SCOPE, type OpsTab } from './scopes';
@@ -17,6 +18,7 @@ const tabs = computed<TabItem[]>(() => [
   { key: 'integrations', label: 'Inbound integrations' },
   { key: 'outbound', label: 'Outbound webhooks' },
   { key: 'targets', label: 'Action targets' },
+  { key: 'storage', label: 'File storage' },
 ].map((t) => ({ ...t, hidden: !can(TAB_SCOPE[t.key as OpsTab]) })));
 
 const first = (): OpsTab => {
@@ -35,5 +37,6 @@ const pick = (key: string) => { tab.value = key as OpsTab; history.replaceState(
     <IntegrationsTab v-show="tab === 'integrations'" :active="tab === 'integrations'" :refresh="refresh" />
     <WebhooksTab v-show="tab === 'outbound'" :active="tab === 'outbound'" :refresh="refresh" :can-config="can('admin:config')" />
     <TargetsTab v-show="tab === 'targets'" :active="tab === 'targets'" :refresh="refresh" :can-test="can('webhooks:manage')" />
+    <StorageTab v-show="tab === 'storage'" :active="tab === 'storage'" :refresh="refresh" />
   </main>
 </template>

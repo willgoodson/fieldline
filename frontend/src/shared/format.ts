@@ -38,3 +38,26 @@ export function relTime(iso: string | null | undefined): string {
   if (mins < 14 * 1440) return `${Math.round(mins / 1440)} d ago`;
   return new Date(iso).toLocaleDateString([], { dateStyle: 'medium' });
 }
+
+/** A file size as people read it: "812 KB", "3.4 MB". */
+export const fmtBytes = (n: number | null | undefined): string => {
+  if (n === null || n === undefined) return '';
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+  return `${(n / 1024 / 1024).toFixed(n < 10 * 1024 * 1024 ? 1 : 0)} MB`;
+};
+
+const TYPE_NAMES: Record<string, string> = {
+  'application/pdf': 'PDF', 'text/csv': 'CSV', 'text/plain': 'Text', 'application/zip': 'ZIP',
+  'application/msword': 'Word', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'Word',
+  'application/vnd.ms-excel': 'Excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'Excel',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'PowerPoint',
+  'application/vnd.google-earth.kml+xml': 'KML', 'application/vnd.google-earth.kmz': 'KMZ',
+  'image/vnd.dxf': 'DXF', 'application/dxf': 'DXF', 'image/vnd.dwg': 'DWG', 'application/acad': 'DWG',
+};
+
+/** A content type as people read it: "PDF", "Excel", "JPEG image". */
+export const typeLabel = (type: string | null | undefined): string => {
+  if (!type) return '';
+  return TYPE_NAMES[type] ?? (type.startsWith('image/') ? `${type.slice(6).toUpperCase()} image` : type);
+};

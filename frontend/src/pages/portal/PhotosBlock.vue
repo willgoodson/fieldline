@@ -5,16 +5,21 @@ import { api } from '@/shared/api';
 import PhotoGrid from '@/shared/components/PhotoGrid.vue';
 import { confirmDialog } from '@/shared/dialogs';
 import { urlFor, type EvidenceItem } from '@/shared/evidence';
+import { fmtBytes, typeLabel } from '@/shared/format';
 import { describeError } from '@/shared/problem';
 import { toast } from '@/shared/toast';
-import { discardUpload, isNetworkError } from './offline';
-import { openJob } from './store';
+import { deleteFile } from './actions';
+import { discardUpload, isNetworkError, type QueuedUpload } from './offline';
+import { openJob, state } from './store';
 import type { Attachment } from './types';
 import UploadButton from './UploadButton.vue';
 import { otherFiles } from './gallery';
 
-const props = defineProps<{ job: { id: string; number: string }; atts: Attachment[]; stored: EvidenceItem[]; queued: EvidenceItem[] }>();
+const props = defineProps<{ job: { id: string; number: string }; atts: Attachment[]; stored: EvidenceItem[]; queued: EvidenceItem[]; queuedFiles: QueuedUpload[] }>();
 const files = computed(() => otherFiles(props.atts));
+/** Documents still on this phone (queued photos are in the grid). */
+const waiting = computed(() => props.queuedFiles.filter((u) => !(u.kind === 'photo' && (u.type ?? '').startsWith('image/'))));
+const nDocs = computed(() => files.value.length + waiting.value.length);
 const count = computed(() => props.stored.length + props.queued.length);
 
 async function remove(item: EvidenceItem): Promise<boolean> {
@@ -39,9 +44,17 @@ async function remove(item: EvidenceItem): Promise<boolean> {
   }
 }
 
+async function removeWaiting(u: QueuedUpload) {
+  if (!await confirmDialog({ title: `Remove ${u.name} from the phone?`, message: 'It was never uploaded, so it is gone for good once removed.', okLabel: 'Remove file', danger: true })) return;
+  await discardUpload(u.id);
+  toast('File removed from this phone');
+  void openJob(props.job.id, { quiet: true });
+}
+
 async function openFile(a: Attachment) {
   try {
-    window.open(await urlFor({ id: a.id }), '_blank', 'noopener');
+    // A link click, not window.open: phones block a popup opened after the await, and the file arrives as a download.
+    Object.assign(document.createElement('a'), { href: await urlFor({ id: a.id }), download: a.filename, rel: 'noopener' }).click();
   } catch (err) {
     toast(isNetworkError(err) ? 'No signal. Files open once you have signal.' : describeError(err), 'err');
   }
@@ -51,16 +64,21 @@ async function openFile(a: Attachment) {
 <template>
   <section class="card-block">
     <header>
-      <h3>Photos &amp; files</h3>
-      <span v-if="count" class="muted small">{{ count }} photo{{ count === 1 ? '' : 's' }}</span>
+      <h3>Photos &amp; documents</h3>
+      <span v-if="count || nDocs" class="muted small">{{ count }} photo{{ count === 1 ? '' : 's' }}{{ nDocs ? `, ${nDocs} document${nDocs === 1 ? '' : 's'}` : '' }}</span>
     </header>
     <PhotoGrid v-if="count" :attachments="stored" :local="queued" :remove="remove" />
-    <p v-else class="muted">No photos yet.</p>
-    <ul v-if="files.length" class="file-list">
+    <p v-else-if="!nDocs" class="muted">No photos or documents yet.</p>
+    <ul v-if="nDocs" class="file-list">
+      <li v-for="u in waiting" :key="u.id">
+        <span class="file">📄 {{ u.name }}<span class="muted small"> {{ [typeLabel(u.type), fmtBytes(u.blob.size), 'Waiting to upload'].filter(Boolean).join(' · ') }}</span></span>
+        <button type="button" class="small danger" :aria-label="`Remove ${u.name}`" @click="removeWaiting(u)">Remove</button>
+      </li>
       <li v-for="a in files" :key="a.id">
         <button type="button" class="file" @click="openFile(a)">
-          {{ a.kind === 'photo' ? '📷' : '📄' }} {{ a.filename }}<span v-if="a.tags.length" class="muted small"> {{ a.tags.join(', ') }}</span>
+          {{ a.kind === 'photo' ? '📷' : '📄' }} {{ a.filename }}<span class="muted small"> {{ [typeLabel(a.contentType), fmtBytes(a.sizeBytes), ...a.tags].filter(Boolean).join(' · ') }}</span>
         </button>
+        <button v-if="a.uploadedBy === state.me?.clientId" type="button" class="small danger" :aria-label="`Delete ${a.filename}`" @click="deleteFile(job, a)">Delete</button>
       </li>
     </ul>
     <div class="upload-row">

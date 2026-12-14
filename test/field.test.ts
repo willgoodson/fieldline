@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { caller, makeCrew, orgId, point, setupTestEnv, slot, upload, type Caller, type TestEnv } from './helpers.js';
+import { absolute, caller, makeCrew, orgId, point, sampleBytes, setupTestEnv, slot, upload, type Caller, type TestEnv } from './helpers.js';
 
 const safety = { crew_lead: 'J. Kim', ppe_worn: true, traffic_control: 'not_needed', overhead_hazards: false, underground_marked: 'not_applicable' };
 
@@ -124,13 +124,13 @@ describe('Phase 2: field operations', () => {
   describe('attachments', () => {
     it('uploads straight to storage and downloads via short-lived links', async () => {
       const job = await newJob();
-      const bytes = Buffer.from('pretend this is a JPEG of the NID');
+      const bytes = sampleBytes('image/jpeg');
       const { complete, attachmentId } = await upload(techA, job.id, { bytes, tags: ['nid'] });
       expect(complete!.json()).toMatchObject({ status: 'stored', sizeBytes: bytes.length, kind: 'photo', stage: 'received' });
       expect((await techA.req('POST', `/attachments/${attachmentId}/complete`)).statusCode).toBe(200); // idempotent
 
       const meta = (await techA.req('GET', `/attachments/${attachmentId}`)).json();
-      const downloaded = await fetch(meta.downloadUrl);
+      const downloaded = await fetch(absolute(techA, meta.downloadUrl));
       expect(Buffer.from(await downloaded.arrayBuffer()).equals(bytes)).toBe(true);
       const redirect = await techA.req('GET', `/attachments/${attachmentId}/download`);
       expect(redirect.statusCode).toBe(302);
@@ -140,8 +140,10 @@ describe('Phase 2: field operations', () => {
       const job = await newJob();
       expect((await upload(techA, job.id, { contentType: 'application/x-msdownload', filename: 'x.exe', kind: 'document' })).start.json().code).toBe('unsupported_content_type');
       expect((await upload(techA, job.id, { contentType: 'application/pdf', filename: 'x.pdf' })).start.json().code).toBe('unsupported_content_type'); // a photo must be an image
-      const mismatch = await upload(techA, job.id, { declaredSize: 999 });
-      expect(mismatch.complete!.json().code).toBe('size_mismatch');
+      // The server's own upload endpoint refuses the wrong size at once; with S3 the bucket takes it and complete reports it.
+      const mismatch = await upload(techA, job.id, { declaredSize: 999, allowPutFailure: true });
+      if (mismatch.complete) expect(mismatch.complete.json().code).toBe('size_mismatch');
+      else expect(mismatch.put!.status).toBe(422);
 
       const started = (await techA.req('POST', `/jobs/${job.id}/attachments`, { kind: 'photo', filename: 'a.jpg', contentType: 'image/jpeg', sizeBytes: 10 })).json();
       const early = await techA.req('POST', `/attachments/${started.attachment.id}/complete`);

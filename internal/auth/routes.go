@@ -21,11 +21,12 @@ import (
 
 // Service authenticates requests and serves the auth routes.
 type Service struct {
-	pool         *pgxpool.Pool
-	cfg          *config.Config
-	signer       *Signer
-	codeLimit    *RateLimiter
-	refreshLimit *RateLimiter
+	pool          *pgxpool.Pool
+	cfg           *config.Config
+	signer        *Signer
+	codeLimit     *RateLimiter
+	passwordLimit *RateLimiter
+	refreshLimit  *RateLimiter
 }
 
 // NewService makes the auth service.
@@ -33,9 +34,10 @@ func NewService(a *app.App) *Service {
 	cfg := a.Config
 	return &Service{
 		pool: a.Pool, cfg: cfg,
-		signer:       NewSigner(cfg.TokenSecret, time.Duration(cfg.TokenTTLSeconds)*time.Second),
-		codeLimit:    NewRateLimiter(CodeGrantLimit, 15*time.Minute),
-		refreshLimit: NewRateLimiter(RefreshGrantLimit, 15*time.Minute),
+		signer:        NewSigner(cfg.TokenSecret, time.Duration(cfg.TokenTTLSeconds)*time.Second),
+		codeLimit:     NewRateLimiter(CodeGrantLimit, 15*time.Minute),
+		passwordLimit: NewRateLimiter(PasswordGrantLimit, 15*time.Minute),
+		refreshLimit:  NewRateLimiter(RefreshGrantLimit, 15*time.Minute),
 	}
 }
 
@@ -80,6 +82,7 @@ func (s *Service) Register(rt *httpx.Router) {
 	}, admin)
 
 	rt.Post("/clients/{id}/sign-in-codes", s.createSignInCode, admin)
+	rt.Put("/clients/{id}/password", s.setPassword, admin)
 	rt.Get("/clients/{id}/sessions", s.clientSessions, admin)
 	rt.Delete("/clients/{id}/sessions", s.signOutEverywhere, admin)
 	signedIn := []string{}
@@ -106,6 +109,8 @@ type tokenBody struct {
 	IssueRefresh bool    `json:"issue_refresh"`
 	RefreshToken string  `json:"refresh_token"`
 	Code         string  `json:"code"`
+	Username     string  `json:"username"`
+	Password     string  `json:"password"`
 	DeviceLabel  string  `json:"device_label"`
 }
 
@@ -212,6 +217,27 @@ func (s *Service) token(w http.ResponseWriter, r *http.Request) error {
 			scopes = filterScopes(p.Scopes, issued.Scope)
 		}
 		return s.tokenResponse(w, p.ClientID, scopes, issued)
+
+	case PasswordGrant:
+		if wait := s.passwordLimit.Hit(clientIP(r)); wait > 0 {
+			return limited(w, wait)
+		}
+		if body.Username == "" || body.Password == "" {
+			return grantError(w, 400, "invalid_request", "username and password are required.")
+		}
+		p, err := AuthenticatePassword(ctx, s.pool, body.Username, body.Password)
+		if err != nil {
+			return err
+		}
+		if p == nil {
+			return grantError(w, 400, "invalid_grant", "That login name or password is wrong, or this sign-in is switched off. Check them, or ask your admin.")
+		}
+		refresh, err := CreateSession(ctx, s.pool, NewSession{ClientID: p.ClientID, Method: "password", DeviceLabel: deviceLabel,
+			TTLDays: ttlDays, Actor: p.Actor(), RequestID: httpx.RequestID(r)})
+		if err != nil {
+			return err
+		}
+		return s.tokenResponse(w, p.ClientID, p.Scopes, refresh)
 
 	case SignInCodeGrant:
 		if wait := s.codeLimit.Hit(clientIP(r)); wait > 0 {
@@ -344,11 +370,13 @@ func (s *Service) updateClient(w http.ResponseWriter, r *http.Request) error {
 		Scopes      []string `json:"scopes"`
 		Departments []string `json:"departments"`
 		OrgID       *string  `json:"orgId"`
+		LoginName   *string  `json:"loginName"`
 	}
 	if err := httpx.Bind(r, &body); err != nil {
 		return err
 	}
 	_, orgSet := httpx.BodyMap(r)["orgId"]
+	_, loginSet := httpx.BodyMap(r)["loginName"]
 	id := r.PathValue("id")
 	p := httpx.PrincipalOf(r)
 	// Never let an admin lock themselves out by accident.
@@ -356,7 +384,7 @@ func (s *Service) updateClient(w http.ResponseWriter, r *http.Request) error {
 		return httpx.Conflict("self_lockout", "You cannot deactivate yourself or remove your own admin:clients scope. Ask another admin.")
 	}
 	c, err := UpdateClient(r.Context(), s.pool, id, ClientPatch{Active: body.Active, Scopes: body.Scopes, Role: body.Role,
-		Departments: body.Departments, Name: body.Name, OrgID: body.OrgID, OrgIDSet: orgSet}, p.Actor(), httpx.RequestID(r))
+		Departments: body.Departments, Name: body.Name, OrgID: body.OrgID, OrgIDSet: orgSet, LoginName: body.LoginName, LoginNameSet: loginSet}, p.Actor(), httpx.RequestID(r))
 	if err != nil {
 		return err
 	}
@@ -388,6 +416,24 @@ func (s *Service) createSignInCode(w http.ResponseWriter, r *http.Request) error
 		return httpx.NotFound("Client")
 	}
 	return httpx.JSON(w, 201, c)
+}
+
+func (s *Service) setPassword(w http.ResponseWriter, r *http.Request) error {
+	var body struct {
+		LoginName *string `json:"loginName"`
+		Password  string  `json:"password"`
+	}
+	if err := httpx.Bind(r, &body); err != nil {
+		return err
+	}
+	c, err := SetPassword(r.Context(), s.pool, r.PathValue("id"), body.LoginName, body.Password, httpx.PrincipalOf(r).Actor(), httpx.RequestID(r))
+	if err != nil {
+		return err
+	}
+	if c == nil {
+		return httpx.NotFound("Client")
+	}
+	return httpx.JSON(w, 200, map[string]any{"client": c})
 }
 
 func (s *Service) clientExists(r *http.Request) error {

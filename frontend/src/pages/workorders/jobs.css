@@ -170,3 +170,21 @@ ol.history li { border-left: 2px solid var(--line); padding-left: 8px; }
   .wo-sign .line { border-bottom: 1px solid currentColor; height: 22px; }
   .wo-sign div > span:last-child { font-size: 9.5px; }
 }
+
+/* Add photos / files / usage rows under a card. */
+.upload-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.upload-row .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); opacity: 0; }
+.upload-row .button-link { cursor: pointer; }
+.upload-row .button-link.busy { opacity: 0.6; pointer-events: none; }
+.dep-line, .ref-line { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+.dep-form, .ref-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+.dep-form input, .ref-form input { flex: 1 1 140px; min-width: 0; }
+
+/* + New job (the same dialog as the dispatch board) */
+dialog.wide { width: min(640px, 96vw); }
+#new-job-form { display: grid; gap: 10px; }
+#new-job-form .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#new-job-form .row3 { display: grid; grid-template-columns: 2fr 1.2fr .6fr; gap: 8px; }
+#pick-map { height: 220px; border: 1px solid var(--line); border-radius: 8px; margin-top: 4px; }
+#new-job-form details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+#new-job-fields { margin-top: 8px; }

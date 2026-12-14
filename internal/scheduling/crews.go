@@ -309,3 +309,35 @@ func RemoveCrewMember(ctx context.Context, pool db.TxBeginner, crewID, clientID 
 		return crewEvent(ctx, tx, "crew.updated", crewID, who, map[string]any{"member": map[string]any{"clientId": clientID, "name": name, "change": "removed"}})
 	})
 }
+
+// DeleteCrew removes a crew that was never booked and has no time & materials. Its members come off with it. A crew
+// with history stays (deactivate it instead), because bookings and entries point at it.
+func DeleteCrew(ctx context.Context, pool db.TxBeginner, id string, who Who) error {
+	return db.WithTx(ctx, pool, func(tx pgx.Tx) error {
+		crew, err := GetCrew(ctx, tx, id, nil)
+		if err != nil {
+			return err
+		}
+		var bookings, entries int
+		if err := tx.QueryRow(ctx, `SELECT (SELECT count(*)::int FROM assignments WHERE crew_id = $1), (SELECT count(*)::int FROM usage_entries WHERE crew_id = $1)`,
+			id).Scan(&bookings, &entries); err != nil {
+			return err
+		}
+		if bookings > 0 || entries > 0 {
+			var parts []string
+			if bookings > 0 {
+				parts = append(parts, fmt.Sprintf("%d booking(s)", bookings))
+			}
+			if entries > 0 {
+				parts = append(parts, fmt.Sprintf("%d time & materials entr(ies)", entries))
+			}
+			return httpx.Conflict("crew_in_use", fmt.Sprintf("%s has %s, so it has to stay. Deactivate it instead.", crew.Name, strings.Join(parts, " and ")),
+				map[string]any{"bookings": bookings, "usage": entries})
+		}
+		if _, err := tx.Exec(ctx, "DELETE FROM crews WHERE id = $1", id); err != nil {
+			return err
+		}
+		_, err = events.Emit(ctx, tx, events.New{Type: "crew.deleted", Subject: "crew:" + id, Actor: who.Actor, RequestID: who.RequestID, Data: map[string]any{"crew": ViewOfCrew(crew)}})
+		return err
+	})
+}

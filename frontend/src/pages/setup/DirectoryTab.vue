@@ -17,7 +17,7 @@ const nPeople = (item: Department | Org) => props.people.filter((p) => p.active 
 const nCrews = (item: Department | Org) => props.crews.filter((c) => c.active && ('id' in item ? c.orgId === item.id : c.department === item.key)).length;
 
 async function remove(item: Department | Org) {
-  if (!await confirmDialog({ title: `Delete ${item.name}?`, message: 'This can\'t be undone.', okLabel: 'Delete', danger: true })) return;
+  if (!await confirmDialog({ title: `Delete ${item.name}?`, message: 'This can\'t be undone. If anything still uses it, it is refused and says what.', okLabel: 'Delete', danger: true })) return;
   const r = await attempt(() => ('id' in item
     ? api.delete('/orgs/{id}', { path: { id: item.id } })
     : api.delete('/departments/{key}', { path: { key: item.key } })), `${item.name} deleted`);
@@ -47,6 +47,7 @@ async function remove(item: Department | Org) {
               <button class="small danger" type="button" @click="remove(o)">Delete</button>
             </td>
           </tr>
+          <tr v-if="!orgs.length"><td colspan="5" class="muted">No companies yet. Add your own company first, then the contractors you send work to.</td></tr>
         </template>
         <template v-else>
           <tr v-for="d in departments" :key="d.key">
@@ -59,6 +60,7 @@ async function remove(item: Department | Org) {
               <button class="small danger" type="button" @click="remove(d)">Delete</button>
             </td>
           </tr>
+          <tr v-if="!departments.length"><td colspan="5" class="muted">No departments yet. Add the groups that own workflow stages, like Engineering or Splicing.</td></tr>
         </template>
       </tbody>
     </table>

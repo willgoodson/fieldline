@@ -13,7 +13,7 @@ type Device = Answer<'/clients/{id}/sessions', 'get'>['items'][number];
 
 const props = defineProps<{ person: Person }>();
 const emit = defineEmits<{ done: [] }>();
-const METHOD: Record<string, string> = { sign_in_code: 'sign-in code', client_credentials: 'client ID and secret', oidc: 'single sign-on' };
+const METHOD: Record<string, string> = { sign_in_code: 'sign-in code', password: 'login name and password', client_credentials: 'client ID and secret', oidc: 'single sign-on' };
 
 const items = ref<Device[] | null>(null);
 

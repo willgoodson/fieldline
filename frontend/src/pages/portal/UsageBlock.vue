@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Time & materials entered on this job.
-import { editUsage } from './actions';
+import { deleteUsage, editUsage } from './actions';
 import { state } from './store';
 import type { FullJob, UsageEntry } from './types';
 
@@ -25,7 +25,10 @@ const codeName = (code: string) => state.codes.find((c) => c.code === code)?.nam
             <td>{{ u.worker ?? '' }}</td>
             <td :class="`status-${u.status}`">{{ u.status }}<div v-if="u.status === 'rejected'" class="small">{{ u.reviewNote }}</div></td>
             <td>
-              <button v-if="!(u.status === 'approved' || u.submittedBy !== state.me?.clientId)" class="small" type="button" @click="editUsage(job, u)">{{ u.status === 'rejected' ? 'Fix' : 'Edit' }}</button>
+              <template v-if="!(u.status === 'approved' || u.submittedBy !== state.me?.clientId)">
+                <button class="small" type="button" @click="editUsage(job, u)">{{ u.status === 'rejected' ? 'Fix' : 'Edit' }}</button>{{ ' ' }}
+                <button class="small danger" type="button" @click="deleteUsage(job, u)">Delete</button>
+              </template>
             </td>
           </tr>
         </tbody>

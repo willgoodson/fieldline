@@ -15,7 +15,7 @@ import (
 type App struct {
 	Pool   *pgxpool.Pool
 	Config *config.Config
-	// Storage is nil when S3_* is not configured (attachment endpoints answer 503).
-	Storage *storage.Store
+	// Storage keeps attachment bytes: local disk, S3 or FTP, as set in /ops/.
+	Storage *storage.Manager
 	Log     *slog.Logger
 }

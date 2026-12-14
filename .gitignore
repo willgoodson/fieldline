@@ -5,6 +5,9 @@ node_modules/
 !/internal/web/dist/.gitkeep
 .env
 coverage/
+# Uploaded files of the local storage back-end.
+/data/
+# Leftovers of the removed demo mode: ignored so they are never committed; safe to delete.
 .demo-credentials.json
 .demo-integrations.json
 bin/

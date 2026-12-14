@@ -177,6 +177,14 @@ func Register(rt *httpx.Router, a *app.App) {
 		return sendJob(w, job, http.StatusOK)
 	}, write)
 
+	rt.Delete("/jobs/{id}/external-refs/{system}/{externalId}", func(w http.ResponseWriter, r *http.Request) error {
+		job, err := UnlinkExternalRef(r.Context(), svcCtx(r), r.PathValue("id"), r.PathValue("system"), r.PathValue("externalId"))
+		if err != nil {
+			return err
+		}
+		return sendJob(w, job, http.StatusOK)
+	}, write)
+
 	// --- Workflow transitions & history ----------------------------------------
 
 	rt.Get("/jobs/{id}/transitions", func(w http.ResponseWriter, r *http.Request) error {

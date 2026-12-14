@@ -6,7 +6,7 @@ import { onBeforeUnmount, onMounted, provide, ref } from 'vue';
 import { api } from '../api';
 import { ME_KEY, type Me } from '../app';
 import type { PageKey } from '../nav';
-import { accessToken, clearSession, handlers, login, logout, onSessionChange } from '../session';
+import { accessToken, clearSession, handlers, loginWithPassword, logout, onSessionChange } from '../session';
 import ConfirmHost from './ConfirmHost.vue';
 import FieldsHost from './FieldsHost.vue';
 import LoginCard from './LoginCard.vue';
@@ -59,11 +59,11 @@ async function boot() {
   show('app');
 }
 
-async function submit(clientId: string, secret: string) {
+async function submit(loginName: string, password: string) {
   message.value = '';
   try {
     // The sign-in is shared across tabs, like the plain pages without a "keep me signed in" box.
-    await login(clientId, secret, { remember: true });
+    await loginWithPassword(loginName, password, { remember: true });
     await boot();
   } catch (err) {
     message.value = err instanceof Error ? err.message : String(err);

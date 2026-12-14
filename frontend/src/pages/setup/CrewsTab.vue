@@ -36,6 +36,15 @@ async function setActive(c: CrewRow, active: boolean) {
   if (await attempt(() => api.patch('/crews/{id}', { path: { id: c.id }, body: { active } }), `${c.name} ${active ? 'reactivated' : 'deactivated'}`)) emit('changed');
 }
 
+async function remove(c: CrewRow) {
+  if (!await confirmDialog({
+    title: `Delete ${c.name}?`,
+    message: `${c.members.length ? `Its ${c.members.length} member(s) come off it. ` : ''}Only a crew that was never booked can be deleted; one with history has to be deactivated instead. This can't be undone.`,
+    okLabel: 'Delete crew', danger: true,
+  })) return;
+  if (await attempt(() => api.delete('/crews/{id}', { path: { id: c.id } }), `${c.name} deleted`)) emit('changed');
+}
+
 function addPicked(c: CrewRow) {
   const id = picks[c.id];
   if (!id) return;
@@ -75,6 +84,7 @@ function addPicked(c: CrewRow) {
         <footer>
           <button class="small" type="button" @click="editing = { crew: c }">Edit</button>
           <button class="small" :class="{ danger: c.active }" type="button" @click="setActive(c, !c.active)">{{ c.active ? 'Deactivate' : 'Reactivate' }}</button>
+          <button class="small danger" type="button" title="Only a crew that was never booked can be deleted" @click="remove(c)">Delete</button>
         </footer>
       </article>
     </div>

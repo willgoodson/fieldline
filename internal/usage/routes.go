@@ -61,6 +61,13 @@ func Register(rt *httpx.Router, a *app.App) {
 		return httpx.JSON(w, status, ViewOfCode(c))
 	}, config)
 
+	rt.Delete("/usage-codes/{code}", func(w http.ResponseWriter, r *http.Request) error {
+		if err := DeleteCode(r.Context(), pool, r.PathValue("code")); err != nil {
+			return err
+		}
+		return httpx.NoContent(w)
+	}, config)
+
 	rt.Post("/jobs/{id}/usage", func(w http.ResponseWriter, r *http.Request) error {
 		var in RecordInput
 		if err := httpx.Bind(r, &in); err != nil {

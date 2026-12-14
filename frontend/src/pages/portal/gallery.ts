@@ -48,7 +48,7 @@ export const isPhoto = (a: Attachment): boolean => a.kind === 'photo' && isImage
 /** Stored photos (oldest first, the order they were taken) as grid items. `mine` says whether this login may delete it. */
 export function storedPhotos(atts: Attachment[], me: Me): EvidenceItem[] {
   return atts.filter(isPhoto).map((a) => ({
-    id: a.id, filename: a.filename, contentType: a.contentType, kind: a.kind, tags: a.tags ?? [], capturedAt: a.capturedAt, createdAt: a.createdAt,
+    id: a.id, filename: a.filename, contentType: a.contentType, sizeBytes: a.sizeBytes, kind: a.kind, tags: a.tags ?? [], capturedAt: a.capturedAt, createdAt: a.createdAt,
     mine: a.uploadedBy === me.clientId, queued: false,
   }));
 }
@@ -59,7 +59,7 @@ export function queuedPhotos(queued: QueuedUpload[]): { items: EvidenceItem[]; r
   const items = queued.filter((u) => u.kind === 'photo' && (u.type ?? '').startsWith('image/')).map((u): EvidenceItem => {
     const url = URL.createObjectURL(u.blob);
     urls.push(url);
-    return { id: u.id, url, filename: u.name, contentType: u.type, kind: 'photo', tags: u.tag ? [u.tag] : [], capturedAt: u.capturedAt, mine: true, queued: true };
+    return { id: u.id, url, filename: u.name, contentType: u.type, sizeBytes: u.blob.size, kind: 'photo', tags: u.tag ? [u.tag] : [], capturedAt: u.capturedAt, mine: true, queued: true };
   });
   return { items, release: () => { for (const u of urls) URL.revokeObjectURL(u); } };
 }

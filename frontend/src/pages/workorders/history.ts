@@ -19,13 +19,18 @@ export function describeEvent(e: JobEvent): string {
     case 'assignment.updated': return `Booking ${d.assignment ? humanize(d.assignment.status) : 'changed'}`;
     case 'form.submitted': return `Form submitted: ${humanize(d.submission?.templateKey ?? '')}`;
     case 'attachment.added': return `File added: ${d.attachment?.filename ?? ''}`;
-    case 'attachment.deleted': return `File removed: ${d.attachment?.filename ?? ''}`;
+    case 'attachment.deleted': return `File removed: ${d.filename ?? d.attachment?.filename ?? ''}`;
     case 'usage.recorded': return `Time & materials recorded: ${humanize(d.usage?.code ?? '')}`;
     case 'usage.approved': return `Time & materials approved: ${humanize(d.usage?.code ?? '')}`;
     case 'usage.rejected': return `Time & materials rejected: ${humanize(d.usage?.code ?? '')}`;
     case 'job.sla_breached': return 'SLA breached';
     case 'job.notified': return `Alert sent: ${d.message ?? ''}`;
     case 'job.sent': return `Sent to ${humanize(d.target ?? '')}`;
+    case 'usage.updated': return `Time & materials ${d.resubmitted ? 'fixed and resubmitted' : 'edited'}: ${humanize(d.usage?.code ?? '')}`;
+    case 'usage.deleted': return `Time & materials deleted: ${humanize(d.usage?.code ?? '')}`;
+    case 'job.external_ref_unlinked': return `Unlinked ${d.externalRef?.system}:${d.externalRef?.externalId}`;
+    case 'job.dependency_added': return `Now waits for another job`;
+    case 'job.dependency_removed': return `No longer waits for another job`;
     case 'job.external_ref_linked': return `Linked ${d.externalRef?.system}:${d.externalRef?.externalId}`;
     default: return cap(humanize(e.type.replace('.', ' ')));
   }

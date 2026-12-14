@@ -10,7 +10,7 @@
 // phone with queued work keeps it across the update.
 import { reactive } from 'vue';
 import { api, type Body } from '@/shared/api';
-import { ApiError } from '@/shared/problem';
+import { sendBytes } from '@/shared/upload';
 
 const OUTBOX = 'jms.field.outbox';
 const REJECTED = 'jms.field.rejected';
@@ -294,7 +294,7 @@ export async function discardUpload(id: string): Promise<void> {
   emit();
 }
 
-/** Presign with the API, PUT the bytes straight to storage, then confirm. Throws on failure. */
+/** Ask the API where to upload, PUT the bytes there (S3 or this server), then confirm. Throws on failure. */
 export async function uploadNow(
   jobId: string, file: File, kind: string, tag: string,
   capturedAt = new Date(file.lastModified || Date.now()).toISOString(), location: GeoPoint | null = null,
@@ -304,8 +304,7 @@ export async function uploadNow(
   const { data } = await api.post('/jobs/{id}/attachments', {
     path: { id: jobId }, body: body as unknown as Body<'/jobs/{id}/attachments', 'post'>, headers: { 'idempotency-key': crypto.randomUUID() },
   });
-  const put = await fetch(data.upload.url, { method: 'PUT', headers: data.upload.headers as Record<string, string>, body: file });
-  if (!put.ok) throw new ApiError(put.status, null, `storage refused the upload (${put.status})`);
+  await sendBytes(data.upload, file); // a presigned storage URL or this server's own upload URL: same call
   await api.post('/attachments/{id}/complete', { path: { id: data.attachment.id } });
   markReachable(true);
   return data.attachment;

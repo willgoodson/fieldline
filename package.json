@@ -20,8 +20,6 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "go:build": "npm run fe:build && go build -o bin/fieldline ./cmd/fieldline",
-    "demo": "tsx --env-file-if-exists=.env scripts/demo.ts",
-    "mock-systems": "tsx --env-file-if-exists=.env scripts/mock-systems.ts",
     "fe:install": "npm --prefix frontend ci",
     "fe:dev": "npm --prefix frontend run dev",
     "fe:build": "npm --prefix frontend run build",
@@ -32,7 +30,6 @@
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "pg": "^8.23.1",
-    "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }

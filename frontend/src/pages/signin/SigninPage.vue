@@ -1,11 +1,11 @@
 <script setup lang="ts">
-// Sign-in page: a one-time code from an admin (the link they send fills it in), or a client ID and secret.
+// Sign-in page: login name and password, a one-time code from an admin (the link they send fills it in), or a client ID and secret.
 // Afterwards it goes back to the page that sent you here, or to the right page for your role.
 import { onMounted, ref } from 'vue';
 import { api } from '@/shared/api';
 import ThemeToggle from '@/shared/components/ThemeToggle.vue';
 import { ApiError } from '@/shared/problem';
-import { accessToken, login, loginWithCode } from '@/shared/session';
+import { accessToken, login, loginWithCode, loginWithPassword } from '@/shared/session';
 
 const HOME_BY_ROLE: Record<string, string> = { technician: '/portal/', contractor: '/portal/', dispatcher: '/board/', department_lead: '/board/', admin: '/admin/' };
 
@@ -25,6 +25,12 @@ async function goOn() {
 const fromLink = new URLSearchParams(location.hash.slice(1)).get('code');
 if (fromLink) history.replaceState(null, '', location.pathname + location.search);
 
+const loginName = ref('');
+const password = ref('');
+const passwordRemember = ref(true);
+const passwordError = ref('');
+const passwordBusy = ref(false);
+const nameInput = ref<HTMLInputElement | null>(null);
 const code = ref(fromLink ? fromLink.toUpperCase() : '');
 const deviceLabel = ref('');
 const codeRemember = ref(true);
@@ -60,6 +66,13 @@ async function submit(busy: { value: boolean }, error: { value: string }, signIn
   }
 }
 
+const submitPassword = () => submit(passwordBusy, passwordError, async () => {
+  try {
+    await loginWithPassword(loginName.value.trim(), password.value, { remember: passwordRemember.value });
+  } finally {
+    password.value = '';
+  }
+});
 const submitCode = () => submit(codeBusy, codeError, () => loginWithCode(code.value.trim(), { remember: codeRemember.value, deviceLabel: deviceLabel.value.trim() || undefined }));
 const submitSecret = () => submit(secretBusy, secretError, async () => {
   await login(clientId.value.trim(), clientSecret.value, { remember: secretRemember.value });
@@ -67,7 +80,7 @@ const submitSecret = () => submit(secretBusy, secretError, async () => {
 });
 
 onMounted(() => {
-  if (fromLink) deviceInput.value?.focus(); else codeInput.value?.focus();
+  if (fromLink) deviceInput.value?.focus(); else nameInput.value?.focus();
   // Already signed in on this device (and no new code to use): say so, with a way on.
   if (accessToken() && !fromLink) {
     api.get('/me').then(({ data: me }) => { alreadyAs.value = { name: me.name, href: homeFor(me.role) }; })
@@ -82,8 +95,18 @@ onMounted(() => {
     <div class="login-card signin">
       <h1>Sign in</h1>
 
-      <form id="code-form" class="signin-form" @submit.prevent="submitCode">
-        <p class="muted">Enter the sign-in code your admin gave you. It works once, on this device.</p>
+      <form id="password-form" class="signin-form" @submit.prevent="submitPassword">
+        <label>Login name
+          <input ref="nameInput" v-model="loginName" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        </label>
+        <label>Password <input v-model="password" name="password" type="password" autocomplete="current-password" required></label>
+        <label class="inline"><input v-model="passwordRemember" type="checkbox" name="remember"> Keep me signed in on this device</label>
+        <p id="password-error" class="error" role="alert">{{ passwordError }}</p>
+        <button type="submit" class="primary" :disabled="passwordBusy">Sign in</button>
+      </form>
+
+      <form id="code-form" class="signin-form separated" @submit.prevent="submitCode">
+        <p class="muted">Or enter the sign-in code your admin gave you. It works once, on this device.</p>
         <label>Sign-in code
           <input
             ref="codeInput" v-model="code" name="code" class="code-input" autocomplete="one-time-code" autocapitalize="characters"
@@ -95,7 +118,7 @@ onMounted(() => {
         </label>
         <label class="inline"><input v-model="codeRemember" type="checkbox" name="remember"> Keep me signed in on this device</label>
         <p id="code-error" class="error" role="alert">{{ codeError }}</p>
-        <button type="submit" class="primary" :disabled="codeBusy">Sign in with code</button>
+        <button type="submit" :disabled="codeBusy">Sign in with code</button>
       </form>
 
       <details id="secret-box">

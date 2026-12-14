@@ -594,6 +594,35 @@ func LinkExternalRef(ctx context.Context, c Ctx, jobID string, ref ExternalRefIn
 	})
 }
 
+// UnlinkExternalRef removes a link to an external record from a job (a link made by mistake, or to a record that no
+// longer applies). Linking it again later is fine.
+func UnlinkExternalRef(ctx context.Context, c Ctx, jobID, system, externalID string) (*Row, error) {
+	return db.InTx(ctx, c.DB, func(tx pgx.Tx) (*Row, error) {
+		job, err := lockJob(ctx, tx, jobID, c.Principal)
+		if err != nil {
+			return nil, err
+		}
+		if err := AssertMayChangeJob(ctx, tx, c.Principal, job, "unlink it from another system"); err != nil {
+			return nil, err
+		}
+		tag, err := tx.Exec(ctx, "DELETE FROM job_external_refs WHERE job_id = $1 AND system = $2 AND external_id = $3", jobID, system, externalID)
+		if err != nil {
+			return nil, err
+		}
+		if tag.RowsAffected() == 0 {
+			return nil, httpx.NotFound(fmt.Sprintf("External record %s:%s on this job", system, externalID))
+		}
+		if err := bumpVersion(ctx, tx, jobID); err != nil {
+			return nil, err
+		}
+		job, err = FetchJob(ctx, tx, jobID, nil)
+		if err != nil {
+			return nil, err
+		}
+		return job, c.emit(ctx, tx, "job.external_ref_unlinked", jobID, map[string]any{"job": View(job), "externalRef": map[string]any{"system": system, "externalId": externalID}})
+	})
+}
+
 // RefreshExternalSnapshot refreshes the cached copy of an external record (a GIS feature, say) on the job it is
 // linked to. Returns nil when no job links to it.
 func RefreshExternalSnapshot(ctx context.Context, c Ctx, system, externalID string, snapshot any) (*Row, error) {

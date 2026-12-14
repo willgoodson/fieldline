@@ -5,3 +5,4 @@
 .signin details { border-top: 1px solid var(--line); padding-top: 12px; }
 .signin details summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-bottom: 10px; }
 .signin button { width: 100%; }
+.signin .separated { border-top: 1px solid var(--line); padding-top: 12px; }

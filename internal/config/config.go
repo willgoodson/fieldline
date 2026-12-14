@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 )
 
 // Port range services may bind in (local policy).
@@ -26,12 +27,28 @@ type Config struct {
 	LogLevel       string
 	// TestHooks enables the /_test/* endpoints (JMS_TEST_HOOKS=1). Never set it in production.
 	TestHooks bool
-	// Storage is nil when S3_ENDPOINT or S3_BUCKET is unset (attachment endpoints then answer 503).
-	Storage *Storage
+	// Storage is the initial file storage, from the environment. Admins change it afterwards in /ops/ (it is then
+	// kept in the database and these values are only used the first time).
+	Storage Storage
 }
 
-// Storage mirrors storageConfigFromEnv in src/attachments/storage.ts.
+// Storage is the initial file storage configuration.
 type Storage struct {
+	// Backend is "local", "s3" or "ftp". Empty means: s3 when S3_ENDPOINT and S3_BUCKET are set, else local.
+	Backend string
+	// FilesDir is where the local back-end keeps files (FIELDLINE_FILES_DIR).
+	FilesDir string
+	// S3 is set when S3_ENDPOINT and S3_BUCKET are both set.
+	S3 *S3
+	// FTP is set when FTP_HOST is set.
+	FTP *FTP
+	// PublicURL makes the server's own upload and download URLs absolute (FIELDLINE_PUBLIC_URL); otherwise they are
+	// root-relative.
+	PublicURL string
+}
+
+// S3 is an S3-compatible bucket.
+type S3 struct {
 	Endpoint        string
 	PublicEndpoint  string
 	Region          string
@@ -40,6 +57,18 @@ type Storage struct {
 	SecretAccessKey string
 	ForcePathStyle  bool
 	PresignSeconds  int
+}
+
+// FTP is an FTP or FTPS server.
+type FTP struct {
+	Host     string
+	Port     int
+	User     string
+	Password string
+	Dir      string
+	// TLS is "none", "explicit" (FTPS, AUTH TLS) or "implicit" (FTPS on a TLS port).
+	TLS        string
+	SkipVerify bool
 }
 
 // Getenv looks up a variable; os.LookupEnv in production, a map in tests.
@@ -118,24 +147,55 @@ func Load(env Getenv) (*Config, error) {
 	return c, err
 }
 
-func storageFromEnv(env Getenv) (*Storage, error) {
+func storageFromEnv(env Getenv) (Storage, error) {
+	st := Storage{
+		Backend:   strings.ToLower(get(env, "FIELDLINE_STORAGE", "")),
+		FilesDir:  get(env, "FIELDLINE_FILES_DIR", "./data/files"),
+		PublicURL: strings.TrimRight(get(env, "FIELDLINE_PUBLIC_URL", ""), "/"),
+	}
+	switch st.Backend {
+	case "", "local", "s3", "ftp":
+	default:
+		return st, fmt.Errorf("FIELDLINE_STORAGE must be local, s3 or ftp, got %q", st.Backend)
+	}
 	endpoint, _ := env("S3_ENDPOINT")
 	bucket, _ := env("S3_BUCKET")
-	if endpoint == "" || bucket == "" {
-		return nil, nil
+	if endpoint != "" && bucket != "" {
+		presign, err := number(env, "S3_PRESIGN_SECONDS", "900")
+		if err != nil {
+			return st, err
+		}
+		st.S3 = &S3{
+			Endpoint:        endpoint,
+			PublicEndpoint:  get(env, "S3_PUBLIC_ENDPOINT", ""),
+			Region:          get(env, "S3_REGION", "us-east-1"),
+			Bucket:          bucket,
+			AccessKeyID:     get(env, "S3_ACCESS_KEY_ID", ""),
+			SecretAccessKey: get(env, "S3_SECRET_ACCESS_KEY", ""),
+			ForcePathStyle:  get(env, "S3_FORCE_PATH_STYLE", "true") == "true",
+			PresignSeconds:  int(presign),
+		}
 	}
-	presign, err := number(env, "S3_PRESIGN_SECONDS", "900")
-	if err != nil {
-		return nil, err
+	if host, _ := env("FTP_HOST"); host != "" {
+		port, err := number(env, "FTP_PORT", "21")
+		if err != nil {
+			return st, err
+		}
+		st.FTP = &FTP{
+			Host: host, Port: int(port), User: get(env, "FTP_USER", "anonymous"), Password: get(env, "FTP_PASSWORD", ""),
+			Dir: get(env, "FTP_DIR", "/"), TLS: strings.ToLower(get(env, "FTP_TLS", "none")), SkipVerify: get(env, "FTP_TLS_SKIP_VERIFY", "") == "true",
+		}
+		switch st.FTP.TLS {
+		case "none", "explicit", "implicit":
+		default:
+			return st, fmt.Errorf("FTP_TLS must be none, explicit or implicit, got %q", st.FTP.TLS)
+		}
 	}
-	return &Storage{
-		Endpoint:        endpoint,
-		PublicEndpoint:  get(env, "S3_PUBLIC_ENDPOINT", ""),
-		Region:          get(env, "S3_REGION", "us-east-1"),
-		Bucket:          bucket,
-		AccessKeyID:     get(env, "S3_ACCESS_KEY_ID", ""),
-		SecretAccessKey: get(env, "S3_SECRET_ACCESS_KEY", ""),
-		ForcePathStyle:  get(env, "S3_FORCE_PATH_STYLE", "true") == "true",
-		PresignSeconds:  int(presign),
-	}, nil
+	if st.Backend == "s3" && st.S3 == nil {
+		return st, fmt.Errorf("FIELDLINE_STORAGE=s3 needs S3_ENDPOINT and S3_BUCKET")
+	}
+	if st.Backend == "ftp" && st.FTP == nil {
+		return st, fmt.Errorf("FIELDLINE_STORAGE=ftp needs FTP_HOST")
+	}
+	return st, nil
 }

@@ -38,6 +38,19 @@ async function setActive(c: CodeRow, active: boolean) {
   } catch (err) { toast(describeError(err), 'err'); }
 }
 
+async function remove(c: CodeRow) {
+  if (!await confirmDialog({
+    title: `Delete ${c.code} (${c.name})?`,
+    message: 'Only a code nobody has recorded anything against can be deleted; otherwise deactivate it. This can\'t be undone.',
+    okLabel: 'Delete code', danger: true,
+  })) return;
+  try {
+    await api.delete('/usage-codes/{code}', { path: { code: c.code } });
+    toast(`${c.code} deleted`);
+    await load();
+  } catch (err) { toast(describeError(err), 'err'); }
+}
+
 async function saved(message: string) { dialog.value = null; toast(message); await load(); }
 async function applied(n: number) { importing.value = false; toast(`Imported ${n} code${n === 1 ? '' : 's'}`); await load(); }
 </script>
@@ -76,6 +89,7 @@ async function applied(n: number) { importing.value = false; toast(`Imported ${n
           <td class="row-actions">
             <button type="button" class="small" @click="dialog = { code: c }">Edit</button>
             <button type="button" class="small" :class="{ danger: c.active }" @click="setActive(c, !c.active)">{{ c.active ? 'Deactivate' : 'Activate' }}</button>
+            <button type="button" class="small danger" title="Only a code nothing has used can be deleted" @click="remove(c)">Delete</button>
           </td>
         </tr>
         <tr v-if="!shown.length"><td colspan="6" class="muted">{{ codes.length ? 'No code matches.' : 'No codes yet. Add one or import the ERP catalog.' }}</td></tr>

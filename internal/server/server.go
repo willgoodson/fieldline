@@ -19,6 +19,7 @@ import (
 	"github.com/willgoodson/fieldline/internal/projects"
 	"github.com/willgoodson/fieldline/internal/reports"
 	"github.com/willgoodson/fieldline/internal/scheduling"
+	"github.com/willgoodson/fieldline/internal/setup"
 	"github.com/willgoodson/fieldline/internal/sync"
 	"github.com/willgoodson/fieldline/internal/testhooks"
 	"github.com/willgoodson/fieldline/internal/usage"
@@ -39,6 +40,7 @@ func Handler(a *app.App) (http.Handler, error) {
 
 	registerPlatform(rt, a)
 	authSvc.Register(rt)
+	setup.Register(rt, a)
 	events.Register(rt, a)
 	jobs.Register(rt, a)
 	admin.Register(rt, a)

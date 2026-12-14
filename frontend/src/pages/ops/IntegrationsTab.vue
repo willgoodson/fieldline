@@ -82,6 +82,19 @@ async function rotate(integ: Integration) {
   } catch (err) { toast(describeError(err), 'err'); }
 }
 
+async function remove(integ: Integration) {
+  if (!await confirmDialog({
+    title: `Delete "${integ.name}"?`,
+    message: 'Only an integration that never received a message can be deleted; one with a message log has to be deactivated instead. The sender\'s URL and secret stop working. This can\'t be undone.',
+    okLabel: 'Delete integration', danger: true,
+  })) return;
+  try {
+    await api.delete('/integrations/{key}', { path: { key: integ.key } });
+    toast(`${integ.name} deleted`);
+    await load();
+  } catch (err) { toast(describeError(err), 'err'); }
+}
+
 async function setActive(integ: Integration, active: boolean) {
   if (!active && !await confirmDialog({
     title: `Deactivate "${integ.name}"?`, message: 'Its messages will be refused (401) until it is activated again.', okLabel: 'Deactivate', danger: true,
@@ -118,7 +131,7 @@ async function setActive(integ: Integration, active: boolean) {
         <p v-if="!current" class="muted pad">{{ loaded ? 'Nothing to show yet.' : 'Pick an integration.' }}</p>
         <IntegrationDetail
           v-else :integ="current" :adapter="adapterOf(current.adapter) ?? null" :stamp="stamp"
-          @edit="dialog = { integ: current }" @rotate="rotate(current)" @toggle="setActive(current, !current.active)" @changed="load"
+          @edit="dialog = { integ: current }" @rotate="rotate(current)" @toggle="setActive(current, !current.active)" @remove="remove(current)" @changed="load"
         />
       </div>
     </div>

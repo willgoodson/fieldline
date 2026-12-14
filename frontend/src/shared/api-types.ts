@@ -57,8 +57,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Get an access token (client credentials, refresh token or sign-in code)
-         * @description Form-encoded or JSON. `client_credentials`: credentials in the body or with HTTP Basic auth; `scope` optionally narrows the granted scopes; people (any role but service) also get a refresh token with `issue_refresh=true`. `urn:field-jms:sign-in-code`: redeem a one-time code from POST /clients/{id}/sign-in-codes (`code`, optional `device_label`); always returns a refresh token. `refresh_token`: rotates the refresh token (the old one stops working; reusing it signs that device out) and re-reads the person's scopes. Refresh tokens last JMS_REFRESH_TTL_DAYS from their last use.
+         * Get an access token (client credentials, password, refresh token or sign-in code)
+         * @description Form-encoded or JSON. `client_credentials`: credentials in the body or with HTTP Basic auth; `scope` optionally narrows the granted scopes; people (any role but service) also get a refresh token with `issue_refresh=true`. `urn:field-jms:sign-in-code`: redeem a one-time code from POST /clients/{id}/sign-in-codes (`code`, optional `device_label`); always returns a refresh token. `password`: a person's `username` (login name) and `password`; always returns a refresh token; rate-limited per IP address like sign-in codes. `refresh_token`: rotates the refresh token (the old one stops working; reusing it signs that device out) and re-reads the person's scopes. Refresh tokens last JMS_REFRESH_TTL_DAYS from their last use.
          */
         post: {
             parameters: {
@@ -70,7 +70,7 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        grant_type: "client_credentials" | "refresh_token" | "urn:field-jms:sign-in-code";
+                        grant_type: "client_credentials" | "refresh_token" | "urn:field-jms:sign-in-code" | "password";
                         client_id?: string;
                         client_secret?: string;
                         scope?: string;
@@ -80,6 +80,10 @@ export interface paths {
                         code?: string;
                         /** @description Name for this device in the list of signed-in devices */
                         device_label?: string;
+                        /** @description password grant: the person's login name */
+                        username?: string;
+                        /** @description password grant: the person's password */
+                        password?: string;
                     };
                 };
             };
@@ -4487,6 +4491,10 @@ export interface paths {
                                 active: boolean;
                                 /** Format: date-time */
                                 createdAt: string;
+                                /** @description Lower-case name the person signs in with (with a password) */
+                                loginName: null | string;
+                                /** @description Whether a password is set */
+                                hasPassword: boolean;
                             }[];
                         };
                     };
@@ -4510,6 +4518,10 @@ export interface paths {
                         scopes: string[];
                         orgId?: null | string;
                         departments?: string[];
+                        /** @description Login name for password sign-in (people only); give it with `password` */
+                        loginName?: string;
+                        /** @description Password for password sign-in (people only), at least 10 characters; give it with `loginName` */
+                        password?: string;
                     };
                 };
             };
@@ -4531,6 +4543,10 @@ export interface paths {
                                 active: boolean;
                                 /** Format: date-time */
                                 createdAt: string;
+                                /** @description Lower-case name the person signs in with (with a password) */
+                                loginName: null | string;
+                                /** @description Whether a password is set */
+                                hasPassword: boolean;
                             };
                             secret: string;
                         };
@@ -4648,6 +4664,8 @@ export interface paths {
                         scopes?: string[];
                         departments?: string[];
                         orgId?: null | string;
+                        /** @description New login name; null removes the login name and the password with it */
+                        loginName?: null | string;
                     };
                 };
             };
@@ -4668,6 +4686,10 @@ export interface paths {
                             active: boolean;
                             /** Format: date-time */
                             createdAt: string;
+                            /** @description Lower-case name the person signs in with (with a password) */
+                            loginName: null | string;
+                            /** @description Whether a password is set */
+                            hasPassword: boolean;
                         };
                     };
                 };
@@ -4806,6 +4828,10 @@ export interface paths {
                                 active: boolean;
                                 /** Format: date-time */
                                 createdAt: string;
+                                /** @description Lower-case name the person signs in with (with a password) */
+                                loginName: null | string;
+                                /** @description Whether a password is set */
+                                hasPassword: boolean;
                             };
                             secret: string;
                         };
@@ -6974,7 +7000,102 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete a crew that was never booked
+         * @description Refused (409 crew_in_use) when bookings (any status) or time & materials entries point at it; deactivate it instead. Its members come off with it. Emits crew.deleted.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         /** Update a crew */
@@ -9580,7 +9701,7 @@ export interface paths {
         put?: never;
         /**
          * Start an upload: returns a presigned URL to PUT the file to
-         * @description 1) POST metadata here; 2) PUT the bytes to `upload.url` with the given headers (directly to object storage); 3) POST /attachments/{id}/complete. Only completed attachments count as evidence for workflow guards.
+         * @description 1) POST metadata here; 2) PUT the bytes to `upload.url` with the given headers; 3) POST /attachments/{id}/complete. `upload.via` says where the bytes go: "storage" is a presigned URL on the S3-compatible store, "server" is this server's own signed upload URL (local disk and FTP back-ends; no bearer token needed, valid 15 minutes). A relative `upload.url` is relative to the API origin. Clients do the same either way. Photos and documents are accepted (JPEG, PNG, WebP, GIF, TIFF, HEIC/HEIF, PDF, DOCX, XLSX, PPTX, DOC, XLS, CSV, text, KML/KMZ, DXF/DWG, ZIP), each with its own size limit (see GET /admin/storage `limits`); the content is checked against the declared type. Only completed attachments count as evidence for workflow guards.
          */
         post: {
             parameters: {
@@ -9643,6 +9764,8 @@ export interface paths {
                                 deletedAt: null | string;
                             };
                             upload: {
+                                /** @enum {string} */
+                                via: "storage" | "server";
                                 /** @enum {string} */
                                 method: "PUT";
                                 url: string;
@@ -11265,7 +11388,102 @@ export interface paths {
             };
         };
         post?: never;
-        delete?: never;
+        /**
+         * Delete a code nothing has used
+         * @description Refused (409 code_in_use) once any time & materials entry used it, even a deleted one; deactivate it instead.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    code: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -13359,7 +13577,102 @@ export interface paths {
             };
         };
         post?: never;
-        delete?: never;
+        /**
+         * Delete an integration that never received a message
+         * @description Refused (409 integration_in_use) once its message log has anything in it; deactivate it instead. Its service client is switched off with it.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -15396,6 +15709,883 @@ export interface paths {
                 };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/jobs/{id}/external-refs/{system}/{externalId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Unlink an external record from a job
+         * @description Removes the link (a mistaken one, or a record that no longer applies); linking it again later is fine. Bumps the job version and emits job.external_ref_unlinked. A technician who is not booked on the job cannot unlink.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    system: string;
+                    externalId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            /** @description Human-friendly number, e.g. JOB-2026-000042 */
+                            number: string;
+                            jobType: string;
+                            workflow: {
+                                key: string;
+                                version: number;
+                            };
+                            stage: {
+                                key: string;
+                                name: string;
+                                /** @enum {string} */
+                                category: "open" | "active" | "done" | "cancelled";
+                                department: null | string;
+                                /** Format: date-time */
+                                enteredAt: string;
+                                slaDueAt: null | string;
+                            };
+                            title: string;
+                            description: null | string;
+                            priority: "emergency" | "high" | "normal" | "low";
+                            location: null | {
+                                [key: string]: unknown;
+                            };
+                            address: null | {
+                                [key: string]: unknown;
+                            };
+                            parentId: null | string;
+                            assignedOrgId: null | string;
+                            customData: {
+                                [key: string]: unknown;
+                            };
+                            externalRefs: {
+                                system: string;
+                                externalId: string;
+                                snapshot: unknown;
+                                syncedAt: string;
+                            }[];
+                            onHold: boolean;
+                            openHoldTypes: string[];
+                            /** @description Optimistic-concurrency version; also returned as the ETag */
+                            version: number;
+                            createdBy: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                            closedAt: null | string;
+                            siteContact: null | {
+                                name: null | string;
+                                phone: null | string;
+                                notes: null | string;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/setup/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Does the system still need first-run setup?
+         * @description Public. `needsSetup` is true while no active admin exists; every page then sends the browser to /welcome/. `minPasswordLength` is what POST /setup asks of the first admin's password.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            needsSetup: boolean;
+                            minPasswordLength: number;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * First-run setup: name the organization and create the first admin
+         * @description Public, but only works while no active admin exists (see GET /setup/status); afterwards it answers 409 `already_set_up`. Concurrent requests are serialized by an advisory lock, so exactly one wins. Creates the internal organization, the first admin (all scopes; signs in with `loginName` and `password` at POST /oauth/token) and, unless `starterSet` is false, the fiber starter set (departments, job types, workflows, forms, usage codes).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        organizationName: string;
+                        displayName: string;
+                        /** @description 3 to 64 characters: letters, digits and . _ @ + - */
+                        loginName: string;
+                        /** @description At least 10 characters */
+                        password: string;
+                        /**
+                         * @description Also load the fiber starter set (default true)
+                         * @default true
+                         */
+                        starterSet?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            client: {
+                                id: string;
+                                name: string;
+                                role: string;
+                                scopes: string[];
+                                orgId: null | string;
+                                departments: string[];
+                                active: boolean;
+                                /** Format: date-time */
+                                createdAt: string;
+                                /** @description Lower-case name the person signs in with (with a password) */
+                                loginName: null | string;
+                                /** @description Whether a password is set */
+                                hasPassword: boolean;
+                            };
+                            organization: {
+                                id: string;
+                                name: string;
+                            };
+                            starterSet: boolean;
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{id}/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set or reset a person's password (and login name)
+         * @description Sets the password people sign in with at POST /oauth/token (grant_type=password). `loginName` is required the first time and optional after. Every sign-in session of that person ends. Service clients have no password.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description At least 10 characters */
+                        password: string;
+                        loginName?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            client: {
+                                id: string;
+                                name: string;
+                                role: string;
+                                scopes: string[];
+                                orgId: null | string;
+                                departments: string[];
+                                active: boolean;
+                                /** Format: date-time */
+                                createdAt: string;
+                                /** @description Lower-case name the person signs in with (with a password) */
+                                loginName: null | string;
+                                /** @description Whether a password is set */
+                                hasPassword: boolean;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/storage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * File storage settings
+         * @description Needs admin:config. Where attachments are stored (local disk, S3-compatible or FTP/FTPS) and each back-end's settings, credentials masked.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /**
+                             * @description Where new files go. Files already stored stay where they are and stay readable.
+                             * @enum {string}
+                             */
+                            active: "local" | "s3" | "ftp";
+                            local: {
+                                /** @description Directory on the server's disk. */
+                                dir: string;
+                            };
+                            s3: {
+                                configured: boolean;
+                                endpoint: string;
+                                /** @description Endpoint browsers use in presigned URLs, when it differs from `endpoint`. */
+                                publicEndpoint: string;
+                                region: string;
+                                bucket: string;
+                                /** @description Credential: always "********" when set, "" when not. Send "********" (or omit) to keep the stored value; "" clears it. */
+                                accessKeyId: string;
+                                /** @description Credential: always "********" when set, "" when not. Send "********" (or omit) to keep the stored value; "" clears it. */
+                                secretAccessKey: string;
+                                forcePathStyle: boolean;
+                                presignSeconds: number;
+                            };
+                            ftp: {
+                                configured: boolean;
+                                host: string;
+                                port: number;
+                                user: string;
+                                /** @description Credential: always "********" when set, "" when not. Send "********" (or omit) to keep the stored value; "" clears it. */
+                                password: string;
+                                dir: string;
+                                /** @enum {string} */
+                                tls: "none" | "explicit" | "implicit";
+                                skipVerify: boolean;
+                            };
+                            /** Format: date-time */
+                            updatedAt: string;
+                            updatedBy: null | string;
+                            maxUploadBytes: number;
+                            /** @description Accepted content types and the size limit of each. */
+                            limits: {
+                                contentType: string;
+                                maxBytes: number;
+                            }[];
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        /**
+         * Change file storage
+         * @description Needs admin:config. Picks the active back-end and edits settings. Credentials are encrypted at rest and never returned.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        active?: "local" | "s3" | "ftp";
+                        local?: {
+                            dir?: string;
+                        };
+                        s3?: {
+                            endpoint?: string;
+                            publicEndpoint?: string;
+                            region?: string;
+                            bucket?: string;
+                            accessKeyId?: string;
+                            secretAccessKey?: string;
+                            forcePathStyle?: boolean;
+                            presignSeconds?: number;
+                        };
+                        ftp?: {
+                            host?: string;
+                            port?: number;
+                            user?: string;
+                            password?: string;
+                            dir?: string;
+                            /** @enum {string} */
+                            tls?: "none" | "explicit" | "implicit";
+                            skipVerify?: boolean;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /**
+                             * @description Where new files go. Files already stored stay where they are and stay readable.
+                             * @enum {string}
+                             */
+                            active: "local" | "s3" | "ftp";
+                            local: {
+                                /** @description Directory on the server's disk. */
+                                dir: string;
+                            };
+                            s3: {
+                                configured: boolean;
+                                endpoint: string;
+                                /** @description Endpoint browsers use in presigned URLs, when it differs from `endpoint`. */
+                                publicEndpoint: string;
+                                region: string;
+                                bucket: string;
+                                /** @description Credential: always "********" when set, "" when not. Send "********" (or omit) to keep the stored value; "" clears it. */
+                                accessKeyId: string;
+                                /** @description Credential: always "********" when set, "" when not. Send "********" (or omit) to keep the stored value; "" clears it. */
+                                secretAccessKey: string;
+                                forcePathStyle: boolean;
+                                presignSeconds: number;
+                            };
+                            ftp: {
+                                configured: boolean;
+                                host: string;
+                                port: number;
+                                user: string;
+                                /** @description Credential: always "********" when set, "" when not. Send "********" (or omit) to keep the stored value; "" clears it. */
+                                password: string;
+                                dir: string;
+                                /** @enum {string} */
+                                tls: "none" | "explicit" | "implicit";
+                                skipVerify: boolean;
+                            };
+                            /** Format: date-time */
+                            updatedAt: string;
+                            updatedBy: null | string;
+                            maxUploadBytes: number;
+                            /** @description Accepted content types and the size limit of each. */
+                            limits: {
+                                contentType: string;
+                                maxBytes: number;
+                            }[];
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/storage/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test a storage back-end
+         * @description Needs admin:config. Writes, reads back and deletes a small file. `config` (optional) holds unsaved settings merged over the saved ones, so a form can be tested before saving. Always answers 200; `ok` says whether it worked.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        backend: "local" | "s3" | "ftp";
+                        config?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                            /** @enum {string} */
+                            backend: "local" | "s3" | "ftp";
+                            message: string;
+                            durationMs: number;
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;

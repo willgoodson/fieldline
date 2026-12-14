@@ -25,6 +25,8 @@ type Querier interface {
 const (
 	MigrationLock  int64 = 727001
 	EventWriteLock int64 = 727002
+	// SetupLock serializes first-run setup, so two requests cannot both create the first admin.
+	SetupLock int64 = 727010
 )
 
 // Open creates a pool (max 10 connections, like src/db/pool.ts) and checks the connection.

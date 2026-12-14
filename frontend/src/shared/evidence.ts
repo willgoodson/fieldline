@@ -16,6 +16,7 @@ export interface EvidenceItem {
   downloadUrl?: string | null;
   filename?: string;
   contentType?: string | null;
+  sizeBytes?: number;
   caption?: string | null;
   kind?: string;
   capturedAt?: string | null;

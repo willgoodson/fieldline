@@ -14,6 +14,7 @@ import { toast } from '@/shared/toast';
 import PriorityChip from './PriorityChip.vue';
 import BookingsSection from './sections/BookingsSection.vue';
 import ContactSection from './sections/ContactSection.vue';
+import DependenciesSection from './sections/DependenciesSection.vue';
 import DetailsSection from './sections/DetailsSection.vue';
 import EvidenceSection from './sections/EvidenceSection.vue';
 import HistorySection from './sections/HistorySection.vue';
@@ -153,17 +154,18 @@ async function copyLink() {
           <JobSection :job="data.job" :can="can" @changed="reload" />
           <DetailsSection :job="data.job" :jt="data.jt" :can="can" @changed="reload" />
           <TasksSection :job="data.job" :can="can" @changed="reload" />
-          <EvidenceSection :attachments="data.attachments" :forms="data.forms" />
-          <UsageSection :usage="data.usage" :can="can" @changed="reload" />
+          <EvidenceSection :job-id="data.job.id" :job-type="data.job.jobType" :attachments="data.attachments" :forms="data.forms" :can="can" :closed="data.job.stage.category === 'cancelled'" @changed="reload" />
+          <UsageSection :job-id="data.job.id" :usage="data.usage" :can="can" :closed="data.job.stage.category === 'cancelled'" @changed="reload" />
           <section class="card-section notes-section" aria-label="Notes"><NotesThread :job-id="data.job.id" :me="me" /></section>
           <HistorySection :events="data.history" />
         </div>
         <aside class="job-side">
           <HoldsSection :job="data.job" :can="can" @changed="reload" />
-          <BookingsSection :job-id="data.job.id" :assignments="data.assignments" />
+          <BookingsSection :job-id="data.job.id" :assignments="data.assignments" :can="can" @changed="reload" />
           <ContactSection :contact="data.job.siteContact" />
-          <RefsSection :refs="data.job.externalRefs" />
-          <RelatedSection :job="data.job" :parent="data.parent" :children="data.children" />
+          <RefsSection :job="data.job" :can="can" @changed="reload" />
+          <RelatedSection :job="data.job" :parent="data.parent" :children="data.children" :can="can" @changed="reload" />
+          <DependenciesSection :job="data.job" :can="can" />
         </aside>
       </div>
       <WorkOrderPrint :job="data.job" :jt="data.jt" :assignments="data.assignments" />

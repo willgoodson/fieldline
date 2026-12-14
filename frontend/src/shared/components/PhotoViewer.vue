@@ -3,7 +3,7 @@
 // where it was. Images show full size; other files show a file chip with an "Open file" link.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { extOf, isImage, itemLabel, urlFor, type EvidenceItem } from '../evidence';
-import { cap, fmtDateTime, humanize } from '../format';
+import { cap, fmtBytes, fmtDateTime, humanize, typeLabel } from '../format';
 
 const props = defineProps<{
   list: EvidenceItem[];
@@ -25,6 +25,8 @@ const item = computed(() => props.list[i.value] as EvidenceItem);
 const label = computed(() => itemLabel(item.value, 'File'));
 const info = computed(() => [
   item.value.kind ? cap(humanize(item.value.kind)) : null,
+  typeLabel(item.value.contentType) || null,
+  item.value.sizeBytes !== undefined ? fmtBytes(item.value.sizeBytes) : null,
   item.value.capturedAt ? `taken ${fmtDateTime(item.value.capturedAt)}` : item.value.createdAt ? `added ${fmtDateTime(item.value.createdAt)}` : null,
   item.value.tags?.length ? item.value.tags.map(humanize).join(', ') : null,
   item.value.queued ? 'Saved on this phone, waiting for signal' : null,
@@ -84,7 +86,7 @@ onBeforeUnmount(() => {
     <div ref="root" class="ev-viewer" role="dialog" aria-modal="true" aria-labelledby="ev-viewer-title" tabindex="-1">
       <header>
         <span id="ev-viewer-title" class="ev-title">{{ label }}</span>
-        <a v-if="url" :href="url" target="_blank" rel="noopener">Open file</a>
+        <a v-if="url" :href="url" target="_blank" rel="noopener" :download="item.filename || undefined">{{ isImage(item) ? 'Open file' : 'Open or download' }}</a>
         <button ref="closeBtn" type="button" @click="emit('close')">Close viewer</button>
       </header>
       <div style="display: grid; grid-template-rows: 1fr auto; min-height: 0">
@@ -98,7 +100,7 @@ onBeforeUnmount(() => {
       </div>
       <footer>
         <button type="button" :disabled="list.length < 2" @click="go(-1)">‹ Previous</button>
-        <button v-if="remove && item.mine" type="button" class="danger" @click="removeCurrent">{{ item.queued ? 'Remove from phone' : 'Delete photo' }}</button>
+        <button v-if="remove && item.mine" type="button" class="danger" @click="removeCurrent">{{ item.queued ? 'Remove from phone' : item.kind === 'photo' ? 'Delete photo' : 'Delete document' }}</button>
         <span class="muted">{{ i + 1 }} of {{ list.length }}</span>
         <button type="button" :disabled="list.length < 2" @click="go(1)">Next ›</button>
       </footer>

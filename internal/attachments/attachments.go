@@ -1,11 +1,12 @@
-// Package attachments is the attachments module (src/attachments): presigned uploads straight to object storage,
-// completion checks, soft deletes, and the stored attachments that workflow guards count as evidence.
+// Package attachments is the attachments module: uploads (presigned to S3, or through the server for local disk and
+// FTP), completion checks, soft deletes, and the stored attachments that workflow guards count as evidence.
 package attachments
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"regexp"
 	"strings"
 	"time"
@@ -21,19 +22,6 @@ import (
 	"github.com/willgoodson/fieldline/internal/workflow"
 )
 
-// MaxAttachmentBytes is the largest upload accepted.
-const MaxAttachmentBytes = 100 * 1024 * 1024
-
-// Field evidence formats: photos, documents, drawings, KML/KMZ, CAD, spreadsheets.
-var allowedTypes = map[string]bool{
-	"image/jpeg": true, "image/png": true, "image/webp": true, "image/heic": true, "image/heif": true, "image/tiff": true,
-	"application/pdf": true, "text/csv": true, "text/plain": true,
-	"application/vnd.google-earth.kml+xml": true, "application/vnd.google-earth.kmz": true,
-	"image/vnd.dxf": true, "application/dxf": true, "image/vnd.dwg": true, "application/acad": true,
-	"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": true,
-	"application/zip": true,
-}
-
 // Row is an attachments row.
 type Row struct {
 	ID               string
@@ -43,6 +31,7 @@ type Row struct {
 	ContentType      string
 	SizeBytes        int64
 	StorageKey       string
+	StorageBackend   string
 	Status           string
 	Tags             []string
 	Caption          *string
@@ -93,12 +82,12 @@ func ViewOf(a *Row) View {
 		StoredAt: httpx.ISOTimePtr(a.StoredAt), DeletedAt: httpx.ISOTimePtr(a.DeletedAt)}
 }
 
-const selectSQL = `SELECT a.id, a.job_id, a.kind, a.filename, a.content_type, a.size_bytes, a.storage_key, a.status, a.tags, a.caption,
+const selectSQL = `SELECT a.id, a.job_id, a.kind, a.filename, a.content_type, a.size_bytes, a.storage_key, a.storage_backend, a.status, a.tags, a.caption,
   ST_AsGeoJSON(a.location)::jsonb, a.captured_at, a.stage, a.form_submission_id, a.uploaded_by, a.created_at, a.stored_at, a.deleted_at FROM attachments a`
 
 func scan(s interface{ Scan(dest ...any) error }) (*Row, error) {
 	var a Row
-	if err := s.Scan(&a.ID, &a.JobID, &a.Kind, &a.Filename, &a.ContentType, &a.SizeBytes, &a.StorageKey, &a.Status, &a.Tags, &a.Caption,
+	if err := s.Scan(&a.ID, &a.JobID, &a.Kind, &a.Filename, &a.ContentType, &a.SizeBytes, &a.StorageKey, &a.StorageBackend, &a.Status, &a.Tags, &a.Caption,
 		&a.Location, &a.CapturedAt, &a.Stage, &a.FormSubmissionID, &a.UploadedBy, &a.CreatedAt, &a.StoredAt, &a.DeletedAt); err != nil {
 		return nil, err
 	}
@@ -106,14 +95,6 @@ func scan(s interface{ Scan(dest ...any) error }) (*Row, error) {
 		a.Location = nil
 	}
 	return &a, nil
-}
-
-// RequireStore is the 503 when no object storage is configured.
-func RequireStore(s *storage.Store) (*storage.Store, error) {
-	if s == nil {
-		return nil, httpx.New(503, "storage_unavailable", "Attachment storage is not configured on this server")
-	}
-	return s, nil
 }
 
 var unsafeName = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
@@ -143,8 +124,10 @@ type NewInput struct {
 	FormSubmissionID *string         `json:"formSubmissionId"`
 }
 
-// Upload is the presigned PUT a client uploads the bytes to.
+// Upload is where and how a client uploads the bytes: a presigned PUT to S3 (via "storage") or a PUT to this server
+// (via "server"). Either way: PUT the file to url with these headers, then complete.
 type Upload struct {
+	Via       string            `json:"via"`
 	Method    string            `json:"method"`
 	URL       string            `json:"url"`
 	Headers   map[string]string `json:"headers"`
@@ -152,16 +135,17 @@ type Upload struct {
 }
 
 // StartUpload is step 1 of an upload: records a pending attachment and returns a presigned PUT URL.
-func StartUpload(ctx context.Context, c jobs.Ctx, store *storage.Store, jobID string, in NewInput) (*Row, *Upload, error) {
+func StartUpload(ctx context.Context, c jobs.Ctx, m *storage.Manager, jobID string, in NewInput) (*Row, *Upload, error) {
 	contentType := strings.TrimSpace(strings.SplitN(strings.ToLower(in.ContentType), ";", 2)[0])
-	if !allowedTypes[contentType] {
+	ft, ok := storage.Types[contentType]
+	if !ok {
 		return nil, nil, httpx.Unprocessable("unsupported_content_type", fmt.Sprintf("content type '%s' is not accepted", contentType))
 	}
 	if in.Kind == "photo" && !strings.HasPrefix(contentType, "image/") {
 		return nil, nil, httpx.Unprocessable("unsupported_content_type", "photos must be images")
 	}
-	if in.SizeBytes > MaxAttachmentBytes {
-		return nil, nil, httpx.Unprocessable("too_large", fmt.Sprintf("attachments are limited to %d bytes", MaxAttachmentBytes))
+	if in.SizeBytes > ft.MaxBytes {
+		return nil, nil, httpx.Unprocessable("too_large", fmt.Sprintf("%s files are limited to %d bytes", contentType, ft.MaxBytes))
 	}
 	var locText *string
 	if len(in.Location) > 0 && string(in.Location) != "null" {
@@ -210,28 +194,38 @@ func StartUpload(ctx context.Context, c jobs.Ctx, store *storage.Store, jobID st
 	if tags == nil {
 		tags = []string{}
 	}
-	id := ids.New("att")
-	key := fmt.Sprintf("jobs/%s/%s/%s", jobID, id, safeName(in.Filename))
-	if _, err := c.DB.Exec(ctx, `INSERT INTO attachments (id, job_id, kind, filename, content_type, size_bytes, storage_key, status, tags, caption, location, captured_at, stage, form_submission_id, uploaded_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', $8, $9,
-             CASE WHEN $10::text IS NULL THEN NULL ELSE ST_SetSRID(ST_GeomFromGeoJSON($10::text), 4326) END, $11, $12, $13, $14)`,
-		id, jobID, in.Kind, in.Filename, contentType, in.SizeBytes, key, tags, in.Caption, locText, captured, job.Stage, formID, c.Principal.ClientID); err != nil {
-		return nil, nil, err
-	}
-	url, err := store.PresignPut(ctx, key, contentType)
+	kind, backend, err := m.Active(ctx)
 	if err != nil {
 		return nil, nil, err
+	}
+	id := ids.New("att")
+	key := fmt.Sprintf("jobs/%s/%s/%s", jobID, id, safeName(in.Filename))
+	if _, err := c.DB.Exec(ctx, `INSERT INTO attachments (id, job_id, kind, filename, content_type, size_bytes, storage_key, storage_backend, status, tags, caption, location, captured_at, stage, form_submission_id, uploaded_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $15, 'pending', $8, $9,
+             CASE WHEN $10::text IS NULL THEN NULL ELSE ST_SetSRID(ST_GeomFromGeoJSON($10::text), 4326) END, $11, $12, $13, $14)`,
+		id, jobID, in.Kind, in.Filename, contentType, in.SizeBytes, key, tags, in.Caption, locText, captured, job.Stage, formID, c.Principal.ClientID, kind); err != nil {
+		return nil, nil, err
+	}
+	up := &Upload{Headers: map[string]string{"content-type": contentType}}
+	if p, ok := backend.(storage.Presigner); ok {
+		url, ttl, err := p.PresignPut(ctx, key, contentType)
+		if err != nil {
+			return nil, nil, err
+		}
+		up.Via, up.Method, up.URL, up.ExpiresAt = "storage", "PUT", url, httpx.ISOTime(time.Now().Add(ttl))
+	} else {
+		url, exp := m.UploadURL(storage.Claims{Backend: kind, Key: key, Type: contentType, Size: in.SizeBytes})
+		up.Via, up.Method, up.URL, up.ExpiresAt = "server", "PUT", url, httpx.ISOTime(exp)
 	}
 	a, err := Get(ctx, c.DB, id, c.Principal)
 	if err != nil {
 		return nil, nil, err
 	}
-	return a, &Upload{Method: "PUT", URL: url, Headers: map[string]string{"content-type": contentType},
-		ExpiresAt: httpx.ISOTime(time.Now().Add(time.Duration(store.PresignSeconds()) * time.Second))}, nil
+	return a, up, nil
 }
 
 // CompleteUpload is step 2: after the client PUTs the bytes, the server checks the object and marks it stored.
-func CompleteUpload(ctx context.Context, c jobs.Ctx, store *storage.Store, id string) (*Row, error) {
+func CompleteUpload(ctx context.Context, c jobs.Ctx, m *storage.Manager, id string) (*Row, error) {
 	cur, err := Get(ctx, c.DB, id, c.Principal)
 	if err != nil {
 		return nil, err
@@ -245,7 +239,11 @@ func CompleteUpload(ctx context.Context, c jobs.Ctx, store *storage.Store, id st
 	if cur.UploadedBy != c.Principal.ClientID && c.Principal.Role != "admin" {
 		return nil, httpx.Forbidden("only the uploader can complete an upload")
 	}
-	head, err := store.Head(ctx, cur.StorageKey)
+	store, err := m.Backend(ctx, cur.StorageBackend)
+	if err != nil {
+		return nil, err
+	}
+	head, err := store.Stat(ctx, cur.StorageKey)
 	if err != nil {
 		return nil, err
 	}
@@ -255,6 +253,13 @@ func CompleteUpload(ctx context.Context, c jobs.Ctx, store *storage.Store, id st
 	if head.Size != cur.SizeBytes {
 		_ = store.Remove(ctx, cur.StorageKey)
 		return nil, httpx.Unprocessable("size_mismatch", fmt.Sprintf("uploaded %d bytes but declared %d; upload again", head.Size, cur.SizeBytes))
+	}
+	if _, direct := store.(storage.Presigner); direct {
+		// The server never saw these bytes (they went straight to the bucket), so check them against the declared type now.
+		if err := checkStored(ctx, store, cur); err != nil {
+			_ = store.Remove(ctx, cur.StorageKey)
+			return nil, err
+		}
 	}
 	return db.InTx(ctx, c.DB, func(tx pgx.Tx) (*Row, error) {
 		tag, err := tx.Exec(ctx, `UPDATE attachments SET status = 'stored', stored_at = now() WHERE id = $1 AND status = 'pending'`, id)
@@ -351,26 +356,58 @@ func Delete(ctx context.Context, c jobs.Ctx, id string) error {
 }
 
 // PurgeStalePending removes uploads that were started but never completed.
-func PurgeStalePending(ctx context.Context, q db.Querier, store *storage.Store, olderThanHours int) (int, error) {
-	rows, err := q.Query(ctx, `DELETE FROM attachments WHERE status = 'pending' AND created_at < now() - make_interval(hours => $1) RETURNING id, storage_key`, olderThanHours)
+func PurgeStalePending(ctx context.Context, q db.Querier, m *storage.Manager, olderThanHours int) (int, error) {
+	rows, err := q.Query(ctx, `DELETE FROM attachments WHERE status = 'pending' AND created_at < now() - make_interval(hours => $1) RETURNING id, storage_key, storage_backend`, olderThanHours)
 	if err != nil {
 		return 0, err
 	}
-	var keys []string
+	type obj struct{ backend, key string }
+	var keys []obj
 	for rows.Next() {
-		var id, key string
-		if err := rows.Scan(&id, &key); err != nil {
+		var id, key, backend string
+		if err := rows.Scan(&id, &key, &backend); err != nil {
 			rows.Close()
 			return 0, err
 		}
-		keys = append(keys, key)
+		keys = append(keys, obj{backend, key})
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return 0, err
 	}
 	for _, k := range keys {
-		_ = store.Remove(ctx, k)
+		if b, err := m.Backend(ctx, k.backend); err == nil {
+			_ = b.Remove(ctx, k.key)
+		}
 	}
 	return len(keys), nil
+}
+
+// checkStored reads the start of a stored object and compares it with the declared content type.
+func checkStored(ctx context.Context, b storage.Backend, a *Row) error {
+	rc, _, err := b.Open(ctx, a.StorageKey)
+	if err != nil {
+		return err
+	}
+	defer rc.Close()
+	head, err := io.ReadAll(io.LimitReader(rc, storage.HeadBytes))
+	if err != nil {
+		return err
+	}
+	if err := storage.CheckContent(a.ContentType, head); err != nil {
+		return httpx.Unprocessable("content_mismatch", "The file's content is not a "+a.ContentType+"; upload it again")
+	}
+	return nil
+}
+
+// DownloadURL is a short-lived link that serves the stored file: a presigned S3 URL, or a signed URL of this server.
+func DownloadURL(ctx context.Context, m *storage.Manager, a *Row) (string, error) {
+	b, err := m.Backend(ctx, a.StorageBackend)
+	if err != nil {
+		return "", err
+	}
+	if p, ok := b.(storage.Presigner); ok {
+		return p.PresignGet(ctx, a.StorageKey, a.Filename)
+	}
+	return m.DownloadURL(storage.Claims{Backend: a.StorageBackend, Key: a.StorageKey, Type: a.ContentType, Name: a.Filename}), nil
 }

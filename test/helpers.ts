@@ -1,6 +1,8 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import pg from 'pg';
@@ -14,6 +16,11 @@ import type { Role } from './workflow-def.js';
 export type Db = pg.Pool;
 export const TEST_DB_URL = process.env.TEST_DATABASE_URL!;
 const TOKEN_SECRET = 'test-secret-test-secret-test-secret-123';
+/**
+ * File storage for the test servers: the local back-end (a temporary folder per server) unless TEST_STORAGE=s3, which
+ * runs the same suite against an S3-compatible server at TEST_S3_ENDPOINT (bucket TEST_S3_BUCKET).
+ */
+export const TEST_STORAGE: 'local' | 's3' = process.env.TEST_STORAGE === 's3' ? 's3' : 'local';
 const STORAGE = {
   endpoint: process.env.TEST_S3_ENDPOINT!,
   region: 'us-east-1',
@@ -48,6 +55,8 @@ async function appTables(db: Db): Promise<string[]> {
 
 /** What the tests call, shaped like Fastify's inject(): a real HTTP request to the running server. */
 export interface TestApp {
+  /** http://127.0.0.1:<port>, for the absolute form of root-relative URLs the API returns (upload and download links). */
+  baseUrl: string;
   inject: (opts: InjectOptions | string) => Promise<InjectResponse>;
   close: () => Promise<void>;
 }
@@ -58,8 +67,11 @@ export interface TestEnv {
   close: () => Promise<void>;
 }
 
-/** Fresh schema contents + seed for each test file, then the Go server. Refuses to run against a non-test database. */
-export async function setupTestEnv(): Promise<TestEnv> {
+/**
+ * Fresh schema contents + seed for each test file, then the Go server. Refuses to run against a non-test database.
+ * `seed: false` leaves the database empty, as on a first run (no starter set, no admin).
+ */
+export async function setupTestEnv(opts: { seed?: boolean } = {}): Promise<TestEnv> {
   if (!/\/jms_test(_\d+)?(\?|$)/.test(TEST_DB_URL)) throw new Error(`refusing to reset non-test database ${TEST_DB_URL}`);
   const db = new pg.Pool({ connectionString: TEST_DB_URL, max: 4 });
   try {
@@ -67,7 +79,7 @@ export async function setupTestEnv(): Promise<TestEnv> {
     await db.query(`TRUNCATE ${(await appTables(db)).join(', ')} RESTART IDENTITY CASCADE`);
     await db.query('ALTER SEQUENCE job_number_seq RESTART');
     await db.query('UPDATE outbox_relay_state SET last_seq = 0');
-    await cli(['seed']);
+    if (opts.seed !== false) await cli(['seed']);
     const server = await startServer();
     return { app: server.app, db, close: async () => { await server.stop(); await db.end(); } };
   } catch (err) {
@@ -152,6 +164,7 @@ process.once('exit', () => { for (const c of liveServers) c.kill('SIGKILL'); });
 /** Starts bin/fieldline serve and waits for /health. */
 async function startServer(): Promise<{ app: TestApp; stop: () => Promise<void> }> {
   const port = await freePort();
+  const filesDir = TEST_STORAGE === 'local' ? mkdtempSync(path.join(os.tmpdir(), 'fieldline-files-')) : null;
   const baseUrl = `http://127.0.0.1:${port}`;
   const child: ChildProcess = spawn(path.join(REPO, 'bin', 'fieldline'), ['serve'], {
     cwd: REPO,
@@ -165,13 +178,18 @@ async function startServer(): Promise<{ app: TestApp; stop: () => Promise<void> 
       JMS_RUN_WORKERS: 'false', // tests pump the workers by hand through the /_test hooks (test/workers.ts)
       JMS_TEST_HOOKS: '1',
       LOG_LEVEL: 'error',
-      S3_ENDPOINT: STORAGE.endpoint,
-      S3_REGION: STORAGE.region,
-      S3_BUCKET: STORAGE.bucket,
-      S3_ACCESS_KEY_ID: STORAGE.accessKeyId,
-      S3_SECRET_ACCESS_KEY: STORAGE.secretAccessKey,
-      S3_FORCE_PATH_STYLE: String(STORAGE.forcePathStyle),
-      S3_PRESIGN_SECONDS: String(STORAGE.presignSeconds),
+      ...(filesDir
+        ? { FIELDLINE_STORAGE: 'local', FIELDLINE_FILES_DIR: filesDir }
+        : {
+            FIELDLINE_STORAGE: 's3',
+            S3_ENDPOINT: STORAGE.endpoint,
+            S3_REGION: STORAGE.region,
+            S3_BUCKET: STORAGE.bucket,
+            S3_ACCESS_KEY_ID: STORAGE.accessKeyId,
+            S3_SECRET_ACCESS_KEY: STORAGE.secretAccessKey,
+            S3_FORCE_PATH_STYLE: String(STORAGE.forcePathStyle),
+            S3_PRESIGN_SECONDS: String(STORAGE.presignSeconds),
+          }),
     },
   });
   liveServers.add(child);
@@ -194,6 +212,7 @@ async function startServer(): Promise<{ app: TestApp; stop: () => Promise<void> 
     await new Promise((r) => setTimeout(r, 50));
   }
   const app: TestApp = {
+    baseUrl,
     inject: (opts) => httpInject(baseUrl, opts),
     close: async () => stop(),
   };
@@ -203,11 +222,14 @@ async function startServer(): Promise<{ app: TestApp; stop: () => Promise<void> 
     const timer = setTimeout(() => child.kill('SIGKILL'), 5_000);
     await exited;
     clearTimeout(timer);
+    if (filesDir) rmSync(filesDir, { recursive: true, force: true });
   };
   return { app, stop };
 }
 
 export interface Caller {
+  /** The server's base URL, to resolve the root-relative links the API returns. */
+  baseUrl: string;
   clientId: string;
   token: string;
   req: (method: string, url: string, body?: unknown, headers?: Record<string, string>) => Promise<InjectResponse>;
@@ -233,6 +255,7 @@ export async function caller(
   if (res.statusCode !== 200) throw new Error(`token request failed: ${res.body}`);
   const token = res.json().access_token as string;
   return {
+    baseUrl: env.app.baseUrl,
     clientId: client.id,
     token,
     req: (method, url, body, headers = {}) =>
@@ -278,13 +301,41 @@ export async function eventTypes(db: Db, jobId: string): Promise<string[]> {
   return rows.map((r) => r.type);
 }
 
-/** Full three-step upload: start (presign), PUT the bytes to storage, complete. */
+/** The API returns root-relative links for the server's own upload and download endpoints. */
+export const absolute = (c: { baseUrl: string }, url: string): string => new URL(url, c.baseUrl).href;
+
+/** Bytes that really are a file of that content type (the server checks the content), unique per call. */
+export function sampleBytes(contentType = 'image/jpeg'): Buffer {
+  const salt = `${Math.random()}`;
+  const head: Record<string, Buffer> = {
+    'image/jpeg': Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+    'image/png': Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    'image/webp': Buffer.from('RIFF\0\0\0\0WEBP'),
+    'image/gif': Buffer.from('GIF89a'),
+    'image/tiff': Buffer.from([0x49, 0x49, 0x2a, 0x00]),
+    'image/heic': Buffer.from('\0\0\0\x18ftypheic'),
+    'image/heif': Buffer.from('\0\0\0\x18ftypmif1'),
+    'application/pdf': Buffer.from('%PDF-1.4\n'),
+    'application/zip': Buffer.from('PK\x03\x04'),
+    'application/vnd.google-earth.kmz': Buffer.from('PK\x03\x04'),
+    'application/msword': Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]),
+    'application/vnd.ms-excel': Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]),
+    'image/vnd.dwg': Buffer.from('AC1015'),
+    'application/acad': Buffer.from('AC1015'),
+  };
+  if (contentType.includes('openxmlformats')) return Buffer.concat([Buffer.from('PK\x03\x04'), Buffer.from(`[Content_Types].xml ${salt}`)]);
+  const h = head[contentType];
+  if (h) return Buffer.concat([h, Buffer.from(` ${salt}`)]);
+  return Buffer.from(`sample ${contentType} ${salt}\n`); // text/csv, text/plain, kml, dxf
+}
+
+/** Full three-step upload: start, PUT the bytes where the API says (S3 or the server itself), complete. */
 export async function upload(
   c: Caller,
   jobId: string,
-  opts: { kind?: string; filename?: string; contentType?: string; bytes?: Buffer; tags?: string[]; declaredSize?: number } = {},
+  opts: { kind?: string; filename?: string; contentType?: string; bytes?: Buffer; tags?: string[]; declaredSize?: number; allowPutFailure?: boolean } = {},
 ) {
-  const bytes = opts.bytes ?? Buffer.from(`fake-jpeg-${Math.random()}`);
+  const bytes = opts.bytes ?? sampleBytes(opts.contentType);
   const start = await c.req('POST', `/jobs/${jobId}/attachments`, {
     kind: opts.kind ?? 'photo',
     filename: opts.filename ?? 'photo.jpg',
@@ -294,10 +345,11 @@ export async function upload(
   });
   if (start.statusCode !== 201) return { start, complete: undefined };
   const { attachment, upload } = start.json();
-  const put = await fetch(upload.url, { method: 'PUT', headers: upload.headers, body: new Uint8Array(bytes) });
-  if (!put.ok) throw new Error(`PUT to storage failed: ${put.status} ${await put.text()}`);
+  const put = await fetch(absolute(c, upload.url), { method: 'PUT', headers: upload.headers, body: new Uint8Array(bytes) });
+  if (!put.ok && !opts.allowPutFailure) throw new Error(`PUT to storage failed: ${put.status} ${await put.text()}`);
+  if (!put.ok) return { start, put, complete: undefined, attachmentId: attachment.id as string };
   const complete = await c.req('POST', `/attachments/${attachment.id}/complete`);
-  return { start, complete, attachmentId: attachment.id as string };
+  return { start, put, complete, attachmentId: attachment.id as string };
 }
 
 export async function makeCrew(env: TestEnv, admin: Caller, key: string, orgIdValue: string, members: string[] = [], department = 'field_ops') {

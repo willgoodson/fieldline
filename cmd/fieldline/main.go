@@ -109,20 +109,26 @@ func serve(ctx context.Context) error {
 		return err
 	}
 	defer pool.Close()
-	a := &app.App{Pool: pool, Config: cfg, Log: log}
-	if cfg.Storage != nil {
-		a.Storage = storage.New(*cfg.Storage)
-		if err := a.Storage.EnsureBucket(ctx); err != nil {
-			return fmt.Errorf("storage: %w", err)
-		}
-	} else {
-		log.Warn("S3_* not configured: attachment uploads are disabled")
-	}
-	handler, err := server.Handler(a)
-	if err != nil {
+	if _, err := db.Migrate(ctx, pool, migrations.FS, func(m string) { log.Info(m) }); err != nil {
 		return err
 	}
-	if _, err := db.Migrate(ctx, pool, migrations.FS, func(m string) { log.Info(m) }); err != nil {
+	// File storage: local disk unless the environment (first start) or an admin (in /ops/) chose S3 or FTP.
+	store, err := storage.NewManager(ctx, pool, cfg.TokenSecret, cfg.Storage, log)
+	if err != nil {
+		return fmt.Errorf("storage: %w", err)
+	}
+	kind, backend, err := store.Active(ctx)
+	if err == nil {
+		err = backend.Check(ctx)
+	}
+	if err != nil {
+		log.Warn("file storage is not usable yet; fix it in /ops/ (File storage)", "backend", kind, "err", err)
+	} else {
+		log.Info("file storage ready", "backend", kind)
+	}
+	a := &app.App{Pool: pool, Config: cfg, Storage: store, Log: log}
+	handler, err := server.Handler(a)
+	if err != nil {
 		return err
 	}
 	// Outbox relay, webhook delivery, SLA breach tick and idempotency purge (JMS_RUN_WORKERS=false turns them off).

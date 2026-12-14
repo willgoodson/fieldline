@@ -11,7 +11,7 @@ A new install has no admin. Every page sends you to `/welcome/` until you create
 5. Under **Starting point**, leave the starter set ticked, or untick it to start empty.
 6. Select **Create admin account**.
 
-You are signed in and sent to `/setup/` to add people. See [People and crews](people-and-crews.md).
+You are signed in and sent to `/people/` to add people. See [People and crews](people-and-crews.md).
 
 The starter set adds departments, job types, workflows, forms and T&M codes for fiber work. It includes Residential Drop Install, Fiber Cut / Outage, Underground Bore, Aerial Strand & Lash, Fiber Splicing, Acceptance Testing and FTTH Build Project. You can change all of it later. See [Workflows and forms](workflows-and-forms.md).
 
@@ -64,6 +64,6 @@ The choice is saved per browser.
 
 ## Move between pages
 
-The top bar links to **Dispatch**, **Work orders**, **Workflows**, **Operations**, **Setup** and **Field app**. A page your role can't use says so. Select the Fieldline name to go to your home page. Field technicians and contractors see no page links.
+The top bar links to **Dispatch**, **Work orders**, **Workflows**, **Operations**, **People** and **Field app**. A page your role can't use says so. Select the Fieldline name to go to your home page. Field technicians and contractors see no page links.
 
 Select **Sign out** to leave.

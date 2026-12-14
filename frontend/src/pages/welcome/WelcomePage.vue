@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // First-run setup: name the organization, create the first admin, choose whether to start from the fiber starter set.
 // Only open while the system has no admin (GET /setup/status); afterwards it goes to the sign-in page. When done, the
-// new admin is signed in with the password they just chose and lands on /setup/ to add people.
+// new admin is signed in with the password they just chose and lands on /people/ to add people.
 import { computed, onMounted, ref } from 'vue';
 import TopBar from '@/shared/components/TopBar.vue';
 import { fetchSetupStatus } from '@/shared/mount';
@@ -51,7 +51,7 @@ async function submit() {
       throw new Error(problem?.detail || problem?.title || `Setup failed (HTTP ${res.status}).`);
     }
     await loginWithPassword(loginName.value.trim(), password.value, { remember: true });
-    location.replace('/setup/');
+    location.replace('/people/');
   } catch (err) {
     error.value = err instanceof TypeError ? 'Could not reach the server. Check your connection and try again.' : err instanceof Error ? err.message : String(err);
     busy.value = false;

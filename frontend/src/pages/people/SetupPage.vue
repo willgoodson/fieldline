@@ -8,7 +8,7 @@ const allow = (me: Me) => (me.scopes.includes('admin:config') ? null : 'Setup ne
 </script>
 
 <template>
-  <AppShell title="Setup" current="setup" :allow="allow" login-intro="Sign in as an admin (admin:config; admin:clients to manage people).">
+  <AppShell title="People" current="people" :allow="allow" login-intro="Sign in as an admin (admin:config; admin:clients to manage people).">
     <SetupMain />
   </AppShell>
 </template>

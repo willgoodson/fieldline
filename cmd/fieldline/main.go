@@ -14,6 +14,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/willgoodson/fieldline/internal/attachments"
 	"log/slog"
 	"net"
 	"net/http"
@@ -135,11 +136,18 @@ func serve(ctx context.Context) error {
 		return err
 	}
 	// Outbox relay, webhook delivery, SLA breach tick and idempotency purge (FIELDLINE_RUN_WORKERS=false turns them off).
-	// TODO(workers): the upload cleanup (attachments) joins here as an extra job.
+	// Uploads started but never finished are removed after a day, with any file already written.
+	purgeUploads := func(ctx context.Context) error {
+		n, err := attachments.PurgeStalePending(ctx, pool, store, 24)
+		if n > 0 {
+			log.Info("removed abandoned uploads", "count", n)
+		}
+		return err
+	}
 	workersCtx, stopWorkers := context.WithCancel(ctx)
 	waitWorkers := func() {}
 	if cfg.RunWorkers {
-		waitWorkers = workers.Start(workersCtx, pool, log, webhooks.DefaultWorkerOptions())
+		waitWorkers = workers.Start(workersCtx, pool, log, webhooks.DefaultWorkerOptions(), purgeUploads)
 	}
 	defer func() { stopWorkers(); waitWorkers() }()
 

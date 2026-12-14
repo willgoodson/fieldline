@@ -20,13 +20,11 @@ import (
 	"github.com/willgoodson/fieldline/internal/httpx"
 )
 
-// APIPrefixes are first path segments the API uses. ("setup" is deliberately missing: GET /setup/status and POST /setup
-// are API, but /setup/ is also the people page. The router prefers the exact API routes over the page's subtree mount, and
-// the dev server proxies only those two, so they coexist.) A page folder with one of these names would shadow API routes
+// APIPrefixes are first path segments the API uses. A page folder with one of these names would shadow API routes
 // (its asset URLs would hit them), so the server refuses to start.
 var APIPrefixes = []string{"action-targets", "assignments", "attachments", "clients", "comments", "crews", "departments", "events", "exports",
 	"form-submissions", "form-templates", "health", "integrations", "jobs", "job-types", "me", "oauth", "openapi.json", "orgs", "ready", "reports",
-	"schedule", "scopes", "sessions", "sync", "tasks", "usage", "usage-codes", "webhooks", "workflows"}
+	"schedule", "scopes", "sessions", "setup", "sync", "tasks", "usage", "usage-codes", "webhooks", "workflows"}
 
 //go:embed all:dist
 var distFS embed.FS

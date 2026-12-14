@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Admin: the page tabs (Workflows, Forms, T&M codes) and the lists they share.
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref, watchEffect } from 'vue';
 import { api } from '@/shared/api';
 import TabBar, { type TabItem } from '@/shared/components/TabBar.vue';
 import { describeError } from '@/shared/problem';
@@ -16,6 +16,7 @@ const tabs: TabItem[] = [{ key: 'workflows', label: 'Workflows' }, { key: 'forms
 const fromHash = () => (PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'workflows');
 const page = ref(fromHash());
 const pick = (k: string) => { page.value = k; history.replaceState(null, '', k === 'workflows' ? location.pathname + location.search : `#${k}`); };
+watchEffect(() => { document.title = `${tabs.find((t) => t.key === page.value)?.label ?? 'Admin'} · Admin · Fieldline`; });
 
 const workflows = ref<WorkflowRow[] | null>(null);
 const jobTypes = ref<JobType[]>([]);

@@ -25,7 +25,7 @@ tr.hl { animation: hl-fade 3s ease-out; background: var(--warn-bg); }
 
 .detail { overflow: auto; padding: 16px 22px; display: grid; align-content: start; gap: 18px; min-width: 0; }
 .detail .empty { padding: 30px 0; }
-.detail h2 { font-size: 18px; }
+.detail h2 { font-size: 20px; }
 .job-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
 .stage-pill { display: inline-block; padding: 2px 10px; border-radius: 999px; background: var(--info-bg); color: var(--info-ink); font-size: 12px; font-weight: 600; }
 .card-block { display: grid; gap: 8px; margin-bottom: 0; }

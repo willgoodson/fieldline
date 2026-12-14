@@ -71,6 +71,6 @@ Page access:
 | Page | Needs |
 |---|---|
 | **Dispatch**, **Work orders** | Admin, Dispatcher, Department lead or Read only |
-| **Workflows**, **Setup** | `admin:config` |
+| **Workflows**, **People** | `admin:config` |
 | **Operations** | Any of `reports:read`, `integrations:manage`, `webhooks:manage`, `admin:config` |
 | **Field app** | `jobs:read` |

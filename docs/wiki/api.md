@@ -14,7 +14,7 @@ Options: `--name` (required), `--role`, `--scopes`, `--org`, `--departments`. Th
 
 The command prints the client ID and secret. The secret is shown once. Run it where the server's `.env` is available.
 
-You can also add a person with the **Service (integration)** role on `/setup/`. See [People and crews](people-and-crews.md).
+You can also add a person with the **Service (integration)** role on `/people/`. See [People and crews](people-and-crews.md).
 
 ## Get a token
 

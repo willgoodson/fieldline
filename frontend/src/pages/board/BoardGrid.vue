@@ -35,7 +35,7 @@ const isWeekend = (d: Date) => d.getDay() === 0 || d.getDay() === 6;
   <div id="board" class="board" style="grid-template-columns: 200px repeat(7, minmax(120px, 1fr))">
     <div class="head">Crew</div>
     <div v-for="d in days" :key="ymd(d)" class="head" :class="{ today: sameDay(d, today) }">{{ fmtDay(d) }}</div>
-    <div v-if="!crews.length" class="empty-board" style="grid-column: 1 / -1"><span>No active crews yet. <a href="/setup/#crews">Add crews in Setup</a>.</span></div>
+    <div v-if="!crews.length" class="empty-board" style="grid-column: 1 / -1"><span>No active crews yet. <a href="/people/#crews">Add crews in People</a>.</span></div>
     <template v-for="crew in crews" :key="crew.id">
       <div class="crew">
         {{ crew.name }}

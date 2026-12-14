@@ -1,6 +1,6 @@
 # People and crews
 
-Page: `/setup/`. It needs the `admin:config` permission. Managing people also needs `admin:clients`. Without it, the **People** tab is empty and **Add person…** is off.
+Page: `/people/`. It needs the `admin:config` permission. Managing people also needs `admin:clients`. Without it, the **People** tab is empty and **Add person…** is off.
 
 The tabs are **People**, **Crews**, **Departments** and **Companies**. Each shows a count.
 

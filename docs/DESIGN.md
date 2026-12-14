@@ -166,7 +166,7 @@ Rules:
 
 - Every folder in `frontend/` with an `index.html` is built and served at `/<name>/`.
 - A page name that clashes with an API path stops the server at start-up.
-- `/setup/` is both a page and the first-run API. Static routes win, so both work.
+- The people page is `/people/`; `/setup` is only the first-run API.
 - Search is one trigram-indexed text per job (number, title, address, external IDs), kept current by triggers.
 
 ## Limits

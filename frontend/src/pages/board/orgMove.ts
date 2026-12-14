@@ -12,6 +12,6 @@ export async function confirmOrgMove(job: { number: string }, crewId: string, cr
   return confirmDialog({
     title: 'Move to another company?',
     message: `${job.number} is with another company. Move it to ${org}? They'll see it and can work it; the other company no longer will.`,
-    okLabel: 'Move it',
+    okLabel: 'Move job',
   });
 }

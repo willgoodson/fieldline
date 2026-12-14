@@ -37,7 +37,7 @@ async function review(u: UsageEntry, decision: 'approve' | 'reject') {
         {{ u.workDate }} · {{ humanize(u.code) }} × {{ u.quantity }} {{ u.unit }}{{ u.worker ? ` · ${u.worker}` : '' }} ·
         <span :class="u.status === 'rejected' ? 'bad' : u.status === 'approved' ? 'ok' : 'muted'">{{ humanize(u.status) }}</span>
         <span v-if="u.reviewNote" class="muted"> ({{ u.reviewNote }})</span>
-        <span v-if="canReview && u.status === 'submitted'"> <button class="small primary" type="button" @click="review(u, 'approve')">Approve</button> <button class="small" type="button" @click="review(u, 'reject')">Reject…</button></span>
+        <span v-if="canReview && u.status === 'submitted'"> <button class="small primary" type="button" @click="review(u, 'approve')">Approve entry</button> <button class="small" type="button" @click="review(u, 'reject')">Reject…</button></span>
         <span v-if="canReview && u.status === 'approved'"> <button class="small" type="button" @click="review(u, 'reject')">Reopen for review…</button></span>
       </li>
     </ul>

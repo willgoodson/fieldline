@@ -17,7 +17,7 @@ const nPeople = (item: Department | Org) => props.people.filter((p) => p.active 
 const nCrews = (item: Department | Org) => props.crews.filter((c) => c.active && ('id' in item ? c.orgId === item.id : c.department === item.key)).length;
 
 async function remove(item: Department | Org) {
-  if (!await confirmDialog({ title: `Delete ${item.name}?`, message: 'This can\'t be undone. If anything still uses it, it is refused and says what.', okLabel: 'Delete', danger: true })) return;
+  if (!await confirmDialog({ title: `Delete ${item.name}?`, message: 'This can\'t be undone. If anything still uses it, it is refused and says what.', okLabel: isOrg ? 'Delete company' : 'Delete department', danger: true })) return;
   const r = await attempt(() => ('id' in item
     ? api.delete('/orgs/{id}', { path: { id: item.id } })
     : api.delete('/departments/{key}', { path: { key: item.key } })), `${item.name} deleted`);
@@ -31,9 +31,9 @@ async function remove(item: Department | Org) {
       <span v-if="isOrg" class="muted small">Your own company and the contractors you send work to. Contractors only see jobs assigned to them.</span>
       <span v-else class="muted small">Departments own workflow stages and tasks. The key can't change; the name can.</span>
       <span class="spacer" />
-      <button :id="isOrg ? 'add-org' : 'add-department'" class="primary" type="button" @click="editing = { item: null }">{{ isOrg ? '+ Add company' : '+ Add department' }}</button>
+      <button :id="isOrg ? 'add-org' : 'add-department'" class="primary" type="button" @click="editing = { item: null }">{{ isOrg ? 'Add company…' : 'Add department…' }}</button>
     </div>
-    <table class="grid">
+    <div class="table-wrap"><table class="grid">
       <thead><tr><th>{{ isOrg ? 'Company' : 'Department' }}</th><th>{{ isOrg ? 'Kind' : 'Key' }}</th><th class="num">People</th><th class="num">Crews</th><th /></tr></thead>
       <tbody :id="isOrg ? 'orgs' : 'departments'">
         <template v-if="isOrg">
@@ -43,11 +43,11 @@ async function remove(item: Department | Org) {
             <td class="num">{{ nPeople(o) }}</td>
             <td class="num">{{ nCrews(o) }}</td>
             <td class="row-actions">
-              <button class="small" type="button" @click="editing = { item: o }">Rename</button>
-              <button class="small danger" type="button" @click="remove(o)">Delete</button>
+              <button class="small" type="button" @click="editing = { item: o }">Rename company…</button>
+              <button class="small danger" type="button" @click="remove(o)">Delete company…</button>
             </td>
           </tr>
-          <tr v-if="!orgs.length"><td colspan="5" class="muted">No companies yet. Add your own company first, then the contractors you send work to.</td></tr>
+          <tr v-if="!orgs.length"><td colspan="5" class="empty">No companies yet. Add your own company first, then the contractors you send work to.</td></tr>
         </template>
         <template v-else>
           <tr v-for="d in departments" :key="d.key">
@@ -56,14 +56,14 @@ async function remove(item: Department | Org) {
             <td class="num">{{ nPeople(d) }}</td>
             <td class="num">{{ nCrews(d) }}</td>
             <td class="row-actions">
-              <button class="small" type="button" @click="editing = { item: d }">Rename</button>
-              <button class="small danger" type="button" @click="remove(d)">Delete</button>
+              <button class="small" type="button" @click="editing = { item: d }">Rename department…</button>
+              <button class="small danger" type="button" @click="remove(d)">Delete department…</button>
             </td>
           </tr>
-          <tr v-if="!departments.length"><td colspan="5" class="muted">No departments yet. Add the groups that own workflow stages, like Engineering or Splicing.</td></tr>
+          <tr v-if="!departments.length"><td colspan="5" class="empty">No departments yet. Add the groups that own workflow stages, like Engineering or Splicing.</td></tr>
         </template>
       </tbody>
-    </table>
+    </table></div>
     <NameDialog v-if="editing" :kind="kind" :item="editing.item" @cancel="editing = null" @saved="editing = null; emit('changed')" />
   </section>
 </template>

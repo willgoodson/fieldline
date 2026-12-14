@@ -70,7 +70,7 @@ async function save() {
   <AppDialog id="person-dialog" class="setup-dialog" open :title="p ? `Edit ${p.name}` : 'Add person'" @close="emit('cancel')">
     <form id="person-form" @submit.prevent="save">
       <label>Name <input v-model="form.name" name="name" required></label>
-      <div class="row2">
+      <div class="form-row">
         <label>Role <select v-model="form.role" name="role"><option v-for="(r, k) in ROLES" :key="k" :value="k">{{ r.label }}</option></select></label>
         <label>Company
           <select v-model="form.orgId" name="orgId">
@@ -95,7 +95,7 @@ async function save() {
       <p id="person-error" class="error" role="alert">{{ error }}</p>
       <menu>
         <button type="button" @click="emit('cancel')">Cancel</button>
-        <button type="submit" class="primary">Save</button>
+        <button type="submit" class="primary">{{ p ? 'Save changes' : 'Add person' }}</button>
       </menu>
     </form>
   </AppDialog>

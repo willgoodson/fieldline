@@ -147,17 +147,17 @@ const liveAsg = computed(() => (data.value?.asg ?? []).filter((a) => a.status !=
 
 <template>
   <section id="detail" ref="root" class="detail" aria-live="polite">
-    <div v-if="phase === 'empty'" class="empty muted">Pick a job to see what's needed next.</div>
+    <div v-if="phase === 'empty'" class="empty">Pick a job to see what's needed next.</div>
     <template v-else-if="phase === 'loading'">
-      <button type="button" class="small back" @click="closeJob">← Back</button>
-      <p class="muted">Loading…</p>
+      <button type="button" class="small back" @click="closeJob">← Back to jobs</button>
+      <p class="loading">Loading…</p>
     </template>
     <template v-else-if="phase === 'error'">
-      <button type="button" class="small back" @click="closeJob">← Back</button>
+      <button type="button" class="small back" @click="closeJob">← Back to jobs</button>
       <p class="error">{{ errorText }}</p>
     </template>
     <template v-else-if="data">
-      <button type="button" class="small back" @click="closeJob">← Back</button>
+      <button type="button" class="small back" @click="closeJob">← Back to jobs</button>
       <div class="job-head">
         <div>
           <h2>{{ data.job.number }} · {{ data.job.title }}</h2>

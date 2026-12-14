@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// + New job: type, priority, title, address, a pin on a small map and the job type's own fields.
+// Create job: type, priority, title, address, a pin on a small map and the job type's own fields.
 import type { Map as LMap, Marker } from 'leaflet';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { api } from '@/shared/api';
@@ -106,9 +106,9 @@ async function submit() {
 </script>
 
 <template>
-  <AppDialog id="new-job-dialog" class="wide" :open="open" title="New job" @close="emit('close')">
+  <AppDialog id="new-job-dialog" class="wide" :open="open" title="Create job" @close="emit('close')">
     <form id="new-job-form" @submit.prevent="submit">
-      <div class="row2">
+      <div class="form-row">
         <label>Job type <select v-model="jobType" name="jobType" required><option v-for="t in types" :key="t.key" :value="t.key">{{ t.name }}</option></select></label>
         <label>Priority
           <select v-model="priority" name="priority"><option value="">Job type default</option><option value="emergency">Emergency</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select>
@@ -116,7 +116,7 @@ async function submit() {
       </div>
       <label>Title <input v-model="title" name="title" required maxlength="300" placeholder="e.g. Fiber cut at 5th &amp; Lamar"></label>
       <label>Notes <textarea v-model="description" name="description" rows="2" placeholder="What the caller said, access notes…" /></label>
-      <div class="row3">
+      <div class="form-row">
         <label>Street <input v-model="line1" name="line1"></label>
         <label>City <input v-model="city" name="city"></label>
         <label>State <input v-model="state" name="state" maxlength="20"></label>

@@ -1,9 +1,10 @@
-// Light / dark theme. "auto" follows the device; the choice is kept per browser under `jms.theme`.
+// Light / dark theme. "auto" follows the device; the choice is kept per browser under `fieldline.theme`.
 // The first paint is handled by theme-init.js (inlined in each page's head); this is the toggle.
 import { ref } from 'vue';
+import './migrate-storage';
 
 export type ThemePref = 'auto' | 'light' | 'dark';
-const KEY = 'jms.theme';
+const KEY = 'fieldline.theme';
 const media = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 
 function read(): ThemePref {

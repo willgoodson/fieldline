@@ -32,7 +32,7 @@ async function removeMember(c: CrewRow, m: Member) {
 }
 
 async function setActive(c: CrewRow, active: boolean) {
-  if (!active && !await confirmDialog({ title: `Deactivate ${c.name}?`, message: 'It can\'t be booked any more. Bookings already made stay.', okLabel: 'Deactivate', danger: true })) return;
+  if (!active && !await confirmDialog({ title: `Deactivate ${c.name}?`, message: 'It can\'t be booked any more. Bookings already made stay.', okLabel: 'Deactivate crew', danger: true })) return;
   if (await attempt(() => api.patch('/crews/{id}', { path: { id: c.id }, body: { active } }), `${c.name} ${active ? 'reactivated' : 'deactivated'}`)) emit('changed');
 }
 
@@ -58,10 +58,10 @@ function addPicked(c: CrewRow) {
     <div class="toolbar">
       <span class="muted small">Crews are who dispatch books onto jobs. Techs see their crew's jobs in the field app.</span>
       <span class="spacer" />
-      <button id="add-crew" class="primary" type="button" @click="editing = { crew: null }">+ Add crew</button>
+      <button id="add-crew" class="primary" type="button" @click="editing = { crew: null }">Add crew…</button>
     </div>
     <div id="crews" class="cards">
-      <p v-if="!crews.length" class="muted">No crews yet. Add one, then add people to it.</p>
+      <p v-if="!crews.length" class="empty">No crews yet. Add one, then add people to it.</p>
       <article v-for="c in sorted" :key="c.id" class="crew-card" :class="{ inactive: !c.active }">
         <h3>{{ c.name }}<span v-if="!c.active" class="tag off">inactive</span></h3>
         <div class="muted small">{{ orgName(c.orgId) }}{{ c.department ? ` · ${deptName(c.department)}` : '' }} · {{ c.key }}</div>
@@ -69,8 +69,8 @@ function addPicked(c: CrewRow) {
           <li v-for="m in c.members" :key="m.clientId">
             <span>{{ m.name }}</span><span v-if="m.isLead" class="tag lead">lead</span>
             <span class="spacer" />
-            <button class="small" type="button" @click="setMember(c, m.clientId, !m.isLead)">{{ m.isLead ? 'Remove as lead' : 'Make lead' }}</button>
-            <button class="small" type="button" @click="removeMember(c, m)">Remove from crew</button>
+            <button class="small" type="button" @click="setMember(c, m.clientId, !m.isLead)">{{ m.isLead ? 'Remove lead role' : 'Make lead' }}</button>
+            <button class="small danger" type="button" @click="removeMember(c, m)">Remove from crew…</button>
           </li>
           <li v-if="!c.members.length" class="muted small">Nobody on this crew yet: its jobs reach no one in the field app.</li>
         </ul>
@@ -82,9 +82,9 @@ function addPicked(c: CrewRow) {
           <button class="small" type="button" @click="addPicked(c)">Add to crew</button>
         </div>
         <footer>
-          <button class="small" type="button" @click="editing = { crew: c }">Edit</button>
-          <button class="small" :class="{ danger: c.active }" type="button" @click="setActive(c, !c.active)">{{ c.active ? 'Deactivate' : 'Reactivate' }}</button>
-          <button class="small danger" type="button" title="Only a crew that was never booked can be deleted" @click="remove(c)">Delete</button>
+          <button class="small" type="button" @click="editing = { crew: c }">Edit crew…</button>
+          <button class="small" :class="{ danger: c.active }" type="button" @click="setActive(c, !c.active)">{{ c.active ? 'Deactivate crew…' : 'Reactivate crew' }}</button>
+          <button class="small danger" type="button" title="Only a crew that was never booked can be deleted" @click="remove(c)">Delete crew…</button>
         </footer>
       </article>
     </div>

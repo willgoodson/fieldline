@@ -105,7 +105,7 @@ async function select(k: string, prefer?: 'draft' | number) {
 }
 
 async function confirmLeave(): Promise<boolean> {
-  return !dirty.value || confirmDialog({ title: 'Unsaved changes', message: 'You have unsaved changes to the draft. Leave and lose them?', okLabel: 'Leave', danger: true });
+  return !dirty.value || confirmDialog({ title: 'Discard unsaved changes?', message: 'You have unsaved changes to the draft. Leaving now loses them.', okLabel: 'Discard changes', cancelLabel: 'Keep editing', danger: true });
 }
 
 async function open(k: string) {
@@ -143,7 +143,7 @@ async function retire() {
   const w = wf.value as WorkflowRow;
   const types = props.jobTypes.filter((t) => t.workflowKey === w.key && t.active).map((t) => t.name);
   const message = `No new jobs can start on it. Jobs already running carry on to the end.${types.length ? `\n\nThese job types will be switched off: ${types.join(', ')}.` : ''}\n\nYou can restore it later.`;
-  if (!await confirmDialog({ title: `Retire ${w.name}?`, message, okLabel: 'Retire', danger: true })) return;
+  if (!await confirmDialog({ title: `Retire ${w.name}?`, message, okLabel: 'Retire workflow', danger: true })) return;
   try {
     const { data } = await api.post('/workflows/{key}/retire', { path: { key: w.key } });
     toast(`${w.name} retired${data.openJobs ? `; ${data.openJobs} running job(s) carry on` : ''}`);
@@ -164,7 +164,7 @@ async function restore() {
 
 async function remove() {
   const w = wf.value as WorkflowRow;
-  if (!await confirmDialog({ title: `Delete ${w.name}?`, message: 'This deletes all its versions and can’t be undone.', okLabel: 'Delete', danger: true })) return;
+  if (!await confirmDialog({ title: `Delete ${w.name}?`, message: 'This deletes all its versions and can’t be undone.', okLabel: 'Delete workflow', danger: true })) return;
   try {
     await api.delete('/workflows/{key}', { path: { key: w.key } });
     toast(`${w.name} deleted`);
@@ -218,7 +218,7 @@ async function publish() {
 }
 
 async function discard() {
-  if (!await confirmDialog({ title: 'Discard the draft?', message: 'Unsaved and saved draft changes are lost.', okLabel: 'Discard', danger: true })) return;
+  if (!await confirmDialog({ title: 'Discard the draft?', message: 'Unsaved and saved draft changes are lost.', okLabel: 'Discard draft', danger: true })) return;
   try {
     await api.delete('/workflows/{key}/draft', { path: { key: key.value as string } });
     toast('Draft discarded');
@@ -237,7 +237,7 @@ async function jtSaved(n: string, isNew: boolean) {
 }
 async function toggleType(t: JobType) {
   const on = !t.active;
-  if (!on && !await confirmDialog({ title: `Switch off ${t.name}?`, message: `No new ${t.name} jobs can be created. Jobs already open carry on.`, okLabel: 'Switch off', danger: true })) return;
+  if (!on && !await confirmDialog({ title: `Switch off ${t.name}?`, message: `No new ${t.name} jobs can be created. Jobs already open carry on.`, okLabel: 'Switch off job type', danger: true })) return;
   try {
     await api.patch('/job-types/{key}', { path: { key: t.key }, body: { active: on } });
     toast(`${t.name} switched ${on ? 'on' : 'off'}`);
@@ -246,7 +246,7 @@ async function toggleType(t: JobType) {
   } catch (err) { toast(describeError(err), 'err'); }
 }
 async function removeType(t: JobType) {
-  if (!await confirmDialog({ title: `Delete the job type ${t.name}?`, message: 'This can’t be undone.', okLabel: 'Delete', danger: true })) return;
+  if (!await confirmDialog({ title: `Delete the job type ${t.name}?`, message: 'This can’t be undone.', okLabel: 'Delete job type', danger: true })) return;
   try {
     await api.delete('/job-types/{key}', { path: { key: t.key } });
     toast(`${t.name} deleted`);
@@ -278,7 +278,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
     <aside class="wf-list" aria-labelledby="wf-list-title">
       <div class="wf-list-head">
         <h2 id="wf-list-title">Workflows</h2>
-        <button id="new-workflow" type="button" class="small primary" @click="openNew">+ New</button>
+        <button id="new-workflow" type="button" class="small primary" @click="openNew">Create workflow…</button>
       </div>
       <ul id="workflows" class="plain">
         <li v-for="w in workflows" :key="w.key">
@@ -288,12 +288,12 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
             <span v-if="lifecycle(w) !== 'retired' && jobTypesNote(w)" class="meta">{{ jobTypesNote(w) }}</span>
           </button>
         </li>
-        <li v-if="!workflows.length" class="muted small">No workflows yet. Create one with + New.</li>
+        <li v-if="!workflows.length" class="empty small">No workflows yet. Create one with New workflow.</li>
       </ul>
     </aside>
 
     <section class="wf-main" aria-live="polite">
-      <div v-if="!wf" id="empty" class="muted pad">Pick a workflow on the left, or create one with <strong>+ New</strong>.</div>
+      <div v-if="!wf" id="empty" class="empty">Pick a workflow on the left, or create one with <strong>Create workflow</strong>.</div>
       <div v-else id="detail">
         <div class="wf-head">
           <div>
@@ -308,9 +308,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
                 <option v-if="hasDraft && !published.length" value="draft">Draft (unpublished)</option>
               </select>
             </label>
-            <button v-if="stage === 'published'" id="retire-wf" type="button" class="small" title="No new jobs start on it; running jobs carry on" @click="retire">Retire</button>
-            <button v-if="stage === 'retired'" id="restore-wf" type="button" class="small" @click="restore">Restore</button>
-            <button id="delete-wf" type="button" class="small danger" title="Only possible while no job or job type uses it" @click="remove">Delete</button>
+            <button v-if="stage === 'published'" id="retire-wf" type="button" class="small danger" title="No new jobs start on it; running jobs carry on" @click="retire">Retire workflow…</button>
+            <button v-if="stage === 'retired'" id="restore-wf" type="button" class="small" @click="restore">Restore workflow</button>
+            <button id="delete-wf" type="button" class="small danger" title="Only possible while no job or job type uses it" @click="remove">Delete workflow…</button>
           </div>
         </div>
 

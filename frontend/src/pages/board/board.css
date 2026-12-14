@@ -10,7 +10,6 @@
 }
 .queue { grid-area: queue; border-right: 1px solid var(--line); background: var(--panel); overflow: auto; padding: 12px; }
 .queue h2 { margin-bottom: 10px; }
-.count { color: var(--muted); font-weight: 400; }
 .board-wrap { grid-area: board; overflow: auto; min-height: 0; }
 .map-wrap { grid-area: map; position: relative; border-top: 1px solid var(--line); }
 #map { position: absolute; inset: 0; }
@@ -64,17 +63,12 @@
 
 /* Route ordering */
 .route-btn { align-self: flex-start; font-size: 11px; padding: 1px 8px; margin-top: auto; }
-.route-dialog { width: min(520px, 94vw); }
 .route-list { margin: 8px 0; padding-left: 22px; display: grid; gap: 6px; }
 .route-list li { display: grid; }
 .route-list li.fixed .stop { color: var(--muted); }
 
 /* New job */
 .board-toolbar .spacer { flex: 1; }
-dialog.wide { width: min(640px, 96vw); }
-#new-job-form { display: grid; gap: 10px; }
-#new-job-form .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-#new-job-form .row3 { display: grid; grid-template-columns: 2fr 1.2fr .6fr; gap: 8px; }
 #pick-map { height: 220px; border: 1px solid var(--line); border-radius: 8px; margin-top: 4px; }
 #new-job-form details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 #new-job-fields { margin-top: 8px; }

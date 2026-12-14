@@ -53,7 +53,7 @@ async function run(dry: boolean) {
   const map: Record<string, string> = {};
   for (const [k, v] of Object.entries(stageMap)) if (v) map[k] = v;
   const body = { fromVersion: form.from, toVersion: form.to, stageMap: map, dryRun: dry };
-  if (!dry && !await confirmDialog({ title: `Move ${dryRun.value?.summary.jobs ?? 'these'} job(s) from v${body.fromVersion} to v${body.toVersion}?`, okLabel: 'Migrate' })) return;
+  if (!dry && !await confirmDialog({ title: `Move ${dryRun.value?.summary.jobs ?? 'these'} job(s) from v${body.fromVersion} to v${body.toVersion}?`, okLabel: 'Migrate jobs' })) return;
   try {
     const { data } = await api.post('/workflows/{key}/migrations', { path: { key: props.workflowKey }, body });
     dryRun.value = dry ? data : null;
@@ -108,8 +108,8 @@ const canApply = computed(() => !!dryRun.value && dryRun.value.summary.failed ==
         </div>
       </div>
       <menu class="actions">
-        <button type="button" @click="run(true)">Dry run</button>
-        <button id="apply-migration" type="button" class="primary" :disabled="!canApply" @click="run(false)">Migrate</button>
+        <button type="button" @click="run(true)">Preview migration</button>
+        <button id="apply-migration" type="button" class="primary" :disabled="!canApply" @click="run(false)">Migrate jobs…</button>
       </menu>
       <div id="migration-result">
         <template v-if="result">

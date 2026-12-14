@@ -61,7 +61,7 @@ async function save() {
 </script>
 
 <template>
-  <AppDialog id="new-wf-dialog" class="wf-dialog" open title="New workflow" @close="emit('cancel')">
+  <AppDialog id="new-wf-dialog" class="wf-dialog" open title="Create workflow" @close="emit('cancel')">
     <form id="new-wf-form" @submit.prevent="save">
       <label>Name <input v-model="form.name" name="name" required placeholder="e.g. Pole inspection" @input="onName"></label>
       <label>Key <input v-model="form.key" name="key" required pattern="^[a-z][a-z0-9_]*$" placeholder="pole_inspection" @input="markKey"></label>
@@ -75,7 +75,7 @@ async function save() {
       <p id="new-wf-error" class="error" role="alert">{{ error }}</p>
       <menu>
         <button type="button" @click="emit('cancel')">Cancel</button>
-        <button type="submit" class="primary" :disabled="busy">Create draft</button>
+        <button type="submit" class="primary" :disabled="busy">Create workflow</button>
       </menu>
     </form>
   </AppDialog>

@@ -58,11 +58,11 @@ async function save() {
 </script>
 
 <template>
-  <AppDialog class="ops-dialog wide" open :title="sub ? `Edit ${sub.name}` : 'Add a webhook subscription'" @close="emit('cancel')">
+  <AppDialog class="ops-dialog wide" open :title="sub ? `Edit ${sub.name}` : 'Add webhook subscription'" @close="emit('cancel')">
     <form class="ops-form" @submit.prevent="save">
-      <p v-if="!sub" class="muted small">The JMS will POST matching events to this URL, signed with a secret shown once after saving.</p>
+      <p v-if="!sub" class="muted small">Fieldline will POST matching events to this URL, signed with a secret shown once after saving.</p>
       <label>Name <input v-model="form.name" name="name" required placeholder="e.g. Billing system"></label>
-      <label>URL <input v-model="form.url" name="url" type="url" required placeholder="https://receiver.example.com/hooks/jms"></label>
+      <label>URL <input v-model="form.url" name="url" type="url" required placeholder="https://receiver.example.com/hooks/fieldline"></label>
       <EventPicker v-model="form.events" />
       <TransformFields
         v-model:transform="form.transform" v-model:config="form.config" :transforms="transforms" acts-on

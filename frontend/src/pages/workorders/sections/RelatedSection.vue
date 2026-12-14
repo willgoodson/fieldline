@@ -54,7 +54,7 @@ async function removeParent() {
     <p v-if="!job.parentId && !children.length" class="muted">No parent or child jobs.</p>
     <p v-if="job.parentId" class="ref-line">
       <span>Part of <template v-if="parent"><a :href="href(parent.id)">{{ parent.number }}</a> {{ parent.title }}</template><code v-else>{{ job.parentId }}</code></span>
-      <button v-if="can.editJob" class="small danger" type="button" @click="removeParent">Remove parent</button>
+      <button v-if="can.editJob" class="small danger" type="button" @click="removeParent">Remove parent…</button>
     </p>
     <ul v-if="children.length" class="plain">
       <li v-for="c in children" :key="c.id"><a :href="href(c.id)">{{ c.number }}</a> {{ c.title }} <span class="chip stage" :class="`cat-${c.stage.category}`">{{ c.stage.name }}</span></li>

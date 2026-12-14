@@ -113,7 +113,7 @@ func ToCloudEvent(e Row) CloudEvent {
 		}
 	}
 	return CloudEvent{
-		SpecVersion: "1.0", ID: e.ID, Source: "/field-jms", Type: e.Type, Subject: e.Subject,
+		SpecVersion: "1.0", ID: e.ID, Source: "/fieldline", Type: e.Type, Subject: e.Subject,
 		Time: httpx.ISOTime(e.OccurredAt), DataContentType: "application/json", Sequence: e.Seq, Data: data,
 	}
 }

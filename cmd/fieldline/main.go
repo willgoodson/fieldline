@@ -104,6 +104,9 @@ func serve(ctx context.Context) error {
 		return err
 	}
 	log := logger(cfg.LogLevel)
+	for _, d := range cfg.Deprecations {
+		log.Warn(d)
+	}
 	pool, err := db.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return err
@@ -131,7 +134,7 @@ func serve(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	// Outbox relay, webhook delivery, SLA breach tick and idempotency purge (JMS_RUN_WORKERS=false turns them off).
+	// Outbox relay, webhook delivery, SLA breach tick and idempotency purge (FIELDLINE_RUN_WORKERS=false turns them off).
 	// TODO(workers): the upload cleanup (attachments) joins here as an extra job.
 	workersCtx, stopWorkers := context.WithCancel(ctx)
 	waitWorkers := func() {}

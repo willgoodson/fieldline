@@ -38,7 +38,7 @@ async function save() {
 </script>
 
 <template>
-  <AppDialog id="simple-dialog" class="setup-dialog" open :title="`${item ? 'Rename' : 'Add'} ${isOrg ? 'company' : 'department'}`" @close="emit('cancel')">
+  <AppDialog id="simple-dialog" class="setup-dialog sm" open :title="`${item ? 'Rename' : 'Add'} ${isOrg ? 'company' : 'department'}`" @close="emit('cancel')">
     <form id="simple-form" @submit.prevent="save">
       <label>Name <input v-model="form.name" name="name" required @input="onName"></label>
       <label v-if="!item" id="simple-key-label">Key <input v-model="form.key" name="key" required :pattern="isOrg ? '^[a-z][a-z0-9_\\-]*$' : '^[a-z][a-z0-9_]*$'" @input="markKey"></label>
@@ -48,7 +48,7 @@ async function save() {
       <p id="simple-error" class="error" role="alert">{{ error }}</p>
       <menu>
         <button type="button" @click="emit('cancel')">Cancel</button>
-        <button type="submit" class="primary">Save</button>
+        <button type="submit" class="primary">{{ item ? 'Save changes' : `Add ${isOrg ? 'company' : 'department'}` }}</button>
       </menu>
     </form>
   </AppDialog>

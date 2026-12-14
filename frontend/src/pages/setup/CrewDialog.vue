@@ -41,7 +41,7 @@ async function save() {
     <form id="crew-form" @submit.prevent="save">
       <label>Name <input v-model="form.name" name="name" required placeholder="e.g. Splice crew 3" @input="onName"></label>
       <label>Key <input v-model="form.key" name="key" required pattern="^[a-z][a-z0-9_\-]*$" :readonly="!!c" @input="markKey"></label>
-      <div class="row2">
+      <div class="form-row">
         <label>Company
           <select v-model="form.orgId" name="orgId" required :disabled="!!c">
             <option v-for="o in orgs" :key="o.id" :value="o.id">{{ o.name }}</option>
@@ -57,7 +57,7 @@ async function save() {
       <p id="crew-error" class="error" role="alert">{{ error }}</p>
       <menu>
         <button type="button" @click="emit('cancel')">Cancel</button>
-        <button type="submit" class="primary">Save</button>
+        <button type="submit" class="primary">{{ c ? 'Save changes' : 'Add crew' }}</button>
       </menu>
     </form>
   </AppDialog>

@@ -35,7 +35,7 @@ async function setActive(f: FormRow, active: boolean) {
   if (!active && !await confirmDialog({
     title: `Retire “${f.name}”?`,
     message: 'Crews can no longer submit it, and workflows that require it can’t move on until it is re-enabled. Past submissions stay.',
-    okLabel: 'Retire', danger: true,
+    okLabel: 'Retire form', danger: true,
   })) return;
   try {
     await api.patch('/form-templates/{key}', { path: { key: f.key }, body: { active } });
@@ -57,17 +57,17 @@ async function published(name: string, version: number) {
 <template>
   <FormEditor v-if="editing" :form="editing.key ? (editing as FormRow) : null" :forms="forms" :job-types="jobTypes" @cancel="editing = null" @published="published" />
   <div v-else id="forms-list-view">
-    <div class="cfg-head">
+    <div class="page-head">
       <div>
         <h2>Forms</h2>
         <p class="muted small">Checklists and test results crews fill in on a job. Each change publishes a new version; past submissions keep the version they were made with.</p>
       </div>
-      <div class="cfg-tools">
+      <div class="btn-row">
         <label class="inline small"><input id="forms-show-retired" v-model="showRetired" type="checkbox"> Show retired forms</label>
-        <button id="new-form" type="button" class="primary" @click="editing = {}">+ New form</button>
+        <button id="new-form" type="button" class="primary" @click="editing = {}">Create form</button>
       </div>
     </div>
-    <table class="grid">
+    <div class="table-wrap"><table class="grid">
       <thead><tr><th>Form</th><th>Version</th><th>Used on</th><th>Status</th><th /></tr></thead>
       <tbody id="forms-table">
         <tr v-for="f in forms" :key="f.key">
@@ -76,12 +76,12 @@ async function published(name: string, version: number) {
           <td class="small">{{ f.jobTypes.length ? f.jobTypes.map(jtName).join(', ') : 'Every job type' }}</td>
           <td><span v-if="f.active" class="pill ok">In use</span><span v-else class="pill off">Retired</span></td>
           <td class="row-actions">
-            <button type="button" class="small" @click="editing = f">New version</button>
-            <button type="button" class="small" :class="{ danger: f.active }" @click="setActive(f, !f.active)">{{ f.active ? 'Retire' : 'Re-enable' }}</button>
+            <button type="button" class="small" @click="editing = f">Create new version</button>
+            <button type="button" class="small" :class="{ danger: f.active }" @click="setActive(f, !f.active)">{{ f.active ? 'Retire form…' : 'Re-enable form' }}</button>
           </td>
         </tr>
-        <tr v-if="!forms.length"><td colspan="5" class="muted">No forms yet. Add one with + New form.</td></tr>
+        <tr v-if="!forms.length"><td colspan="5" class="empty">No forms yet. Add one with Create form.</td></tr>
       </tbody>
-    </table>
+    </table></div>
   </div>
 </template>

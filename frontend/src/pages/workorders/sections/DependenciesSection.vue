@@ -76,7 +76,7 @@ async function remove(e: Edge) {
             <span class="chip" :class="e.satisfied ? 'task-done' : 'task-in_progress'">{{ e.satisfied ? 'Done' : cap(humanize(e.category)) }}</span>
             <span v-if="e.note" class="muted small block">{{ e.note }}</span>
           </div>
-          <button v-if="can.planDependencies" class="small danger" type="button" @click="remove(e)">Remove</button>
+          <button v-if="can.planDependencies" class="small danger" type="button" @click="remove(e)">Remove dependency…</button>
         </li>
       </ul>
       <p v-else class="muted">Not waiting for any other job.</p>
@@ -90,7 +90,7 @@ async function remove(e: Edge) {
         <button class="small" type="submit" :disabled="searching || !query.trim()">Find job</button>
       </form>
       <ul v-if="results" class="plain">
-        <li v-for="r in results" :key="r.id" class="dep-line"><span>{{ r.number }} {{ r.title }}</span><button class="small" type="button" @click="add(r)">Wait for this</button></li>
+        <li v-for="r in results" :key="r.id" class="dep-line"><span>{{ r.number }} {{ r.title }}</span><button class="small" type="button" @click="add(r)">Add dependency</button></li>
         <li v-if="!results.length" class="muted">No other job matches.</li>
       </ul>
     </template>

@@ -6,17 +6,18 @@
 // queued in IndexedDB and uploaded then. The server's rules win on replay. Anything it refuses is kept with the reason,
 // so the tech can see it.
 //
-// The storage keys (jms.field.*) and the IndexedDB database (jms-field) are the ones the plain-JS field app used, so a
-// phone with queued work keeps it across the update.
+// The storage keys (fieldline.field.*) and the IndexedDB database (fieldline-field) were called jms.field.* and jms-field
+// before the rename. migrate-storage.ts copies the old ones across on first load, so a phone with queued work keeps it.
 import { reactive } from 'vue';
 import { api, type Body } from '@/shared/api';
 import { sendBytes } from '@/shared/upload';
+import { migrateLegacyDatabase, NEW_DB } from '@/shared/migrate-storage';
 
-const OUTBOX = 'jms.field.outbox';
-const REJECTED = 'jms.field.rejected';
-const CACHE = 'jms.field.cache:';
-const DEVICE = 'jms.field.device';
-const LAST_SYNC = 'jms.field.lastSync';
+const OUTBOX = 'fieldline.field.outbox';
+const REJECTED = 'fieldline.field.rejected';
+const CACHE = 'fieldline.field.cache:';
+const DEVICE = 'fieldline.field.device';
+const LAST_SYNC = 'fieldline.field.lastSync';
 const CACHE_DAYS = 7;
 
 /** True when the request never reached the server (no signal, DNS, server down), as opposed to an API answer. */
@@ -262,10 +263,13 @@ async function doFlush(): Promise<FlushResult> {
 let dbp: Promise<IDBDatabase> | null = null;
 function idb(): Promise<IDBDatabase> {
   dbp ??= new Promise((resolve, reject) => {
-    const req = indexedDB.open('jms-field', 1);
-    req.onupgradeneeded = () => req.result.createObjectStore('uploads', { keyPath: 'id' });
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    // Photos queued under the old database name are copied over before the first read.
+    migrateLegacyDatabase().catch(() => null).then(() => {
+      const req = indexedDB.open(NEW_DB, 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('uploads', { keyPath: 'id' });
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
   });
   return dbp;
 }

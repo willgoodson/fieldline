@@ -92,7 +92,7 @@
         "tags": [
           "auth"
         ],
-        "description": "Form-encoded or JSON. `client_credentials`: credentials in the body or with HTTP Basic auth; `scope` optionally narrows the granted scopes; people (any role but service) also get a refresh token with `issue_refresh=true`. `urn:field-jms:sign-in-code`: redeem a one-time code from POST /clients/{id}/sign-in-codes (`code`, optional `device_label`); always returns a refresh token. `password`: a person's `username` (login name) and `password`; always returns a refresh token; rate-limited per IP address like sign-in codes. `refresh_token`: rotates the refresh token (the old one stops working; reusing it signs that device out) and re-reads the person's scopes. Refresh tokens last JMS_REFRESH_TTL_DAYS from their last use.",
+        "description": "Form-encoded or JSON. `client_credentials`: credentials in the body or with HTTP Basic auth; `scope` optionally narrows the granted scopes; people (any role but service) also get a refresh token with `issue_refresh=true`. `urn:fieldline:sign-in-code`: redeem a one-time code from POST /clients/{id}/sign-in-codes (`code`, optional `device_label`); always returns a refresh token. `password`: a person's `username` (login name) and `password`; always returns a refresh token; rate-limited per IP address like sign-in codes. `refresh_token`: rotates the refresh token (the old one stops working; reusing it signs that device out) and re-reads the person's scopes. Refresh tokens last FIELDLINE_REFRESH_TTL_DAYS from their last use.",
         "requestBody": {
           "required": true,
           "content": {
@@ -120,7 +120,7 @@
                       {
                         "type": "string",
                         "enum": [
-                          "urn:field-jms:sign-in-code"
+                          "urn:fieldline:sign-in-code"
                         ]
                       },
                       {
@@ -12350,7 +12350,7 @@
         "tags": [
           "auth"
         ],
-        "description": "The old secret stops working at once. Tokens already handed out expire on their own (JMS_TOKEN_TTL_SECONDS); deactivate the client to cut them off now.",
+        "description": "The old secret stops working at once. Tokens already handed out expire on their own (FIELDLINE_TOKEN_TTL_SECONDS); deactivate the client to cut them off now.",
         "parameters": [
           {
             "schema": {
@@ -36782,7 +36782,7 @@
         "tags": [
           "auth"
         ],
-        "description": "The code is valid for 24 hours, works once and locks after 5 wrong tries. Redeem it at POST /oauth/token with grant_type=urn:field-jms:sign-in-code. A new code replaces any unused earlier one.",
+        "description": "The code is valid for 24 hours, works once and locks after 5 wrong tries. Redeem it at POST /oauth/token with grant_type=urn:fieldline:sign-in-code. A new code replaces any unused earlier one.",
         "parameters": [
           {
             "schema": {

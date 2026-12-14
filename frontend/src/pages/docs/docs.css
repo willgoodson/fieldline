@@ -1,2 +1,9 @@
-/* Swagger UI draws its own light theme; keep the page behind it plain. */
-html, body { margin: 0; background: #fafafa; color-scheme: light; }
+/* Swagger UI draws its own light theme; keep the page behind it plain. The bar on top is the same name and mark as every page. */
+html, body { margin: 0; background: #fafafa; color-scheme: light; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1d2330; }
+.docs-bar { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: #f5f6f8; border-bottom: 1px solid #d5dae1; }
+.docs-bar h1 { margin: 0; font-size: 16px; font-weight: 600; padding-left: 12px; border-left: 1px solid #d5dae1; line-height: 24px; }
+.brand { display: inline-flex; align-items: center; gap: 8px; color: #1d2330; text-decoration: none; font-weight: 700; font-size: 17px; letter-spacing: -0.01em; }
+.brand:hover { color: #1f62d6; }
+.brand-pin { fill: #1f62d6; }
+.brand-dot { fill: #f5f6f8; }
+.brand-line { fill: none; stroke: #8a94a4; stroke-width: 1.8; stroke-linecap: round; }

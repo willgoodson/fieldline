@@ -1,8 +1,8 @@
 import type { TestEnv } from './helpers.js';
 
 /**
- * Worker steps the tests drive by hand. The server under test runs no background workers (JMS_RUN_WORKERS=false);
- * these call its test hooks (JMS_TEST_HOOKS=1, see internal/testhooks), which run the same step.
+ * Worker steps the tests drive by hand. The server under test runs no background workers (FIELDLINE_RUN_WORKERS=false);
+ * these call its test hooks (FIELDLINE_TEST_HOOKS=1, see internal/testhooks), which run the same step.
  */
 
 export interface WorkerOptions {

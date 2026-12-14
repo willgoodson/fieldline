@@ -31,7 +31,7 @@ const pick = (key: string) => { tab.value = key as OpsTab; history.replaceState(
 </script>
 
 <template>
-  <main class="ops">
+  <main class="ops page">
     <TabBar :model-value="tab" :tabs="tabs" @update:model-value="pick" />
     <SlaTab v-show="tab === 'sla'" :active="tab === 'sla'" :refresh="refresh" />
     <IntegrationsTab v-show="tab === 'integrations'" :active="tab === 'integrations'" :refresh="refresh" />

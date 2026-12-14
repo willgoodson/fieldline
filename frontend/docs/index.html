@@ -5,8 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <title>API reference · Fieldline</title>
+  <link rel="icon" type="image/svg+xml" href="/src/shared/brand/favicon.svg">
 </head>
 <body>
+  <!-- The same name and mark as BrandLink.vue (this page is plain HTML around Swagger UI, which draws its own light theme). -->
+  <header class="docs-bar">
+    <a class="brand" href="/" aria-label="Fieldline home">
+      <svg class="brand-mark" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
+        <path class="brand-pin" d="M12 1.5c-4.1 0-7.4 3.2-7.4 7.2 0 5.1 7.4 10.3 7.4 10.3s7.4-5.2 7.4-10.3c0-4-3.3-7.2-7.4-7.2z" />
+        <circle class="brand-dot" cx="12" cy="8.7" r="2.7" />
+        <path class="brand-line" d="M4 22.2h16" />
+      </svg>
+      <span class="brand-name">Fieldline</span>
+    </a>
+    <h1 class="page-title">API reference</h1>
+  </header>
   <div id="swagger-ui"></div>
   <script type="module" src="/src/pages/docs/main.ts"></script>
 </body>

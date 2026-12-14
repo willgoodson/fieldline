@@ -8,7 +8,7 @@ import FieldControl from './FieldControl.vue';
 
 const raws = ref<RawValues>({});
 const error = ref('');
-const okText = () => fieldsState.options.okLabel ?? 'Save';
+const okText = () => fieldsState.options.okLabel ?? 'Save changes';
 let base = '';
 let dirty = false;
 let opening = false;

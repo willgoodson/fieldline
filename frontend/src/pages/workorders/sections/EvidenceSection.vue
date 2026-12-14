@@ -98,7 +98,7 @@ watch(sorted, (list) => {
 <template>
   <CardSection :title="`Photos & documents${attachments?.length ? ` (${attachments.length})` : ''}`">
     <p v-if="attachments === null" class="muted">Photos and documents could not be loaded.</p>
-    <p v-else-if="!attachments.length" class="muted">No photos or documents yet.{{ canAdd ? ' Add the first one below.' : '' }}</p>
+    <p v-else-if="!attachments.length" class="empty">No photos or documents yet.{{ canAdd ? ' Add the first one below.' : '' }}</p>
     <PhotoGrid v-else :attachments="items" :remove="canAdd ? remove : undefined" />
     <div v-if="canAdd" class="upload-row">
       <label class="button-link" :class="{ busy }">Add photos
@@ -112,7 +112,7 @@ watch(sorted, (list) => {
   <CardSection :title="`Forms${forms?.length ? ` (${forms.length})` : ''}`">
     <div class="forms-list">
       <p v-if="forms === null" class="muted">Forms could not be loaded.</p>
-      <p v-else-if="!forms.length" class="muted">No forms submitted yet.{{ canAdd && available?.length ? ' Pick one below to submit it.' : '' }}</p>
+      <p v-else-if="!forms.length" class="empty">No forms submitted yet.{{ canAdd && available?.length ? ' Pick one below to submit it.' : '' }}</p>
       <template v-else>
         <details v-for="(s, i) in sorted" :key="s.id" class="form-sub" :open="i < 2">
           <summary>{{ templates[keyOf(s)]?.name ?? cap(humanize(s.templateKey)) }} · {{ fmtDateTime(s.submittedAt) }}</summary>

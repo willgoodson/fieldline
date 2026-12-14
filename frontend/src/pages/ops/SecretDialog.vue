@@ -16,7 +16,7 @@ const emit = defineEmits<{ done: [] }>();
       <p class="secret-warning">Copy the secret now. It is shown only this once; if it is lost, issue a new one.</p>
       <p v-if="intro" class="muted small">{{ intro }}</p>
       <CopyRow v-for="i in items" :key="i.label" :label="i.label" :value="i.value" :copy-label="i.copyLabel" />
-      <menu class="actions"><button type="button" class="primary" @click="emit('done')">I have saved it</button></menu>
+      <menu class="actions"><button type="button" class="primary" @click="emit('done')">I have saved the secret</button></menu>
     </div>
   </AppDialog>
 </template>

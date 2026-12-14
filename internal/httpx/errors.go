@@ -89,7 +89,7 @@ type Problem struct {
 
 // ProblemOf builds a Problem; detail is omitted when empty, details when nil.
 func ProblemOf(status int, code, title, detail string, details map[string]any) Problem {
-	return Problem{Type: "https://field-jms.dev/problems/" + code, Title: title, Status: status, Code: code, Detail: detail, Details: details}
+	return Problem{Type: "https://fieldline.dev/problems/" + code, Title: title, Status: status, Code: code, Detail: detail, Details: details}
 }
 
 // WriteProblem sends a problem+json response.

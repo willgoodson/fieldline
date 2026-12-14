@@ -47,12 +47,12 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', guard));
 </script>
 
 <template>
-  <TabBar class="page-tabs" :model-value="page" :tabs="tabs" label="Admin sections" @update:model-value="pick" />
+  <div class="page page-tabs"><TabBar :model-value="page" :tabs="tabs" label="Admin sections" @update:model-value="pick" /></div>
   <div class="admin-panels">
     <WorkflowsPane v-if="workflows" v-show="page === 'workflows'" :workflows="workflows" :job-types="jobTypes" :lookups="lookups" :active="page === 'workflows'" :reload="loadLists" @dirty="draftDirty = $event" />
-    <main v-show="page === 'forms'" class="cfg-page">
+    <main v-show="page === 'forms'" class="page">
       <FormsPane :job-types="jobTypes" @editing="formEditing = $event" @changed="loadLookups" />
     </main>
-    <main v-if="page === 'codes'" class="cfg-page"><CodesPane /></main>
+    <main v-if="page === 'codes'" class="page"><CodesPane /></main>
   </div>
 </template>

@@ -26,7 +26,10 @@ import (
 // carry its id (`sid`), and authentication checks the session is still live.
 
 // SignInCodeGrant is the grant_type for redeeming a sign-in code.
-const SignInCodeGrant = "urn:field-jms:sign-in-code"
+const SignInCodeGrant = "urn:fieldline:sign-in-code"
+
+// legacySignInCodeGrant is the grant_type from before the rename; still accepted so installed field apps keep working.
+const legacySignInCodeGrant = "urn:field-jms:sign-in-code"
 
 const (
 	codeAlphabet = "23456789ABCDEFGHJKMNPQRSTUVWXYZ" // no 0/O, 1/I/L

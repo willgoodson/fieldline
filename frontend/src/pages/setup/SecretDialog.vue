@@ -22,7 +22,7 @@ async function copy() {
     </dl>
     <menu>
       <button id="copy-secret" type="button" @click="copy">Copy both</button>
-      <button id="close-secret" type="button" class="primary" @click="emit('done')">Done</button>
+      <button id="close-secret" type="button" class="primary" @click="emit('done')">Close</button>
     </menu>
   </AppDialog>
 </template>

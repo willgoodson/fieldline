@@ -40,7 +40,7 @@ async function save() {
       <label>Code <input v-model="v.code" name="code" required pattern="^[A-Z0-9][A-Z0-9_.\-]{0,63}$" spellcheck="false" placeholder="MAT-DROP" :readonly="!!c" @input="v.code = v.code.toUpperCase()"></label>
       <p id="code-hint" class="muted small">{{ c ? "The code itself can't change. Kind and unit can only change while no entry uses the code." : "Capital letters, digits, dot, dash and underscore. It can't change later." }}</p>
       <label>Name <input v-model="v.name" name="name" required placeholder="Drop cable"></label>
-      <div class="row">
+      <div class="form-row">
         <label>Kind
           <select v-model="v.kind" name="kind"><option value="labor">Labor</option><option value="equipment">Equipment</option><option value="material">Material</option><option value="unit">Unit work</option></select>
         </label>

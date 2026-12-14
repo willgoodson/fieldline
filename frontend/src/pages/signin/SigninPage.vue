@@ -3,18 +3,17 @@
 // Afterwards it goes back to the page that sent you here, or to the right page for your role.
 import { onMounted, ref } from 'vue';
 import { api } from '@/shared/api';
-import ThemeToggle from '@/shared/components/ThemeToggle.vue';
+import TopBar from '@/shared/components/TopBar.vue';
 import { ApiError } from '@/shared/problem';
+import { homeFor as homeForRole } from '@/shared/nav';
 import { accessToken, login, loginWithCode, loginWithPassword } from '@/shared/session';
-
-const HOME_BY_ROLE: Record<string, string> = { technician: '/portal/', contractor: '/portal/', dispatcher: '/board/', department_lead: '/board/', admin: '/admin/' };
 
 /** Only a path on this site, never another origin. */
 function nextPage(): string | null {
   const next = new URLSearchParams(location.search).get('next');
   return next && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/signin') ? next : null;
 }
-const homeFor = (role: string) => nextPage() ?? HOME_BY_ROLE[role] ?? '/board/';
+const homeFor = (role: string) => nextPage() ?? homeForRole(role);
 
 async function goOn() {
   const { data: me } = await api.get('/me');
@@ -90,49 +89,51 @@ onMounted(() => {
 </script>
 
 <template>
-  <main class="login">
-    <ThemeToggle floating />
-    <div class="login-card signin">
-      <h1>Sign in</h1>
+  <div class="login-page">
+    <TopBar bare />
+    <main class="login">
+      <div class="login-card signin">
+        <h1>Sign in</h1>
 
-      <form id="password-form" class="signin-form" @submit.prevent="submitPassword">
-        <label>Login name
-          <input ref="nameInput" v-model="loginName" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
-        </label>
-        <label>Password <input v-model="password" name="password" type="password" autocomplete="current-password" required></label>
-        <label class="inline"><input v-model="passwordRemember" type="checkbox" name="remember"> Keep me signed in on this device</label>
-        <p id="password-error" class="error" role="alert">{{ passwordError }}</p>
-        <button type="submit" class="primary" :disabled="passwordBusy">Sign in</button>
-      </form>
-
-      <form id="code-form" class="signin-form separated" @submit.prevent="submitCode">
-        <p class="muted">Or enter the sign-in code your admin gave you. It works once, on this device.</p>
-        <label>Sign-in code
-          <input
-            ref="codeInput" v-model="code" name="code" class="code-input" autocomplete="one-time-code" autocapitalize="characters"
-            spellcheck="false" inputmode="text" placeholder="K7QF-M2XR" maxlength="12" required @input="onCodeInput"
-          >
-        </label>
-        <label>Device name <span class="muted">(optional)</span>
-          <input ref="deviceInput" v-model="deviceLabel" name="device_label" maxlength="80" placeholder="e.g. Work phone">
-        </label>
-        <label class="inline"><input v-model="codeRemember" type="checkbox" name="remember"> Keep me signed in on this device</label>
-        <p id="code-error" class="error" role="alert">{{ codeError }}</p>
-        <button type="submit" :disabled="codeBusy">Sign in with code</button>
-      </form>
-
-      <details id="secret-box">
-        <summary>Sign in with a client ID and secret instead</summary>
-        <form id="secret-form" class="signin-form" @submit.prevent="submitSecret">
-          <label>Client ID <input v-model="clientId" name="client_id" autocomplete="username" required></label>
-          <label>Client secret <input v-model="clientSecret" name="client_secret" type="password" autocomplete="current-password" required></label>
-          <label class="inline"><input v-model="secretRemember" type="checkbox" name="remember"> Keep me signed in on this device</label>
-          <p id="secret-error" class="error" role="alert">{{ secretError }}</p>
-          <button type="submit" :disabled="secretBusy">Sign in with client ID</button>
+        <form id="password-form" class="signin-form" @submit.prevent="submitPassword">
+          <label>Login name
+            <input ref="nameInput" v-model="loginName" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+          </label>
+          <label>Password <input v-model="password" name="password" type="password" autocomplete="current-password" required></label>
+          <label class="inline"><input v-model="passwordRemember" type="checkbox" name="remember"> Keep me signed in on this device</label>
+          <p id="password-error" class="error" role="alert">{{ passwordError }}</p>
+          <button type="submit" class="primary" :disabled="passwordBusy">Sign in</button>
         </form>
-      </details>
 
-      <p v-if="alreadyAs" id="signed-in" class="muted">You are already signed in as {{ alreadyAs.name }}. <a :href="alreadyAs.href">Continue</a></p>
-    </div>
-  </main>
+        <form id="code-form" class="signin-form separated" @submit.prevent="submitCode">
+          <p class="muted">Or enter the sign-in code your admin gave you. It works once, on this device.</p>
+          <label>Sign-in code
+            <input
+              ref="codeInput" v-model="code" name="code" class="code-input" autocomplete="one-time-code" autocapitalize="characters"
+              spellcheck="false" inputmode="text" placeholder="K7QF-M2XR" maxlength="12" required @input="onCodeInput"
+            >
+          </label>
+          <label><span>Device name <span class="muted">(optional)</span></span>
+            <input ref="deviceInput" v-model="deviceLabel" name="device_label" maxlength="80" placeholder="e.g. Work phone">
+          </label>
+          <label class="inline"><input v-model="codeRemember" type="checkbox" name="remember"> Keep me signed in on this device</label>
+          <p id="code-error" class="error" role="alert">{{ codeError }}</p>
+          <button type="submit" :disabled="codeBusy">Sign in with code</button>
+        </form>
+
+        <details id="secret-box">
+          <summary>Sign in with a client ID and secret instead</summary>
+          <form id="secret-form" class="signin-form" @submit.prevent="submitSecret">
+            <label>Client ID <input v-model="clientId" name="client_id" autocomplete="username" required></label>
+            <label>Client secret <input v-model="clientSecret" name="client_secret" type="password" autocomplete="current-password" required></label>
+            <label class="inline"><input v-model="secretRemember" type="checkbox" name="remember"> Keep me signed in on this device</label>
+            <p id="secret-error" class="error" role="alert">{{ secretError }}</p>
+            <button type="submit" :disabled="secretBusy">Sign in with client ID</button>
+          </form>
+        </details>
+
+        <p v-if="alreadyAs" id="signed-in" class="muted">You are already signed in as {{ alreadyAs.name }}. <a :href="alreadyAs.href">Continue to your page</a></p>
+      </div>
+    </main>
+  </div>
 </template>

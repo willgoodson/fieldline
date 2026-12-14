@@ -1,4 +1,4 @@
-/** Event types the JMS emits, grouped by prefix (README "Event types"). */
+/** Event types Fieldline emits, grouped by prefix (README "Event types"). */
 export const EVENT_GROUPS: [string, string[]][] = [
   ['job', ['job.created', 'job.updated', 'job.assigned', 'job.stage_changed', 'job.completed', 'job.cancelled', 'job.external_ref_linked',
     'job.external_ref_updated', 'job.dependency_added', 'job.dependency_removed', 'job.dependencies_met', 'job.workflow_migrated',

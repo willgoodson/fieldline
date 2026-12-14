@@ -47,7 +47,7 @@ func testPool(t *testing.T) *db.Pool {
 	if url == "" {
 		t.Skip("TEST_DATABASE_URL not set")
 	}
-	if !regexp.MustCompile(`/jms_test(_\d+)?(\?|$)`).MatchString(url) {
+	if !regexp.MustCompile(`/fieldline_test(_\d+)?(\?|$)`).MatchString(url) {
 		t.Fatalf("refusing to use non-test database %s", url)
 	}
 	ctx := context.Background()

@@ -52,7 +52,7 @@ const toggle = () => run(async () => {
 
 async function remove() {
   if (!await confirmDialog({
-    title: `Delete the subscription "${props.sub.name}" and its delivery history?`, message: 'The receiver stops getting events at once.', okLabel: 'Delete', danger: true,
+    title: `Delete the subscription "${props.sub.name}" and its delivery history?`, message: 'The receiver stops getting events at once.', okLabel: 'Delete subscription', danger: true,
   })) return;
   await run(async () => {
     await api.delete('/webhooks/{id}', { path: { id: props.sub.id } });
@@ -87,15 +87,15 @@ const transformName = () => (props.sub.transform ? (props.transforms.find((t) =>
       </div>
       <div class="counts">
         <span v-for="k in (['delivered', 'pending', 'skipped', 'dead'] as const).filter((x) => counts[x])" :key="k" class="pill" :class="k">{{ counts[k] }} {{ k }}</span>
-        <button v-if="counts.dead" type="button" class="small" @click="retryDead">Retry dead</button>
+        <button v-if="counts.dead" type="button" class="small" @click="retryDead">Retry dead deliveries</button>
       </div>
     </div>
     <div class="sub-actions">
       <button type="button" class="small" :disabled="testing" @click="test">Send test event</button>
       <template v-if="!isTarget">
-        <button type="button" class="small" @click="emit('edit')">Edit</button>
-        <button type="button" class="small" @click="toggle">{{ sub.active ? 'Pause' : 'Resume' }}</button>
-        <button type="button" class="small danger" @click="remove">Delete</button>
+        <button type="button" class="small" @click="emit('edit')">Edit subscription…</button>
+        <button type="button" class="small" @click="toggle">{{ sub.active ? 'Pause subscription' : 'Resume subscription' }}</button>
+        <button type="button" class="small danger" @click="remove">Delete subscription…</button>
       </template>
       <div class="small test-result" :class="result.cls">{{ result.text }}</div>
     </div>

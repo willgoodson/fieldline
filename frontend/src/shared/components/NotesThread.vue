@@ -7,6 +7,7 @@
 //   A queued note shows "Waiting for signal" until the server returns it. Without `send`, notes are posted directly.
 // Editing and deleting need signal, so they always go straight to the API.
 import { computed, onMounted, ref } from 'vue';
+import '../migrate-storage';
 import { api, type Answer } from '../api';
 import { FIELD_ROLES, type Me } from '../app';
 import { confirmDialog } from '../dialogs';
@@ -24,7 +25,7 @@ const props = defineProps<{
   send?: (cmd: AddCommentCommand) => Promise<{ queued: boolean } | undefined>;
 }>();
 
-const PENDING_KEY = 'jms.notes.pending';
+const PENDING_KEY = 'fieldline.notes.pending';
 const PENDING_MAX_AGE_MS = 7 * 24 * 3_600_000;
 const MAX_BODY = 5000;
 
@@ -91,7 +92,7 @@ async function saveEdit(n: Note) {
 }
 
 async function remove(n: Note) {
-  if (!(await confirmDialog({ title: 'Delete this note?', message: 'It will show as "Note deleted".', okLabel: 'Delete', danger: true }))) return;
+  if (!(await confirmDialog({ title: 'Delete this note?', message: 'It will show as "Note deleted".', okLabel: 'Delete note', danger: true }))) return;
   try {
     const { data } = await api.delete('/comments/{id}', { path: { id: n.id } });
     notes.value = notes.value.map((x) => (x.id === data.id ? data : x));
@@ -178,15 +179,15 @@ defineExpose({ refresh });
             <textarea v-model="editBody" :maxlength="MAX_BODY" aria-label="Edit note" />
             <div class="cm-actions">
               <button type="button" class="small" @click="editing = null">Cancel</button>
-              <button type="button" class="primary small" :disabled="saving" @click="saveEdit(n)">Save note</button>
+              <button type="button" class="primary small" :disabled="saving" @click="saveEdit(n)">Save changes</button>
             </div>
             <p class="cm-error" role="alert">{{ editError }}</p>
           </div>
           <template v-else>
             <p class="cm-body">{{ n.body }}</p>
             <div v-if="canEdit(n) || canDelete(n)" class="cm-actions">
-              <button v-if="canEdit(n)" type="button" class="small" @click="startEdit(n)">Edit</button>
-              <button v-if="canDelete(n)" type="button" class="small" @click="remove(n)">Delete</button>
+              <button v-if="canEdit(n)" type="button" class="small" @click="startEdit(n)">Edit note</button>
+              <button v-if="canDelete(n)" type="button" class="small" @click="remove(n)">Delete note…</button>
             </div>
           </template>
         </li>

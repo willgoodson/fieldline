@@ -239,7 +239,7 @@ func (s *Service) token(w http.ResponseWriter, r *http.Request) error {
 		}
 		return s.tokenResponse(w, p.ClientID, p.Scopes, refresh)
 
-	case SignInCodeGrant:
+	case SignInCodeGrant, legacySignInCodeGrant:
 		if wait := s.codeLimit.Hit(clientIP(r)); wait > 0 {
 			return limited(w, wait)
 		}
@@ -299,7 +299,7 @@ func (s *Service) token(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	if p == nil {
-		w.Header().Set("www-authenticate", `Basic realm="field-jms"`)
+		w.Header().Set("www-authenticate", `Basic realm="fieldline"`)
 		return httpx.JSON(w, 401, map[string]string{"error": "invalid_client"})
 	}
 	scopes := p.Scopes

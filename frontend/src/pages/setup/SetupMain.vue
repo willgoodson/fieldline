@@ -55,7 +55,7 @@ const tabs = computed<TabItem[]>(() => [
 </script>
 
 <template>
-  <main class="setup">
+  <main class="setup page">
     <TabBar :model-value="tab" :tabs="tabs" @update:model-value="pick" />
     <PeopleTab v-show="tab === 'people'" :people="people" :crews="crews" :departments="departments" :orgs="orgs" :scopes="scopes" :can-people="canPeople" :me-id="me.clientId" @changed="load" />
     <CrewsTab v-show="tab === 'crews'" :people="people" :crews="crews" :departments="departments" :orgs="orgs" :can-people="canPeople" @changed="load" />

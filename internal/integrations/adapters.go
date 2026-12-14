@@ -13,7 +13,7 @@ import (
 	"github.com/willgoodson/fieldline/internal/jobs"
 )
 
-// Adapters translate one external system's messages into ordinary JMS commands, run as the integration's own API
+// Adapters translate one external system's messages into ordinary Fieldline commands, run as the integration's own API
 // client (src/integrations/adapters.ts). They hold no special powers: every change goes through the same
 // services, guards and events as any other caller. Each handler is idempotent, because senders retry.
 

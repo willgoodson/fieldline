@@ -87,11 +87,11 @@ onBeforeUnmount(() => {
       <header>
         <span id="ev-viewer-title" class="ev-title">{{ label }}</span>
         <a v-if="url" :href="url" target="_blank" rel="noopener" :download="item.filename || undefined">{{ isImage(item) ? 'Open file' : 'Open or download' }}</a>
-        <button ref="closeBtn" type="button" @click="emit('close')">Close viewer</button>
+        <button ref="closeBtn" type="button" @click="emit('close')">Close</button>
       </header>
       <div style="display: grid; grid-template-rows: 1fr auto; min-height: 0">
         <div class="ev-stage">
-          <p v-if="loading" class="muted">Loading…</p>
+          <p v-if="loading" class="loading">Loading…</p>
           <p v-else-if="error" class="error">{{ error }}</p>
           <img v-else-if="isImage(item)" :src="url" :alt="label">
           <a v-else class="ev-chip" :href="url" target="_blank" rel="noopener"><strong>{{ extOf(item.filename).toUpperCase() }}</strong>{{ label }}</a>
@@ -100,7 +100,7 @@ onBeforeUnmount(() => {
       </div>
       <footer>
         <button type="button" :disabled="list.length < 2" @click="go(-1)">‹ Previous</button>
-        <button v-if="remove && item.mine" type="button" class="danger" @click="removeCurrent">{{ item.queued ? 'Remove from phone' : item.kind === 'photo' ? 'Delete photo' : 'Delete document' }}</button>
+        <button v-if="remove && item.mine" type="button" class="danger" @click="removeCurrent">{{ item.queued ? 'Remove from phone…' : item.kind === 'photo' ? 'Delete photo' : 'Delete document' }}</button>
         <span class="muted">{{ i + 1 }} of {{ list.length }}</span>
         <button type="button" :disabled="list.length < 2" @click="go(1)">Next ›</button>
       </footer>

@@ -62,7 +62,7 @@ onMounted(async () => {
   }));
 
   // A silent sign-in renewal (or a sign-in in another tab) is a good moment to send anything queued.
-  on(window, 'jms:session' as keyof WindowEventMap, ((e: CustomEvent<{ signedIn?: boolean }>) => { if (e.detail?.signedIn) offline.flush().catch(() => null); }) as never);
+  on(window, 'fieldline:session' as keyof WindowEventMap, ((e: CustomEvent<{ signedIn?: boolean }>) => { if (e.detail?.signedIn) offline.flush().catch(() => null); }) as never);
 
   await offline.flush().catch(() => null);
   const [codes, orgs] = await Promise.all([

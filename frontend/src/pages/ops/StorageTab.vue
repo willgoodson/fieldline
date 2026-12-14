@@ -98,15 +98,15 @@ const limits = computed(() => [...(loaded.value?.limits ?? [])]);
         </template>
 
         <template v-else-if="pick === 's3'">
-          <div class="two">
+          <div class="form-row">
             <label>Endpoint <input v-model="form.s3.endpoint" name="endpoint" type="url" required spellcheck="false" placeholder="https://s3.example.com"></label>
             <label>Bucket <input v-model="form.s3.bucket" name="bucket" required spellcheck="false"></label>
           </div>
-          <div class="two">
+          <div class="form-row">
             <label>Access key ID <input v-model="form.s3.accessKeyId" name="accessKeyId" type="password" autocomplete="off" spellcheck="false"></label>
             <label>Secret access key <input v-model="form.s3.secretAccessKey" name="secretAccessKey" type="password" autocomplete="off" spellcheck="false"></label>
           </div>
-          <div class="two">
+          <div class="form-row">
             <label>Region <input v-model="form.s3.region" name="region" spellcheck="false"></label>
             <label>Link lifetime (seconds) <input v-model.number="form.s3.presignSeconds" name="presignSeconds" type="number" min="60" max="604800"></label>
           </div>
@@ -117,15 +117,15 @@ const limits = computed(() => [...(loaded.value?.limits ?? [])]);
         </template>
 
         <template v-else>
-          <div class="two">
+          <div class="form-row">
             <label>Host <input v-model="form.ftp.host" name="host" required spellcheck="false" placeholder="ftp.example.com"></label>
             <label>Port <input v-model.number="form.ftp.port" name="port" type="number" min="1" max="65535" required></label>
           </div>
-          <div class="two">
+          <div class="form-row">
             <label>User <input v-model="form.ftp.user" name="user" autocomplete="off" spellcheck="false"></label>
             <label>Password <input v-model="form.ftp.password" name="password" type="password" autocomplete="off"></label>
           </div>
-          <div class="two">
+          <div class="form-row">
             <label>Folder <input v-model="form.ftp.dir" name="dir" spellcheck="false" placeholder="/fieldline"></label>
             <label>Encryption
               <select v-model="form.ftp.tls" name="tls">
@@ -142,7 +142,7 @@ const limits = computed(() => [...(loaded.value?.limits ?? [])]);
         <p class="error" role="alert">{{ error }}</p>
         <menu class="actions">
           <button id="storage-test" type="button" :disabled="!!busy" @click="test">{{ busy === 'test' ? 'Testing…' : 'Test connection' }}</button>
-          <button id="storage-save" type="submit" class="primary" :disabled="!!busy || !dirty">{{ busy === 'save' ? 'Saving…' : 'Save' }}</button>
+          <button id="storage-save" type="submit" class="primary" :disabled="!!busy || !dirty">{{ busy === 'save' ? 'Saving…' : 'Save changes' }}</button>
         </menu>
         <p class="muted small">Test connection writes, reads back and deletes a small file. Saving a different back-end runs the same test first. Credentials are stored encrypted and are never shown again.</p>
       </form>

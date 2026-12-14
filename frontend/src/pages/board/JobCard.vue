@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// One job on the board: in the queue (draggable, with Book…) or as a booking in a crew's day.
+// One job on the board: in the queue (draggable, with Book crew…) or as a booking in a crew's day.
 import { computed } from 'vue';
 import { fmtDateTime, humanize } from '@/shared/format';
 import { fmtTime, slaInfo, type CardJob, type ScheduleItem } from './util';
@@ -38,6 +38,6 @@ function dragEnd(e: DragEvent) {
       <span v-if="assignment && assignment.status !== 'scheduled'" class="chip" :class="`status-${assignment.status}`">{{ humanize(assignment.status) }}</span>
       <span v-if="!assignment && job.jobType">{{ humanize(job.jobType) }}</span>
     </div>
-    <button v-if="!assignment" class="small book" type="button" @click.stop="emit('book', job)">Book…</button>
+    <button v-if="!assignment" class="small book" type="button" @click.stop="emit('book', job)">Book crew…</button>
   </li>
 </template>

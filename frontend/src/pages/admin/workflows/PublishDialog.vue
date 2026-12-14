@@ -30,7 +30,7 @@ const rows = (d: ListDiff) => d.added.length + d.removed.length + d.changed.leng
     </div>
     <menu class="actions">
       <button type="button" @click="emit('cancel')">Cancel</button>
-      <button type="button" class="primary" @click="emit('publish')">Publish</button>
+      <button type="button" class="primary" @click="emit('publish')">Publish workflow</button>
     </menu>
   </AppDialog>
 </template>

@@ -2,11 +2,12 @@
 // localStorage under the job and template (same keys as the plain-JS field app); the caller clears the draft once the
 // form is submitted or queued. The dialog is the shared askFields one, with its `draft` hooks.
 import { reactive } from 'vue';
+import '@/shared/migrate-storage';
 import { askFields } from '@/shared/dialogs';
 import type { FieldSpec } from '@/shared/fields';
 import { fmtDateTime } from '@/shared/format';
 
-const PREFIX = 'jms.field.draft:';
+const PREFIX = 'fieldline.field.draft:';
 const MAX_AGE_DAYS = 30;
 
 export const draftKey = (jobId: string, templateKey: string): string => `${jobId}:${templateKey}`;

@@ -69,7 +69,7 @@ const jobsCount = computed(() => (shown.value.length === state.openJobs.length ?
       <a v-if="nextHref && next" id="next-stop" class="btn big primary next-stop" :href="nextHref" target="_blank" rel="noopener">Navigate to next stop ({{ next.n }}. {{ next.job.number }})</a>
       <ul id="today" class="list-cards">
         <JobCard v-for="b in mine" :key="b.id" :job="b.job" :booking="b" :window="bookingWindow(b, false)" :sub="bookingSub(b, stopLabel(b))" />
-        <li v-if="!mine.length" class="muted">Nothing booked for today. Check Upcoming or Open jobs.</li>
+        <li v-if="!mine.length" class="empty">Nothing booked for today. Check Upcoming or Open jobs.</li>
       </ul>
     </section>
 
@@ -79,7 +79,7 @@ const jobsCount = computed(() => (shown.value.length === state.openJobs.length ?
           <li v-if="'day' in it" class="day">{{ it.day }}</li>
           <JobCard v-else :job="it.booking.job" :booking="it.booking" :window="bookingWindow(it.booking, true)" :sub="bookingSub(it.booking, null)" />
         </template>
-        <li v-if="!upcoming.length" class="muted">Nothing booked in the next 7 days.</li>
+        <li v-if="!upcoming.length" class="empty">Nothing booked in the next 7 days.</li>
       </ul>
     </section>
 
@@ -117,7 +117,7 @@ const jobsCount = computed(() => (shown.value.length === state.openJobs.length ?
             <span v-if="u.status === 'rejected'" class="sub status-rejected">Reviewer: {{ u.reviewNote }}</span>
           </button>
         </li>
-        <li v-if="!state.usage.length" class="muted">Nothing here.</li>
+        <li v-if="!state.usage.length" class="empty">No time and materials entries yet.</li>
       </ul>
     </section>
   </aside>

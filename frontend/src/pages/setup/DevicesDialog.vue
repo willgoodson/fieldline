@@ -27,7 +27,7 @@ async function signOut(d: Device) {
   if (!await confirmDialog({
     title: `Sign ${props.person.name} out of ${d.deviceLabel ?? 'this device'}?`,
     message: 'They\'ll need a new sign-in code or their secret to sign in there again.',
-    okLabel: 'Sign out', danger: true,
+    okLabel: 'Sign out device', danger: true,
   })) return;
   if (await attempt(() => api.delete('/sessions/{id}', { path: { id: d.id } }), 'Device signed out')) await load();
 }
@@ -49,11 +49,11 @@ async function signOutAll() {
 <template>
   <AppDialog id="devices-dialog" class="setup-dialog wide" open :title="`Signed-in devices: ${person.name}`" @close="emit('done')">
     <p class="muted small">Devices stay signed in until they're signed out here, the person signs out, or they go unused for a while. Signing out a device takes effect at once.</p>
-    <table class="grid">
+    <div class="table-wrap"><table class="grid">
       <thead><tr><th>Device</th><th>Signed in</th><th>Last used</th><th /></tr></thead>
       <tbody id="devices">
-        <tr v-if="items === null"><td colspan="4" class="muted">Loading…</td></tr>
-        <tr v-else-if="!items.length"><td colspan="4" class="muted">Not signed in on any device with a lasting sign-in.</td></tr>
+        <tr v-if="items === null"><td colspan="4" class="loading">Loading…</td></tr>
+        <tr v-else-if="!items.length"><td colspan="4" class="empty">Not signed in on any device with a lasting sign-in.</td></tr>
         <tr v-for="d in items ?? []" :key="d.id">
           <td>
             <strong>{{ d.deviceLabel ?? 'Unnamed device' }}</strong><span v-if="d.current" class="muted small"> (this browser)</span>
@@ -61,13 +61,13 @@ async function signOutAll() {
           </td>
           <td>{{ fmtDateTime(d.createdAt) }}</td>
           <td>{{ fmtDateTime(d.lastUsedAt) }}</td>
-          <td class="row-actions"><button class="small danger" type="button" @click="signOut(d)">Sign out this device</button></td>
+          <td class="row-actions"><button class="small danger" type="button" @click="signOut(d)">Sign out device…</button></td>
         </tr>
       </tbody>
-    </table>
+    </table></div>
     <menu>
-      <button id="devices-signout-all" type="button" class="danger" :disabled="!items?.length" @click="signOutAll">Sign out everywhere</button>
-      <button id="close-devices" type="button" class="primary" @click="emit('done')">Done</button>
+      <button id="devices-signout-all" type="button" class="danger" :disabled="!items?.length" @click="signOutAll">Sign out everywhere…</button>
+      <button id="close-devices" type="button" class="primary" @click="emit('done')">Close</button>
     </menu>
   </AppDialog>
 </template>

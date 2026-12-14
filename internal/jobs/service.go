@@ -503,7 +503,7 @@ type UpsertResult struct {
 }
 
 // UpsertByExternalRef creates or updates the job linked to an external record. Lets source systems (BSS orders,
-// NOC alarms...) push state without ever storing JMS ids. body is the typed request; fields are the keys it had.
+// NOC alarms...) push state without ever storing Fieldline ids. body is the typed request; fields are the keys it had.
 func UpsertByExternalRef(ctx context.Context, c Ctx, system, externalID string, body CreateInput, fields Patch, expected *int) (*UpsertResult, error) {
 	for attempt := 0; attempt < 2; attempt++ {
 		res, err := db.InTx(ctx, c.DB, func(tx pgx.Tx) (*UpsertResult, error) {

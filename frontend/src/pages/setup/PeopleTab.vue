@@ -53,8 +53,8 @@ async function resetSecret(p: Person) {
 
 async function setActive(p: Person, active: boolean) {
   const ok = await confirmDialog(active
-    ? { title: `Reactivate ${p.name}?`, message: 'They can sign in again with their current secret.', okLabel: 'Reactivate' }
-    : { title: `Deactivate ${p.name}?`, message: 'They can\'t sign in any more and are signed out on every device. Their history stays.', okLabel: 'Deactivate', danger: true });
+    ? { title: `Reactivate ${p.name}?`, message: 'They can sign in again with their current secret.', okLabel: 'Reactivate person' }
+    : { title: `Deactivate ${p.name}?`, message: 'They can\'t sign in any more and are signed out on every device. Their history stays.', okLabel: 'Deactivate person', danger: true });
   if (!ok) return;
   if (await attempt(() => api.patch('/clients/{id}', { path: { id: p.id }, body: { active } }), `${p.name} ${active ? 'reactivated' : 'deactivated'}`)) emit('changed');
 }
@@ -71,12 +71,12 @@ function saved(name: string, created: { client: { id: string; name: string }; se
   <section data-panel="people">
     <div class="toolbar">
       <input id="people-search" v-model="search" type="search" placeholder="Search name, role, company…">
-      <label class="inline"><input id="show-inactive" v-model="showOff" type="checkbox"> Show deactivated</label>
+      <label class="inline"><input id="show-inactive" v-model="showOff" type="checkbox"> Show deactivated people</label>
       <span class="spacer" />
-      <button id="add-person" class="primary" type="button" :disabled="!canPeople" @click="editing = { person: null }">+ Add person</button>
+      <button id="add-person" class="primary" type="button" :disabled="!canPeople" @click="editing = { person: null }">Add person…</button>
     </div>
     <p v-if="!canPeople" id="people-note" class="muted small">Managing people needs the admin:clients permission, which this sign-in does not have.</p>
-    <table class="grid">
+    <div class="table-wrap"><table class="grid">
       <thead><tr><th>Name</th><th>Role</th><th>Company</th><th>Departments</th><th>Crews</th><th /></tr></thead>
       <tbody id="people">
         <tr v-for="p in rows" :key="p.id" :class="{ inactive: !p.active }">
@@ -96,17 +96,17 @@ function saved(name: string, created: { client: { id: string; name: string }; se
             <span v-if="!crewsOf(p.id).length" class="muted">—</span>
           </td>
           <td class="row-actions">
-            <button class="small" type="button" @click="editing = { person: p }">Edit</button>
+            <button class="small" type="button" @click="editing = { person: p }">Edit person…</button>
             <button v-if="p.role !== 'service'" class="small" type="button" :disabled="!p.active" title="Set the login name and password this person signs in with" @click="passwordFor = p">{{ p.hasPassword ? 'Reset password…' : 'Set password…' }}</button>
-            <button v-if="p.role !== 'service'" class="small" type="button" :disabled="!p.active" title="A one-time code to sign in on a phone or computer, no secret needed" @click="issueCode(p)">Sign-in code…</button>
-            <button v-if="p.role !== 'service'" class="small" type="button" title="Where this person is signed in" @click="devices = p">Devices…</button>
-            <button class="small" type="button" :disabled="!p.active" title="Issue a new secret; the old one stops working" @click="resetSecret(p)">Reset secret</button>
-            <button v-if="p.id !== meId" class="small" :class="{ danger: p.active }" type="button" @click="setActive(p, !p.active)">{{ p.active ? 'Deactivate' : 'Reactivate' }}</button>
+            <button v-if="p.role !== 'service'" class="small" type="button" :disabled="!p.active" title="A one-time code to sign in on a phone or computer, no secret needed" @click="issueCode(p)">Issue sign-in code…</button>
+            <button v-if="p.role !== 'service'" class="small" type="button" title="Where this person is signed in" @click="devices = p">View devices…</button>
+            <button class="small danger" type="button" :disabled="!p.active" title="Issue a new secret; the old one stops working" @click="resetSecret(p)">Reset secret…</button>
+            <button v-if="p.id !== meId" class="small" :class="{ danger: p.active }" type="button" @click="setActive(p, !p.active)">{{ p.active ? 'Deactivate person…' : 'Reactivate person…' }}</button>
           </td>
         </tr>
-        <tr v-if="!rows.length"><td colspan="6" class="muted">{{ canPeople ? 'Nobody matches.' : '' }}</td></tr>
+        <tr v-if="!rows.length"><td colspan="6" class="empty">{{ canPeople ? 'Nobody matches.' : '' }}</td></tr>
       </tbody>
-    </table>
+    </table></div>
 
     <PersonDialog v-if="editing" :person="editing.person" :orgs="orgs" :departments="departments" :scopes="scopes" @cancel="editing = null" @saved="saved" />
     <SecretDialog v-if="secret" :name="secret.name" :client-id="secret.id" :secret="secret.secret" @done="secret = null" />

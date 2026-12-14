@@ -11,7 +11,7 @@ const props = defineProps<{ stops: ReturnType<typeof todayStops> }>();
 const box = ref<HTMLDetailsElement | null>(null);
 const container = ref<HTMLElement | null>(null);
 const note = ref('');
-const MAP_OPEN = 'jms.field.todayMap';
+const MAP_OPEN = 'fieldline.field.todayMap';
 const open = ref(localStorage.getItem(MAP_OPEN) === '1');
 
 let map: LMap | null = null;

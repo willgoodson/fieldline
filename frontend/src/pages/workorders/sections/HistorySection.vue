@@ -19,7 +19,7 @@ const recent = computed(() => [...(props.events ?? [])].reverse());
         <span class="block">{{ describeEvent(e) }}</span>
       </li>
     </ol>
-    <p v-else class="muted">Nothing yet.</p>
-    <button v-if="shown < recent.length" type="button" class="small" @click="shown += STEP * 2">Show more ({{ recent.length - shown }} older)</button>
+    <p v-else class="empty">No history yet.</p>
+    <button v-if="shown < recent.length" type="button" class="small" @click="shown += STEP * 2">Show older entries ({{ recent.length - shown }})</button>
   </CardSection>
 </template>

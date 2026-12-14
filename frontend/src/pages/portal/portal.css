@@ -3,7 +3,6 @@
 .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); }
 .tabs button { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 8px; color: var(--muted); font-size: 13px; }
 .tabs button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
-.count { color: var(--muted); font-weight: 400; }
 .badge-bad { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--emergency); color: var(--on-accent); font-size: 11px; text-align: center; }
 #job-search { width: 100%; margin-bottom: 8px; }
 .list-tools { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
@@ -12,7 +11,7 @@
 .refresh-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .list-cards .sla { font-size: 12px; color: var(--muted); }
 .list-cards .sla-soon { color: var(--warn-ink); font-weight: 600; }
-.list-cards .sla-over { color: var(--emergency); font-weight: 600; }
+.list-cards .sla-over { color: var(--danger-ink); font-weight: 600; }
 .back { display: none; justify-self: start; }
 tr.hl { animation: hl-fade 3s ease-out; background: var(--warn-bg); }
 @keyframes hl-fade { from { background: var(--warn-line); } to { background: var(--warn-bg); } }
@@ -29,22 +28,19 @@ tr.hl { animation: hl-fade 3s ease-out; background: var(--warn-bg); }
 .detail h2 { font-size: 18px; }
 .job-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
 .stage-pill { display: inline-block; padding: 2px 10px; border-radius: 999px; background: var(--info-bg); color: var(--info-ink); font-size: 12px; font-weight: 600; }
-.card-block { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; display: grid; gap: 8px; }
-.card-block > header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.card-block h3 { margin: 0; font-size: 14px; }
+.card-block { display: grid; gap: 8px; margin-bottom: 0; }
 .blocker { background: var(--warn-bg); border: 1px solid var(--warn-line); color: var(--warn-ink); border-radius: 6px; padding: 8px 10px; font-size: 13px; }
 .ready { background: var(--ok-bg); border: 1px solid var(--ok-line); color: var(--ok-ink); border-radius: 6px; padding: 8px 10px; font-size: 13px; }
 .steps { display: grid; gap: 8px; }
 table.mini { border-collapse: collapse; width: 100%; font-size: 13px; }
 table.mini th, table.mini td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
 table.mini th { color: var(--muted); font-weight: 600; font-size: 12px; }
-.status-submitted { color: var(--warn-ink); } .status-approved { color: var(--ok-ink); } .status-rejected { color: var(--emergency); font-weight: 600; }
+.status-submitted { color: var(--warn-ink); } .status-approved { color: var(--ok-ink); } .status-rejected { color: var(--danger-ink); font-weight: 600; }
 .thumbs { display: flex; flex-wrap: wrap; gap: 6px; }
 .thumbs .file { border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: 12px; background: var(--subtle); }
 .upload-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .status-buttons { display: flex; gap: 6px; flex-wrap: wrap; }
 #usage-form, #dynamic-form { display: grid; gap: 12px; }
-#usage-form .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .form-fields { display: grid; gap: 10px; max-height: 60vh; overflow: auto; }
 .form-fields .check { display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 13px; }
 
@@ -54,10 +50,8 @@ table.mini th { color: var(--muted); font-weight: 600; font-size: 12px; }
   .portal.has-job .side, .portal:not(.has-job) .detail { display: none; }
   .back { display: inline-block; }
 }
-#usage-dialog, dialog:has(> #dynamic-form), dialog:has(> .confirm-message) { width: min(560px, 94vw); }
 #usage-form input, #usage-form select, #usage-form textarea,
 #dynamic-form input, #dynamic-form select, #dynamic-form textarea { width: 100%; min-width: 0; }
-#usage-form .row > label { min-width: 0; }
 
 /* Field app: today cards, alerts, big touch targets */
 .apps[hidden] { display: none; }
@@ -106,8 +100,6 @@ button.alert .top { display: flex; justify-content: space-between; gap: 8px; fon
 
 @media (max-width: 900px) {
   .app { height: auto; min-height: 100vh; }
-  .topbar { gap: 8px; padding: 8px 12px; }
-  .topbar #whoami { flex: 1 1 100%; order: 5; font-size: 12px; }
   .tabs button { flex: 1; padding: 12px 4px; min-height: 44px; }
   .side { padding: 10px; }
   .detail { padding: 12px; }
@@ -166,13 +158,10 @@ ul.history { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 
 .file-list .file { overflow-wrap: anywhere; flex: 1; min-width: 0; text-align: left; min-height: 44px; }
 .file-list .file .small { margin-left: 8px; }
 .file-list span.file { display: flex; flex-wrap: wrap; align-items: center; padding: 4px 12px; border: 1px dashed var(--line); border-radius: 8px; }
-button.danger { background: var(--danger-bg); color: var(--danger-ink); border-color: var(--danger-line); }
-button.danger:hover { background: var(--danger-bg); filter: brightness(.97); }
 
 /* Forms: submitted (read-only) and drafts */
 .form-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .form-item { width: 100%; text-align: left; display: grid; gap: 2px; min-height: 52px; padding: 8px 10px; }
-#view-dialog, #draft-dialog { width: min(560px, 94vw); }
 .view-body { max-height: 60vh; overflow: auto; margin: 8px 0 12px; }
 .form-view { grid-template-columns: minmax(110px, 40%) 1fr; }
 .form-view dd { color: var(--ink); font-weight: 500; overflow-wrap: anywhere; }
@@ -193,7 +182,6 @@ menu.stack { flex-wrap: wrap; }
 .today-map .leaflet-popup-content-wrapper, .today-map .leaflet-popup-tip { background: var(--panel); color: var(--ink); }
 .today-map .leaflet-bar a, .today-map .leaflet-bar a:hover { background: var(--panel); color: var(--ink); border-color: var(--line); }
 .today-map.leaflet-container .leaflet-control-attribution { background: var(--panel-glass); color: var(--muted); }
-#draft-dialog, #view-dialog, #usage-dialog, dialog:has(> #dynamic-form) { background: var(--panel); color: var(--ink); }
 .ev-viewer footer button.danger { margin-right: auto; }
 
 @media (max-width: 900px) {

@@ -25,11 +25,13 @@ type Config struct {
 	RefreshTTLDays float64
 	RunWorkers     bool
 	LogLevel       string
-	// TestHooks enables the /_test/* endpoints (JMS_TEST_HOOKS=1). Never set it in production.
+	// TestHooks enables the /_test/* endpoints (FIELDLINE_TEST_HOOKS=1). Never set it in production.
 	TestHooks bool
 	// Storage is the initial file storage, from the environment. Admins change it afterwards in /ops/ (it is then
 	// kept in the database and these values are only used the first time).
 	Storage Storage
+	// Deprecations lists the old JMS_* variables that were still in use (one entry per variable); log them once.
+	Deprecations []string
 }
 
 // Storage is the initial file storage configuration.
@@ -106,44 +108,68 @@ func number(env Getenv, name, def string) (float64, error) {
 	return n, nil
 }
 
+// legacyPrefix is the variable prefix from before the project was renamed. FIELDLINE_X wins; JMS_X is the fallback.
+const legacyPrefix = "JMS_"
+
+// withLegacy makes env answer FIELDLINE_X from the old JMS_X when FIELDLINE_X is not set, and records each old name
+// it had to use in used (once per name).
+func withLegacy(env Getenv, used *[]string) Getenv {
+	seen := map[string]bool{}
+	return func(name string) (string, bool) {
+		if v, ok := env(name); ok || !strings.HasPrefix(name, "FIELDLINE_") {
+			return v, ok
+		}
+		old := legacyPrefix + strings.TrimPrefix(name, "FIELDLINE_")
+		v, ok := env(old)
+		if ok && !seen[old] {
+			seen[old] = true
+			*used = append(*used, fmt.Sprintf("environment variable %s is deprecated; rename it to %s", old, name))
+		}
+		return v, ok
+	}
+}
+
 // Load validates like loadConfig: required variables, the port range, and a 32+ character token secret.
 func Load(env Getenv) (*Config, error) {
+	var deprecations []string
+	env = withLegacy(env, &deprecations)
 	c := &Config{
-		Host:       get(env, "JMS_HOST", "127.0.0.1"),
-		RunWorkers: get(env, "JMS_RUN_WORKERS", "true") != "false",
+		Host:       get(env, "FIELDLINE_HOST", "127.0.0.1"),
+		RunWorkers: get(env, "FIELDLINE_RUN_WORKERS", "true") != "false",
 		LogLevel:   get(env, "LOG_LEVEL", "info"),
-		TestHooks:  get(env, "JMS_TEST_HOOKS", "") == "1",
+		TestHooks:  get(env, "FIELDLINE_TEST_HOOKS", "") == "1",
 	}
 	var err error
 	if c.DatabaseURL, err = required(env, "DATABASE_URL"); err != nil {
 		return nil, err
 	}
-	if c.TokenSecret, err = required(env, "JMS_TOKEN_SECRET"); err != nil {
+	if c.TokenSecret, err = required(env, "FIELDLINE_TOKEN_SECRET"); err != nil {
 		return nil, err
 	}
-	port, err := number(env, "JMS_PORT", strconv.Itoa(PortMin))
+	port, err := number(env, "FIELDLINE_PORT", strconv.Itoa(PortMin))
 	if err != nil {
 		return nil, err
 	}
 	c.Port = int(port)
-	ttl, err := number(env, "JMS_TOKEN_TTL_SECONDS", "3600")
+	ttl, err := number(env, "FIELDLINE_TOKEN_TTL_SECONDS", "3600")
 	if err != nil {
 		return nil, err
 	}
 	c.TokenTTLSeconds = int(ttl)
-	if c.RefreshTTLDays, err = number(env, "JMS_REFRESH_TTL_DAYS", "30"); err != nil {
+	if c.RefreshTTLDays, err = number(env, "FIELDLINE_REFRESH_TTL_DAYS", "30"); err != nil {
 		return nil, err
 	}
 	if c.Port < PortMin || c.Port > PortMax {
-		return nil, fmt.Errorf("JMS_PORT must be within %d-%d, got %d", PortMin, PortMax, c.Port)
+		return nil, fmt.Errorf("FIELDLINE_PORT must be within %d-%d, got %d", PortMin, PortMax, c.Port)
 	}
 	if !(c.RefreshTTLDays > 0) {
-		return nil, fmt.Errorf("JMS_REFRESH_TTL_DAYS must be a positive number of days")
+		return nil, fmt.Errorf("FIELDLINE_REFRESH_TTL_DAYS must be a positive number of days")
 	}
 	if len(c.TokenSecret) < 32 {
-		return nil, fmt.Errorf("JMS_TOKEN_SECRET must be at least 32 characters")
+		return nil, fmt.Errorf("FIELDLINE_TOKEN_SECRET must be at least 32 characters")
 	}
 	c.Storage, err = storageFromEnv(env)
+	c.Deprecations = deprecations
 	return c, err
 }
 

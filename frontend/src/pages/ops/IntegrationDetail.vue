@@ -84,7 +84,7 @@ async function replayAllFailed() {
     const partial = nextCursor ? ' Only the first 100 failed messages are included; run again for the rest.' : '';
     if (!await confirmDialog({
       title: `Replay ${failed.length} failed message${failed.length === 1 ? '' : 's'} on "${integ.name}" one by one?`,
-      message: partial.trim() || undefined, okLabel: 'Replay all',
+      message: partial.trim() || undefined, okLabel: 'Replay failed messages',
     })) return;
     let processed = 0;
     let stillFailing = 0;
@@ -106,10 +106,10 @@ async function replayAllFailed() {
     <div class="block-head">
       <h2>{{ integ.name }}<span v-if="!integ.active" class="pill off">inactive</span></h2>
       <span class="controls small">
-        <button type="button" class="small" @click="emit('edit')">Edit</button>
-        <button type="button" class="small" @click="emit('rotate')">Rotate secret</button>
-        <button type="button" class="small" :class="{ danger: integ.active }" @click="emit('toggle')">{{ integ.active ? 'Deactivate' : 'Activate' }}</button>
-        <button type="button" class="small danger" title="Only an integration that never received a message can be deleted" @click="emit('remove')">Delete</button>
+        <button type="button" class="small" @click="emit('edit')">Edit integration…</button>
+        <button type="button" class="small danger" @click="emit('rotate')">Rotate secret…</button>
+        <button type="button" class="small" :class="{ danger: integ.active }" @click="emit('toggle')">{{ integ.active ? 'Deactivate integration…' : 'Activate integration' }}</button>
+        <button type="button" class="small danger" title="Only an integration that never received a message can be deleted" @click="emit('remove')">Delete integration…</button>
       </span>
     </div>
     <p class="muted small about">{{ adapter?.description ?? '' }}</p>
@@ -127,7 +127,7 @@ async function replayAllFailed() {
               <option value="">All messages</option><option value="failed">Failed</option><option value="processed">Processed</option><option value="ignored">Ignored</option>
             </select>
           </label>
-          <button class="small" type="button" @click="replayAllFailed">Replay all failed</button>
+          <button class="small" type="button" @click="replayAllFailed">Replay all failed…</button>
         </span>
       </div>
       <table v-if="items.length" class="grid">
@@ -139,7 +139,7 @@ async function replayAllFailed() {
               <td><code>{{ m.type ?? '—' }}</code></td>
               <td><span class="pill" :class="m.status">{{ m.status }}</span></td>
               <td class="outcome" :class="m.status">{{ summarize(m) }}</td>
-              <td class="num"><button v-if="m.status === 'failed'" type="button" @click.stop="replay(m)">Replay</button></td>
+              <td class="num"><button v-if="m.status === 'failed'" type="button" @click.stop="replay(m)">Replay message</button></td>
             </tr>
             <tr v-if="open.has(m.id)" class="msg-row">
               <td class="expand" colspan="5">
@@ -153,7 +153,7 @@ async function replayAllFailed() {
         </tbody>
       </table>
       <p v-else class="empty">{{ filter ? `No ${filter} messages.` : 'No messages yet.' }}</p>
-      <p v-if="cursor" class="load-more"><button type="button" :disabled="loadingMore" @click="loadMore">Load more</button></p>
+      <p v-if="cursor" class="load-more"><button type="button" :disabled="loadingMore" @click="loadMore">Load more messages</button></p>
     </div>
   </div>
 </template>

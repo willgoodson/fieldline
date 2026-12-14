@@ -54,7 +54,7 @@ async function cancelTask(t: Task) {
   if (!await confirmDialog({
     title: `Cancel “${t.title}”?`,
     message: 'It stays on the job as cancelled and no longer holds up the step. You can reopen it later.',
-    okLabel: 'Cancel task', cancelLabel: 'Keep it', danger: true,
+    okLabel: 'Cancel task', cancelLabel: 'Keep task', danger: true,
   })) return;
   await setStatus(t, 'cancelled');
 }
@@ -101,8 +101,8 @@ async function setStatus(t: Task, status: Status) {
         </div>
         <div v-if="can.taskDept(t.department) && !finished" class="task-actions">
           <button v-for="[status, label] in NEXT[t.status]" :key="status" class="small" type="button" @click="setStatus(t, status)">{{ label }}</button>
-          <button class="small" type="button" @click="edit(t)">Edit</button>
-          <button v-if="CAN_CANCEL.includes(t.status)" class="small danger" type="button" @click="cancelTask(t)">Cancel task</button>
+          <button class="small" type="button" @click="edit(t)">Edit task…</button>
+          <button v-if="CAN_CANCEL.includes(t.status)" class="small danger" type="button" @click="cancelTask(t)">Cancel task…</button>
         </div>
       </li>
     </ul>

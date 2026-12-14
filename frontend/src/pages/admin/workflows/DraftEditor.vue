@@ -153,8 +153,8 @@ function onTab(e: KeyboardEvent) {
       <button v-if="!hasDraft" id="start-draft" type="button" @click="emit('start')">Start a draft from the selected version</button>
       <template v-else>
         <button id="save-draft" type="button" @click="emit('save')">Save draft</button>
-        <button id="discard-draft" type="button" @click="emit('discard')">Discard draft</button>
-        <button id="publish" type="button" class="primary" :disabled="!valid" @click="emit('publish')">Publish</button>
+        <button id="discard-draft" type="button" class="danger" @click="emit('discard')">Discard draft…</button>
+        <button id="publish" type="button" class="primary" :disabled="!valid" @click="emit('publish')">Publish draft…</button>
         <span v-if="dirty" id="dirty-note" class="dirty">Unsaved changes</span>
       </template>
     </menu>

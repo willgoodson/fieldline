@@ -68,17 +68,17 @@ async function openFile(a: Attachment) {
       <span v-if="count || nDocs" class="muted small">{{ count }} photo{{ count === 1 ? '' : 's' }}{{ nDocs ? `, ${nDocs} document${nDocs === 1 ? '' : 's'}` : '' }}</span>
     </header>
     <PhotoGrid v-if="count" :attachments="stored" :local="queued" :remove="remove" />
-    <p v-else-if="!nDocs" class="muted">No photos or documents yet.</p>
+    <p v-else-if="!nDocs" class="empty">No photos or documents yet.</p>
     <ul v-if="nDocs" class="file-list">
       <li v-for="u in waiting" :key="u.id">
         <span class="file">📄 {{ u.name }}<span class="muted small"> {{ [typeLabel(u.type), fmtBytes(u.blob.size), 'Waiting to upload'].filter(Boolean).join(' · ') }}</span></span>
-        <button type="button" class="small danger" :aria-label="`Remove ${u.name}`" @click="removeWaiting(u)">Remove</button>
+        <button type="button" class="small danger" :aria-label="`Remove ${u.name}`" @click="removeWaiting(u)">Remove file…</button>
       </li>
       <li v-for="a in files" :key="a.id">
         <button type="button" class="file" @click="openFile(a)">
           {{ a.kind === 'photo' ? '📷' : '📄' }} {{ a.filename }}<span class="muted small"> {{ [typeLabel(a.contentType), fmtBytes(a.sizeBytes), ...a.tags].filter(Boolean).join(' · ') }}</span>
         </button>
-        <button v-if="a.uploadedBy === state.me?.clientId" type="button" class="small danger" :aria-label="`Delete ${a.filename}`" @click="deleteFile(job, a)">Delete</button>
+        <button v-if="a.uploadedBy === state.me?.clientId" type="button" class="small danger" :aria-label="`Delete ${a.filename}`" @click="deleteFile(job, a)">Delete file…</button>
       </li>
     </ul>
     <div class="upload-row">

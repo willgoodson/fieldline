@@ -28,7 +28,7 @@ async function unlink(r: FullJob['externalRefs'][number]) {
   if (!await confirmDialog({
     title: `Unlink ${r.system}:${r.externalId}?`,
     message: 'The job stays as it is; it just stops pointing at that record, and updates from that system will no longer find it. You can link it again.',
-    okLabel: 'Unlink', danger: true,
+    okLabel: 'Unlink record', danger: true,
   })) return;
   try {
     await api.delete('/jobs/{id}/external-refs/{system}/{externalId}', { path: { id: props.job.id, system: r.system, externalId: r.externalId } });
@@ -46,7 +46,7 @@ async function unlink(r: FullJob['externalRefs'][number]) {
           <span class="chip">{{ r.system }}</span>{{ ' ' }}<code>{{ r.externalId }}</code>
           <span class="muted small block">Synced {{ fmtDateTime(r.syncedAt) }}</span>
         </div>
-        <button v-if="can.linkRecords" class="small danger" type="button" @click="unlink(r)">Unlink</button>
+        <button v-if="can.linkRecords" class="small danger" type="button" @click="unlink(r)">Unlink record…</button>
       </li>
     </ul>
     <p v-else class="muted">Not linked to other systems.</p>

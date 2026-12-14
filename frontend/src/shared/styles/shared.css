@@ -1,11 +1,73 @@
-/* Helpers every page uses, next to the theme tokens in base.css (which is kept exactly as the plain pages have it). */
+/* Helpers and layout pieces every page uses. Tokens (colours, sizes) are in base.css; pages add only what is theirs. */
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .small { font-size: 12px; }
 .block { display: block; }
 .muted-2 { color: var(--muted-2); }
-.pad { padding: 16px; }
+.pad { padding: var(--page-pad); }
 .pre { white-space: pre-wrap; }
 .button-link { display: inline-block; padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-raised); color: var(--ink); text-decoration: none; }
 .button-link:hover { background: var(--subtle); }
 code { font-size: 12px; background: var(--subtle); border-radius: 4px; padding: 0 4px; color: var(--ink-2); }
 ul.plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+
+/* Page: the content area of a page that is a document (Setup, Operations, Work orders, the Forms and codes lists).
+   The same width and gutter everywhere; the board, the field app and the workflow editor fill the window instead. */
+.page { width: 100%; max-width: var(--page-max); margin: 0 auto; padding: var(--page-pad); min-width: 0; min-height: 0; overflow: auto; }
+/* A section heading with its actions on the right. */
+.page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.page-head h2 { font-size: 16px; }
+.page-head p { margin: 4px 0 0; max-width: 70ch; }
+.block-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.block-head h2, .block-head h3 { font-size: 14px; }
+/* Search and filters above a list. */
+.toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+.toolbar input[type=search] { min-width: min(260px, 100%); }
+.toolbar .spacer { flex: 1; }
+
+/* Cards: one recipe for every boxed block. */
+.card-block, .card-section, .sub-card, .crew-card, .rule, .migrate { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--card-pad); min-width: 0; }
+.card-block, .sub-card { margin-bottom: var(--stack); }
+.card-block { overflow-x: auto; }
+.card-block > header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.card-block h3, .card-section > h3, .crew-card h3 { margin: 0; font-size: 14px; }
+
+/* Tabs (Setup, Operations, Workflows; the field app and Work orders have their own sizes). */
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: var(--page-pad); overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tabs button { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 12px; color: var(--muted); white-space: nowrap; }
+.tabs button:hover { background: none; color: var(--ink); }
+.tabs button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.count { color: var(--muted); font-weight: 400; font-size: 12px; margin-left: 4px; }
+
+/* Tables: the same look on every page. Wrap a wide one in .table-wrap (it scrolls sideways inside the card). */
+table.grid { width: 100%; min-width: 520px; border-collapse: collapse; font-size: 13px; }
+table.grid th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+table.grid td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.grid tbody tr:last-child td { border-bottom: 0; }
+table.grid td.num, table.grid th.num { text-align: right; font-variant-numeric: tabular-nums; }
+table.grid tr.clickable { cursor: pointer; }
+table.grid tr.clickable:hover td { background: var(--subtle); }
+table.grid tr.inactive td { color: var(--muted); }
+table.grid .row-actions { text-align: right; }
+table.grid .row-actions button { margin: 2px 0 2px 4px; }
+.table-wrap { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow-x: auto; }
+.table-wrap > table.grid { border: 0; }
+.card-block .table-wrap, .card-section .table-wrap { background: none; border: 0; border-radius: 0; }
+
+/* Empty and loading states: muted, one sentence that says what to do next. */
+.empty, .loading { color: var(--muted); font-size: 13px; padding: 12px 0; margin: 0; }
+td.empty, td.loading { padding: 16px 10px; }
+
+/* Rows of fields side by side in a form (they stack on a narrow screen), and a row of buttons. */
+.form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+.btn-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+/* Small things */
+.mode-toggle { display: inline-flex; margin-bottom: 10px; }
+.mode-toggle button { border-radius: 0; }
+.mode-toggle button:first-child { border-radius: 6px 0 0 6px; }
+.mode-toggle button:last-child { border-radius: 0 6px 6px 0; border-left: none; }
+.mode-toggle button[aria-pressed="true"] { background: var(--info-bg); color: var(--accent); border-color: var(--accent); font-weight: 600; }
+.pill { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 999px; background: var(--subtle); color: var(--ink-2); }
+.pill.off { background: var(--danger-bg); color: var(--danger-ink); }
+.pill.ok { background: var(--ok-bg); color: var(--ok-ink); }

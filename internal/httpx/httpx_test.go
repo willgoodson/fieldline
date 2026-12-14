@@ -30,7 +30,7 @@ func TestProblemRendering(t *testing.T) {
 	if code != 403 || !strings.HasPrefix(ct, "application/problem+json") {
 		t.Fatalf("%d %s", code, ct)
 	}
-	want := `{"code":"forbidden","status":403,"title":"missing scope: jobs:write","type":"https://field-jms.dev/problems/forbidden"}`
+	want := `{"code":"forbidden","status":403,"title":"missing scope: jobs:write","type":"https://fieldline.dev/problems/forbidden"}`
 	if got, _ := json.Marshal(body); string(got) != want {
 		t.Fatalf("got %s", got)
 	}

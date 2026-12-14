@@ -97,7 +97,7 @@ async function remove(integ: Integration) {
 
 async function setActive(integ: Integration, active: boolean) {
   if (!active && !await confirmDialog({
-    title: `Deactivate "${integ.name}"?`, message: 'Its messages will be refused (401) until it is activated again.', okLabel: 'Deactivate', danger: true,
+    title: `Deactivate "${integ.name}"?`, message: 'Its messages will be refused (401) until it is activated again.', okLabel: 'Deactivate integration', danger: true,
   })) return;
   try {
     await api.put('/integrations/{key}', { path: { key: integ.key }, body: { adapter: integ.adapter, name: integ.name, active } });
@@ -111,7 +111,7 @@ async function setActive(integ: Integration, active: boolean) {
   <section data-panel="integrations">
     <div class="split">
       <div>
-        <button id="add-integration" type="button" class="primary block" @click="add">+ Add integration</button>
+        <button id="add-integration" type="button" class="primary block" @click="add">Add integration…</button>
         <ul id="integrations" class="plain">
           <li v-if="loaded && !integrations.length" class="empty">No integrations yet. Add one to let a BSS, 811 center or GIS send work in.</li>
           <li v-for="i in integrations" :key="i.key">
@@ -128,7 +128,7 @@ async function setActive(integ: Integration, active: boolean) {
         </ul>
       </div>
       <div id="integration-detail" class="detail">
-        <p v-if="!current" class="muted pad">{{ loaded ? 'Nothing to show yet.' : 'Pick an integration.' }}</p>
+        <p v-if="!current" class="empty">{{ loaded ? 'Nothing to show yet.' : 'Pick an integration.' }}</p>
         <IntegrationDetail
           v-else :integ="current" :adapter="adapterOf(current.adapter) ?? null" :stamp="stamp"
           @edit="dialog = { integ: current }" @rotate="rotate(current)" @toggle="setActive(current, !current.active)" @remove="remove(current)" @changed="load"

@@ -92,7 +92,7 @@ function changed() {
 }
 
 async function cancelAssignment(a: Assignment) {
-  if (!(await confirmDialog({ title: 'Cancel this crew booking?', okLabel: 'Cancel booking', cancelLabel: 'Keep it', danger: true }))) return;
+  if (!(await confirmDialog({ title: 'Cancel this crew booking?', okLabel: 'Cancel booking', cancelLabel: 'Keep booking', danger: true }))) return;
   try {
     await api.patch('/assignments/{id}', { path: { id: a.id }, body: { status: 'cancelled' }, headers: ifMatch(a.version) });
     toast('Booking cancelled');
@@ -118,7 +118,7 @@ async function setTaskStatus(t: Task, status: string) {
 async function editDetails() {
   const j = job.value;
   if (!j) return;
-  const values = await askFields(`${j.number}: details`, specs.value.map((f) => ({ ...f, required: false })), { initial: customData.value, okLabel: 'Save' });
+  const values = await askFields(`${j.number}: details`, specs.value.map((f) => ({ ...f, required: false })), { initial: customData.value, okLabel: 'Save details' });
   if (!values) return;
   // Merge patch: fields that were emptied are removed.
   const patch: Record<string, unknown> = { ...values };
@@ -140,7 +140,7 @@ async function editDetails() {
       <button id="drawer-close" type="button" aria-label="Close" @click="emit('close')">✕</button>
     </header>
     <div id="drawer-body">
-      <p v-if="loading" class="muted">Loading…</p>
+      <p v-if="loading" class="loading">Loading…</p>
       <p v-else-if="failure" class="error">{{ failure }}</p>
       <template v-else-if="job">
         <p class="drawer-links"><a :href="`/workorders/#job=${job.id}`">Open full job page →</a></p>
@@ -171,11 +171,11 @@ async function editDetails() {
           <ul v-if="assignments.length" class="list">
             <li v-for="a in assignments" :key="a.id">
               {{ crewName(a.crewId) }} · {{ new Date(a.windowStart).toLocaleString() }} → {{ fmtTime(new Date(a.windowEnd)) }} · {{ humanize(a.status) }}
-              <button v-if="['scheduled', 'en_route'].includes(a.status)" class="small" type="button" @click="cancelAssignment(a)">Cancel booking</button>
+              <button v-if="['scheduled', 'en_route'].includes(a.status)" class="small danger" type="button" @click="cancelAssignment(a)">Cancel booking…</button>
             </li>
           </ul>
-          <p v-else class="muted">Not booked yet. Drag it onto a crew and day, or use Book….</p>
-          <button class="small" type="button" style="margin-top: 6px" @click="emit('book', job)">Book…</button>
+          <p v-else class="muted">Not booked yet. Drag it onto a crew and day, or use Book crew….</p>
+          <button class="small" type="button" style="margin-top: 6px" @click="emit('book', job)">Book crew…</button>
         </div>
 
         <DrawerSteps :job="job" :schema="schema" @changed="changed" />

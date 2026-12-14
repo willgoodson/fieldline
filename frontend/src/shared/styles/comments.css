@@ -1,6 +1,6 @@
 /* The notes thread (NotesThread.vue). */
 .cm { display: grid; gap: 10px; }
-.cm h3 { font-size: 13px; margin: 0; }
+.cm h3 { margin: 0; }
 .cm-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .cm-note { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-raised); padding: 8px 10px; display: grid; gap: 4px; }
 .cm-note.office { border-color: var(--warn-line); background: var(--warn-bg); }

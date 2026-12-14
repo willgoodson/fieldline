@@ -77,8 +77,8 @@ async function apply() {
       <p class="muted small">Distances are straight lines between job locations, so they compare orders rather than predict drive time. Applying keeps each booking's length and only re-times bookings that are still scheduled.</p>
       <p id="route-error" class="error" role="alert">{{ error }}</p>
       <menu>
-        <button type="button" @click="emit('close')">Close</button>
-        <button id="route-apply" type="submit" class="primary" :disabled="busy || !route?.changed">Use this order</button>
+        <button type="button" @click="emit('close')">Cancel</button>
+        <button id="route-apply" type="submit" class="primary" :disabled="busy || !route?.changed">Apply order</button>
       </menu>
     </form>
   </AppDialog>

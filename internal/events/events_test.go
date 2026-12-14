@@ -15,14 +15,14 @@ import (
 	"github.com/willgoodson/fieldline/migrations"
 )
 
-// testPool connects to TEST_DATABASE_URL (a jms_test database only); the test is skipped without one.
+// testPool connects to TEST_DATABASE_URL (a fieldline_test database only); the test is skipped without one.
 func testPool(t *testing.T) *db.Pool {
 	t.Helper()
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
 		t.Skip("TEST_DATABASE_URL not set")
 	}
-	if !regexp.MustCompile(`/jms_test(_\d+)?(\?|$)`).MatchString(url) {
+	if !regexp.MustCompile(`/fieldline_test(_\d+)?(\?|$)`).MatchString(url) {
 		t.Fatalf("refusing to use non-test database %s", url)
 	}
 	ctx := context.Background()
@@ -92,7 +92,7 @@ func TestFeedUnderConcurrentWriters(t *testing.T) {
 			var back map[string]any
 			_ = json.Unmarshal(b, &back)
 			data := back["data"].(map[string]any)
-			if back["specversion"] != "1.0" || back["source"] != "/field-jms" || data["requestId"] != nil || data["actor"].(map[string]any)["name"] != "test" || data["i"] == nil {
+			if back["specversion"] != "1.0" || back["source"] != "/fieldline" || data["requestId"] != nil || data["actor"].(map[string]any)["name"] != "test" || data["i"] == nil {
 				t.Fatalf("cloud event: %s", b)
 			}
 		}

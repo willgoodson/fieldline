@@ -3,7 +3,7 @@ import { caller, setupTestEnv, type Caller, type TestEnv } from './helpers.js';
 // Code attempts per IP address per 15 minutes (internal/auth CodeGrantLimit).
 const CODE_GRANT_LIMIT = 30;
 
-const CODE_GRANT = 'urn:field-jms:sign-in-code';
+const CODE_GRANT = 'urn:fieldline:sign-in-code';
 
 let env: TestEnv;
 let admin: Caller;

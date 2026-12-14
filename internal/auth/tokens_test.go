@@ -3,6 +3,8 @@ package auth
 import (
 	"testing"
 	"time"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
 const testSecret = "unit-test-secret-unit-test-secret-0123"
@@ -67,5 +69,24 @@ func TestDeviceFromUserAgent(t *testing.T) {
 	}
 	if d := DeviceFromUserAgent("curl/8"); d != nil {
 		t.Fatalf("got %v", *d)
+	}
+}
+
+func TestIssuerBeforeAndAfterTheRename(t *testing.T) {
+	s := NewSigner(testSecret, time.Hour)
+	sign := func(iss string) string {
+		claims := AccessClaims{Scope: "jobs:read", RegisteredClaims: jwt.RegisteredClaims{
+			Subject: "cli_1", Issuer: iss, ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour))}}
+		tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(testSecret))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tok
+	}
+	if _, err := s.Verify(sign(legacyIssuer)); err != nil {
+		t.Fatalf("token from before the rename: %v", err)
+	}
+	if _, err := s.Verify(sign("someone-else")); err == nil {
+		t.Fatal("foreign issuer verified")
 	}
 }

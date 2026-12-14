@@ -64,7 +64,7 @@ async function review(decision: 'approve' | 'reject') {
             <td>{{ u.worker ?? crewName(u.crewId) ?? '—' }}</td>
             <td>{{ u.notes ?? '' }}</td>
           </tr>
-          <tr v-if="!rows.length"><td colspan="7" class="muted">Nothing waiting for review.</td></tr>
+          <tr v-if="!rows.length"><td colspan="7" class="empty">Nothing waiting for review.</td></tr>
         </tbody>
       </table></div>
       <menu><button type="button" @click="emit('close')">Close</button></menu>

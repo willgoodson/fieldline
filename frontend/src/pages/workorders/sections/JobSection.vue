@@ -133,7 +133,7 @@ async function save() {
           <menu>
             <button v-if="isPoint" id="remove-pin" type="button" @click="setPin(null)">Remove pin</button>
             <button type="button" @click="stopEdit">Cancel</button>
-            <button type="submit" class="primary">Save job</button>
+            <button type="submit" class="primary">Save changes</button>
           </menu>
         </form>
       </div>

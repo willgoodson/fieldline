@@ -32,6 +32,10 @@ npm run serve
 
 Open http://127.0.0.1:57000 and create the admin account. Tests: `npm test`.
 
+User guide: [docs/wiki](docs/wiki/README.md)
+
+Upgrading from Field JMS: [docs/upgrading.md](docs/upgrading.md)
+
 ## License
 
 MIT

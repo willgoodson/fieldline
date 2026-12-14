@@ -67,7 +67,7 @@ async function test(t: Target) {
 async function remove(t: Target) {
   const n = usage.value.get(t.key)?.length ?? 0;
   const warn = n ? ` ${n === 1 ? 'A published workflow names it' : `${n} workflow steps name it`}, so those sends will go nowhere.` : '';
-  if (!await confirmDialog({ title: `Delete the target "${t.name}" (${t.key}) and its delivery history?`, message: warn.trim() || undefined, okLabel: 'Delete', danger: true })) return;
+  if (!await confirmDialog({ title: `Delete the target "${t.name}" (${t.key}) and its delivery history?`, message: warn.trim() || undefined, okLabel: 'Delete target', danger: true })) return;
   try {
     await api.delete('/action-targets/{key}', { path: { key: t.key } });
     toast(`${t.name} deleted`);
@@ -87,7 +87,7 @@ function saved(out: Answer<'/action-targets/{key}', 'put'>) {
     <div id="targets">
       <div class="block-head">
         <p class="muted small">Workflows name a target by key in their Send and Notify steps; set up here where each key delivers. Deliveries are signed and retried like webhooks.</p>
-        <button type="button" class="primary" @click="dialog = { target: null }">+ Add target</button>
+        <button type="button" class="primary" @click="dialog = { target: null }">Add target…</button>
       </div>
       <div v-if="missing.length" class="warn-block" role="alert">
         <strong>{{ missing.length === 1 ? 'One target key is' : `${missing.length} target keys are` }} used by workflows but not set up.</strong>
@@ -95,7 +95,7 @@ function saved(out: Answer<'/action-targets/{key}', 'put'>) {
         <ul>
           <li v-for="k in missing" :key="k">
             <code>{{ k }}</code> — {{ usesText(usage.get(k) ?? []).join(' · ') }}
-            <button type="button" class="small primary" @click="dialog = { target: { key: k } }">Set up {{ k }}</button>
+            <button type="button" class="small primary" @click="dialog = { target: { key: k } }">Set up target…</button>
           </li>
         </ul>
       </div>
@@ -114,10 +114,10 @@ function saved(out: Answer<'/action-targets/{key}', 'put'>) {
               <span v-else class="muted">No published workflow names this key</span>
             </td>
             <td class="row-actions">
-              <button type="button" class="small" @click="dialog = { target: t }">Edit</button>
-              <button type="button" class="small" @click="togglePause(t)">{{ t.active ? 'Pause' : 'Resume' }}</button>
+              <button type="button" class="small" @click="dialog = { target: t }">Edit target…</button>
+              <button type="button" class="small" @click="togglePause(t)">{{ t.active ? 'Pause target' : 'Resume target' }}</button>
               <button v-if="canTest" type="button" class="small" :disabled="results[t.key]?.busy" @click="test(t)">Send test event</button>
-              <button type="button" class="small danger" @click="remove(t)">Delete</button>
+              <button type="button" class="small danger" @click="remove(t)">Delete target…</button>
             </td>
           </tr>
         </tbody>

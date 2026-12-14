@@ -1,4 +1,4 @@
-.welcome .login-card { width: min(460px, 94vw); }
+.welcome .login-card { width: min(460px, 100%); }
 .welcome h1 { margin: 0; font-size: 20px; }
 .welcome .welcome-form { display: grid; gap: 12px; }
 .welcome label:not(.inline) { display: grid; gap: 4px; }

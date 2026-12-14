@@ -243,7 +243,7 @@ describe('Phase 2: field operations', () => {
     it('serves the web clients', async () => {
       const page = await env.app.inject({ method: 'GET', url: '/board/' });
       expect(page.statusCode).toBe(200);
-      expect(page.body).toContain('Dispatch Board');
+      expect(page.body).toContain('Dispatch · Fieldline');
       expect((await env.app.inject({ method: 'GET', url: '/board' })).statusCode).toBe(302);
       // Each page and every script it references load (the built Vue bundles; the map library is bundled with them).
       for (const pageUrl of ['/board/', '/admin/', '/portal/', '/ops/']) {

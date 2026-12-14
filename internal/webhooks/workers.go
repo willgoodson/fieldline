@@ -104,7 +104,7 @@ func PostSigned(ctx context.Context, url, secret, webhookID, body, contentType s
 		return PostResult{Error: &msg}
 	}
 	req.Header.Set("content-type", contentType)
-	req.Header.Set("user-agent", "field-jms-webhooks/1")
+	req.Header.Set("user-agent", "fieldline-webhooks/1")
 	req.Header.Set("webhook-id", webhookID)
 	req.Header.Set("webhook-timestamp", strconv.FormatInt(ts, 10))
 	req.Header.Set("webhook-signature", Sign(secret, webhookID, ts, body))
@@ -127,7 +127,7 @@ func CloudEventJSON(e events.Row) (string, error) {
 		data = data.Set(kv.K, kv.V)
 	}
 	b, err := transforms.Marshal(transforms.Obj{
-		{K: "specversion", V: "1.0"}, {K: "id", V: e.ID}, {K: "source", V: "/field-jms"}, {K: "type", V: e.Type},
+		{K: "specversion", V: "1.0"}, {K: "id", V: e.ID}, {K: "source", V: "/fieldline"}, {K: "type", V: e.Type},
 		{K: "subject", V: e.Subject}, {K: "time", V: httpx.ISOTime(e.OccurredAt)}, {K: "datacontenttype", V: "application/json"},
 		{K: "sequence", V: e.Seq}, {K: "data", V: data},
 	})

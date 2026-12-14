@@ -26,14 +26,14 @@ const codeName = (code: string) => state.codes.find((c) => c.code === code)?.nam
             <td :class="`status-${u.status}`">{{ u.status }}<div v-if="u.status === 'rejected'" class="small">{{ u.reviewNote }}</div></td>
             <td>
               <template v-if="!(u.status === 'approved' || u.submittedBy !== state.me?.clientId)">
-                <button class="small" type="button" @click="editUsage(job, u)">{{ u.status === 'rejected' ? 'Fix' : 'Edit' }}</button>{{ ' ' }}
-                <button class="small danger" type="button" @click="deleteUsage(job, u)">Delete</button>
+                <button class="small" type="button" @click="editUsage(job, u)">{{ u.status === 'rejected' ? 'Fix entry…' : 'Edit entry…' }}</button>{{ ' ' }}
+                <button class="small danger" type="button" @click="deleteUsage(job, u)">Delete entry…</button>
               </template>
             </td>
           </tr>
         </tbody>
       </table>
     </div>
-    <p v-else class="muted">No entries yet. Record labor, equipment, materials and footage as you go.</p>
+    <p v-else class="empty">No entries yet. Record labor, equipment, materials and footage as you go.</p>
   </section>
 </template>

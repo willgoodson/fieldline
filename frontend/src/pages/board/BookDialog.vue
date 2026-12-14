@@ -70,7 +70,7 @@ async function submit() {
     <form id="book-form" @submit.prevent="submit">
       <p id="book-job" class="muted">{{ job ? `${job.number} · ${job.title}` : '' }}</p>
       <label>Crew <select v-model="crewId" name="crewId" required><option v-for="c in crews" :key="c.id" :value="c.id">{{ c.name }}</option></select></label>
-      <div class="row">
+      <div class="form-row">
         <label>Date <input v-model="date" name="date" type="date" required></label>
         <label>Start <input v-model="start" name="start" type="time" required></label>
         <label>Hours <input v-model="hours" name="hours" type="number" min="0.5" max="24" step="0.5" required></label>
@@ -79,7 +79,7 @@ async function submit() {
       <p id="book-error" class="error" role="alert">{{ error }}</p>
       <menu>
         <button type="button" @click="emit('close')">Cancel</button>
-        <button id="book-submit" type="submit" class="primary" :disabled="busy">Book</button>
+        <button id="book-submit" type="submit" class="primary" :disabled="busy">Book crew</button>
       </menu>
     </form>
   </AppDialog>

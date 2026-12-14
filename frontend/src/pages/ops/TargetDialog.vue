@@ -44,15 +44,15 @@ async function save() {
 </script>
 
 <template>
-  <AppDialog class="ops-dialog wide" open :title="existing ? `Edit ${t?.name}` : t?.key ? `Set up ${t.key}` : 'Add an action target'" @close="emit('cancel')">
+  <AppDialog class="ops-dialog wide" open :title="existing ? `Edit ${t?.name}` : t?.key ? `Set up ${t.key}` : 'Add action target'" @close="emit('cancel')">
     <form class="ops-form" @submit.prevent="save">
-      <div class="two">
+      <div class="form-row">
         <label>Key (what workflows name)
           <input v-model="form.key" name="key" required pattern="^[a-z][a-z0-9_\-]*$" :readonly="!!t?.key" spellcheck="false" placeholder="billing">
         </label>
         <label>Name <input v-model="form.name" name="name" required placeholder="e.g. Billing system"></label>
       </div>
-      <label>URL <input v-model="form.url" name="url" type="url" required placeholder="https://billing.example.com/jms"></label>
+      <label>URL <input v-model="form.url" name="url" type="url" required placeholder="https://billing.example.com/fieldline"></label>
       <TransformFields
         v-model:transform="form.transform" v-model:config="form.config" :transforms="transforms"
         none-label="None: send the job.sent / job.notified event as a CloudEvent" none-text="The receiver gets the workflow event itself."

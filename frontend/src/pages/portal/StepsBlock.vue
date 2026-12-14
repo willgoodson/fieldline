@@ -26,11 +26,11 @@ const steps = computed(() => myTransitions(props.job).map((t) => {
   <section class="card-block">
     <header>
       <h3>Workflow steps</h3>
-      <button v-if="!closed" type="button" class="small" @click="reportProblem(job)">Can't finish…</button>
+      <button v-if="!closed" type="button" class="small" @click="reportProblem(job)">Report a problem…</button>
     </header>
     <div v-for="h in holds" :key="h.id" class="blocker hold-row">
       <span>On hold: {{ humanize(h.type) }}{{ h.reason ? ` (${h.reason})` : '' }}</span>
-      <button v-if="h.createdBy === state.me?.clientId" type="button" class="small" @click="liftHold(job, h)">Lift hold</button>
+      <button v-if="h.createdBy === state.me?.clientId" type="button" class="small" @click="liftHold(job, h)">Clear hold</button>
     </div>
     <div v-if="steps.length" class="steps">
       <div v-for="s in steps" :key="s.t.key" class="transition" :class="{ allowed: s.t.allowed }">
@@ -44,6 +44,6 @@ const steps = computed(() => myTransitions(props.job).map((t) => {
         <p v-if="s.onlyInput && !s.queued" class="muted small">{{ s.why.join('; ') }}</p>
       </div>
     </div>
-    <p v-else class="muted">Nothing for you to do on this job right now.</p>
+    <p v-else class="empty">Nothing for you to do on this job right now.</p>
   </section>
 </template>

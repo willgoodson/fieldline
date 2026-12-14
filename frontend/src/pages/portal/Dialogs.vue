@@ -89,8 +89,8 @@ async function submit() {
       <SubmissionView v-if="viewState.submission" :template="(viewState.template as FormTemplate | null)" :submission="viewState.submission" hide-head />
     </div>
     <menu>
-      <button type="button" @click="closeView('close')">Close form</button>
-      <button v-if="viewState.canCorrect && viewState.template" id="view-correct" type="button" class="primary" @click="closeView('correct')">Submit a correction</button>
+      <button type="button" @click="closeView('close')">Close</button>
+      <button v-if="viewState.canCorrect && viewState.template" id="view-correct" type="button" class="primary" @click="closeView('correct')">Submit correction</button>
     </menu>
   </AppDialog>
 
@@ -104,12 +104,12 @@ async function submit() {
           </optgroup>
         </select>
       </label>
-      <div class="row">
+      <div class="form-row">
         <label>Quantity <input v-model="f.quantity" name="quantity" type="number" min="0.001" step="any" required></label>
         <label>Unit <input :value="f.unit" name="unit" disabled></label>
         <label>Work date <input v-model="f.workDate" name="workDate" type="date" :max="today()" required></label>
       </div>
-      <div class="row">
+      <div class="form-row">
         <label>Crew
           <select v-model="f.crewId" name="crewId"><option value="">—</option><option v-for="c in crewChoices" :key="c.id" :value="c.id">{{ c.name }}</option></select>
         </label>
@@ -119,7 +119,7 @@ async function submit() {
       <p id="usage-error" class="error" role="alert">{{ error }}</p>
       <menu>
         <button type="button" @click="usageEdit.open = false">Cancel</button>
-        <button type="submit" class="primary" :disabled="saving">Save</button>
+        <button type="submit" class="primary" :disabled="saving">Save changes</button>
       </menu>
     </form>
   </AppDialog>

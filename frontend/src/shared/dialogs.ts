@@ -1,6 +1,6 @@
 // Promise-style dialogs, opened from any code and drawn by the hosts AppShell mounts (ConfirmHost.vue, FieldsHost.vue).
 //
-//   if (await confirmDialog({ title: 'Delete this note?', okLabel: 'Delete', danger: true })) ...
+//   if (await confirmDialog({ title: 'Delete this note?', okLabel: 'Delete note', danger: true })) ...
 //   const values = await askFields('Reject entry', [{ name: 'note', label: 'Why?', type: 'textarea', required: true, ... }])
 import { reactive } from 'vue';
 import type { FieldSpec } from './fields';
@@ -11,7 +11,7 @@ export const confirmState = reactive<{ open: boolean; options: ConfirmOptions; r
   open: false, options: { title: '' }, resolve: null,
 });
 
-/** Asks a yes/no question. Resolves true on the OK button, false on Cancel or Escape. */
+/** Asks a yes/no question. Resolves true on the main button, false on Cancel or Escape. */
 export function confirmDialog(options: ConfirmOptions): Promise<boolean> {
   confirmState.resolve?.(false);
   return new Promise((resolve) => {

@@ -64,7 +64,7 @@ function add(e: Event) {
     </details>
     <p v-if="!arr().length" class="small muted ve-none">{{ kind === 'guard' ? 'No rules: anyone allowed by role can do this.' : 'No workflow actions.' }}</p>
     <select :aria-label="kind === 'guard' ? 'Add a rule' : 'Add a workflow action'" @change="add">
-      <option value="">{{ kind === 'guard' ? '+ Add a rule…' : '+ Add a workflow action…' }}</option>
+      <option value="">{{ kind === 'guard' ? 'Add rule…' : 'Add workflow action…' }}</option>
       <option v-for="(s, t) in catalog" :key="t" :value="t">{{ s.label }}</option>
     </select>
   </div>

@@ -1,4 +1,4 @@
-// Package testhooks exposes worker steps over HTTP for the parity test harness (JMS_TEST_HOOKS=1 only), standing
+// Package testhooks exposes worker steps over HTTP for the parity test harness (FIELDLINE_TEST_HOOKS=1 only), standing
 // in for tests that call TypeScript internals (see test/workers.ts):
 //
 //	POST /_test/relay                 relayOnce(batchSize)        → {"count": n}

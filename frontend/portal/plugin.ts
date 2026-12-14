@@ -12,7 +12,7 @@ type OutputAsset = Rollup.OutputAsset;
 type OutputChunk = Rollup.OutputChunk;
 
 const STATIC = join(import.meta.dirname, 'static');
-const CACHE_PREFIX = 'jms-field-shell-v4';
+const CACHE_PREFIX = 'fieldline-field-shell-v4';
 
 /** Every file the page needs: what its HTML references, then each chunk's imports, lazy imports, styles and assets. */
 function shellFiles(bundle: OutputBundle): string[] {

@@ -94,7 +94,7 @@ defineExpose({
           <FieldCard v-for="(f, i) in model.fields" :key="idOf(f)" :field="f" :fields="model.fields" :index="i" :focus-new="f === lastAdded" @change="emit('change')" />
           <p v-if="!model.fields.length" class="muted small fb-empty">No fields yet. Add one below.</p>
         </div>
-        <div class="fb-add"><button type="button" class="small" @click="addField">+ Add field</button></div>
+        <div class="fb-add"><button type="button" class="small" @click="addField">Add field</button></div>
         <div class="fb-problems" role="status">
           <div v-for="p in issues" :key="p" class="bad">{{ p }}</div>
           <div v-if="switchError" class="bad">{{ switchError }}</div>

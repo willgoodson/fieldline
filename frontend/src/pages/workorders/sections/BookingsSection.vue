@@ -41,7 +41,7 @@ async function cancel(a: Assignment) {
   if (!await confirmDialog({
     title: `Cancel ${crewName(a.crewId)}'s booking?`,
     message: 'The crew stops seeing this job on that day. The booking stays in the history as cancelled.',
-    okLabel: 'Cancel booking', cancelLabel: 'Keep it', danger: true,
+    okLabel: 'Cancel booking', cancelLabel: 'Keep booking', danger: true,
   })) return;
   await patch(a, { status: 'cancelled' }, 'Booking cancelled');
 }
@@ -58,8 +58,8 @@ async function cancel(a: Assignment) {
           <span v-if="a.notes" class="muted small block">{{ a.notes }}</span>
         </div>
         <div v-if="can.book && ['scheduled', 'en_route'].includes(a.status)" class="task-actions">
-          <button class="small" type="button" @click="edit(a)">Change</button>
-          <button class="small danger" type="button" @click="cancel(a)">Cancel</button>
+          <button class="small" type="button" @click="edit(a)">Change booking…</button>
+          <button class="small danger" type="button" @click="cancel(a)">Cancel booking…</button>
         </div>
       </li>
     </ul>

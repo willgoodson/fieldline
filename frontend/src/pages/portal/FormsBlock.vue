@@ -22,7 +22,7 @@ const hasDraft = (key: string) => draftsFor(props.job.id).some((d) => d.template
         </button>
       </li>
     </ul>
-    <p v-else class="muted">No forms submitted yet.</p>
+    <p v-else class="empty">No forms submitted yet.</p>
     <div class="upload-row">
       <button v-for="t in templates" :key="t.key" type="button" class="big" @click="fillForm(job, t)">
         {{ hasDraft(t.key) ? `Continue “${t.name}” (draft)` : `Fill “${t.name}”` }}

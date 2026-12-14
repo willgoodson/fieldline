@@ -374,7 +374,7 @@ func Register(rt *httpx.Router, a *app.App) {
 		ev, err := db.InTx(r.Context(), pool, func(tx pgx.Tx) (events.Row, error) {
 			return events.Emit(r.Context(), tx, events.New{
 				Type: TestEvent, Subject: "webhook:" + s.ID, Actor: p.Actor(), RequestID: httpx.RequestID(r),
-				Data: transforms.Obj{{K: "subscriptionId", V: s.ID}, {K: "message", V: "Test event from the Field JMS. No action is needed."}},
+				Data: transforms.Obj{{K: "subscriptionId", V: s.ID}, {K: "message", V: "Test event from the Fieldline. No action is needed."}},
 			})
 		})
 		if err != nil {

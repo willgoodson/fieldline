@@ -35,7 +35,7 @@ const setCell = (i: number, col: string, v: string) => { model.value = rows().ma
           </tr>
         </tbody>
       </table>
-      <button type="button" class="small" @click="addRow">+ Add row</button>
+      <button type="button" class="small" @click="addRow">Add row</button>
     </div>
   </div>
   <label v-else-if="spec.type === 'list'">

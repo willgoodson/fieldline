@@ -100,7 +100,7 @@ async function review(u: UsageEntry, decision: 'approve' | 'reject') {
 <template>
   <CardSection v-if="usage === null" title="Time & materials"><p class="muted">Time and materials could not be loaded.</p></CardSection>
   <CardSection v-else :title="title">
-    <p v-if="!usage.length" class="muted">Nothing recorded yet. Crews add labor, equipment and materials from the field app{{ can.recordUsage && !closed ? ', or you can add an entry here' : '' }}.</p>
+    <p v-if="!usage.length" class="empty">Nothing recorded yet. Crews add labor, equipment and materials from the field app{{ can.recordUsage && !closed ? ', or you can add an entry here' : '' }}.</p>
     <div v-else class="table-scroll">
       <table class="mini">
         <thead><tr><th v-for="h in ['Date', 'Item', 'Qty', 'Who', 'Status', '']" :key="h" scope="col">{{ h }}</th></tr></thead>
@@ -113,19 +113,19 @@ async function review(u: UsageEntry, decision: 'approve' | 'reject') {
             <td><span class="chip" :class="`usage-${u.status}`">{{ cap(humanize(u.status)) }}</span><span v-if="u.reviewNote" class="muted small block">{{ u.reviewNote }}</span></td>
             <td class="actions">
               <template v-if="can.reviewUsage && u.status === 'submitted'">
-                <button class="small primary" type="button" @click="review(u, 'approve')">Approve</button>{{ ' ' }}
-                <button class="small" type="button" @click="review(u, 'reject')">Reject…</button>
+                <button class="small primary" type="button" @click="review(u, 'approve')">Approve entry</button>{{ ' ' }}
+                <button class="small" type="button" @click="review(u, 'reject')">Reject entry…</button>
               </template>
               <button v-if="can.reviewUsage && u.status === 'approved'" class="small" type="button" @click="review(u, 'reject')">Reopen for review…</button>
               <template v-if="mayChange(u)">
-                <button class="small" type="button" @click="edit(u)">{{ u.status === 'rejected' ? 'Fix…' : 'Edit' }}</button>{{ ' ' }}
-                <button class="small danger" type="button" @click="remove(u)">Delete</button>
+                <button class="small" type="button" @click="edit(u)">{{ u.status === 'rejected' ? 'Fix entry…' : 'Edit entry…' }}</button>{{ ' ' }}
+                <button class="small danger" type="button" @click="remove(u)">Delete entry…</button>
               </template>
             </td>
           </tr>
         </tbody>
       </table>
     </div>
-    <p v-if="can.recordUsage && !closed"><button type="button" class="small" @click="add">Add entry</button></p>
+    <p v-if="can.recordUsage && !closed"><button type="button" class="small" @click="add">Add entry…</button></p>
   </CardSection>
 </template>

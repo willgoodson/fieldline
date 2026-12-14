@@ -3,7 +3,7 @@
 // Only open while the system has no admin (GET /setup/status); afterwards it goes to the sign-in page. When done, the
 // new admin is signed in with the password they just chose and lands on /setup/ to add people.
 import { computed, onMounted, ref } from 'vue';
-import ThemeToggle from '@/shared/components/ThemeToggle.vue';
+import TopBar from '@/shared/components/TopBar.vue';
 import { fetchSetupStatus } from '@/shared/mount';
 import type { Problem } from '@/shared/problem';
 import { loginWithPassword } from '@/shared/session';
@@ -60,46 +60,48 @@ async function submit() {
 </script>
 
 <template>
-  <main class="login welcome">
-    <ThemeToggle floating />
-    <form v-if="ready" id="welcome-form" class="login-card" @submit.prevent="submit">
-      <h1>Welcome to Fieldline</h1>
-      <p class="muted">Set up your organization and the first admin. You can add people next.</p>
+  <div class="login-page">
+    <TopBar bare />
+    <main class="login welcome">
+      <form v-if="ready" id="welcome-form" class="login-card" @submit.prevent="submit">
+        <h1>Welcome to Fieldline</h1>
+        <p class="muted">Set up your organization and the first admin. You can add people next.</p>
 
-      <fieldset>
-        <legend>Organization</legend>
-        <label>Organization name
-          <input ref="orgInput" v-model="organization" name="organization" autocomplete="organization" maxlength="120" required placeholder="e.g. Lakeside Fiber">
-        </label>
-      </fieldset>
+        <fieldset>
+          <legend>Organization</legend>
+          <label>Organization name
+            <input ref="orgInput" v-model="organization" name="organization" autocomplete="organization" maxlength="120" required placeholder="e.g. Lakeside Fiber">
+          </label>
+        </fieldset>
 
-      <fieldset>
-        <legend>First admin</legend>
-        <label>Your name <input v-model="displayName" name="display_name" autocomplete="name" maxlength="120" required></label>
-        <label>Login name
-          <input v-model="loginName" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="3" maxlength="64" required>
-        </label>
-        <p class="muted hint">3 to 64 characters: letters, digits and . _ @ + -</p>
-        <label>Password
-          <input v-model="password" name="password" type="password" autocomplete="new-password" :minlength="minLength" required>
-        </label>
-        <p class="muted hint">At least {{ minLength }} characters.</p>
-        <label>Confirm password
-          <input v-model="confirm" name="password_confirm" type="password" autocomplete="new-password" required :aria-invalid="mismatch">
-        </label>
-        <p v-if="mismatch" id="mismatch" class="error" role="alert">The two passwords do not match.</p>
-      </fieldset>
+        <fieldset>
+          <legend>First admin</legend>
+          <label>Your name <input v-model="displayName" name="display_name" autocomplete="name" maxlength="120" required></label>
+          <label>Login name
+            <input v-model="loginName" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="3" maxlength="64" required>
+          </label>
+          <p class="muted hint">3 to 64 characters: letters, digits and . _ @ + -</p>
+          <label>Password
+            <input v-model="password" name="password" type="password" autocomplete="new-password" :minlength="minLength" required>
+          </label>
+          <p class="muted hint">At least {{ minLength }} characters.</p>
+          <label>Confirm password
+            <input v-model="confirm" name="password_confirm" type="password" autocomplete="new-password" required :aria-invalid="mismatch">
+          </label>
+          <p v-if="mismatch" id="mismatch" class="error" role="alert">The two passwords do not match.</p>
+        </fieldset>
 
-      <fieldset>
-        <legend>Starting point</legend>
-        <label class="inline starter">
-          <input v-model="starterSet" type="checkbox" name="starter_set">
-          <span>Start with the fiber starter set: departments, job types, workflows and forms for drops, splicing, fiber cuts and builds. You can change all of it later. Untick it to start empty.</span>
-        </label>
-      </fieldset>
+        <fieldset>
+          <legend>Starting point</legend>
+          <label class="inline starter">
+            <input v-model="starterSet" type="checkbox" name="starter_set">
+            <span>Start with the fiber starter set: departments, job types, workflows and forms for drops, splicing, fiber cuts and builds. You can change all of it later. Untick it to start empty.</span>
+          </label>
+        </fieldset>
 
-      <p id="welcome-error" class="error" role="alert">{{ mismatch ? '' : error }}</p>
-      <button type="submit" class="primary" :disabled="busy">Create admin and continue</button>
-    </form>
-  </main>
+        <p id="welcome-error" class="error" role="alert">{{ mismatch ? '' : error }}</p>
+        <button type="submit" class="primary" :disabled="busy">Create admin account</button>
+      </form>
+    </main>
+  </div>
 </template>

@@ -24,9 +24,9 @@ export const TEST_STORAGE: 'local' | 's3' = process.env.TEST_STORAGE === 's3' ? 
 const STORAGE = {
   endpoint: process.env.TEST_S3_ENDPOINT!,
   region: 'us-east-1',
-  bucket: process.env.TEST_S3_BUCKET ?? 'jms-test-attachments',
-  accessKeyId: 'jms',
-  secretAccessKey: 'jms_dev_storage_password',
+  bucket: process.env.TEST_S3_BUCKET ?? 'fieldline-test-attachments',
+  accessKeyId: process.env.TEST_S3_ACCESS_KEY_ID ?? 'fieldline',
+  secretAccessKey: process.env.TEST_S3_SECRET_ACCESS_KEY ?? 'fieldline_dev_storage_password',
   forcePathStyle: true,
   presignSeconds: 300,
 };
@@ -72,7 +72,7 @@ export interface TestEnv {
  * `seed: false` leaves the database empty, as on a first run (no starter set, no admin).
  */
 export async function setupTestEnv(opts: { seed?: boolean } = {}): Promise<TestEnv> {
-  if (!/\/jms_test(_\d+)?(\?|$)/.test(TEST_DB_URL)) throw new Error(`refusing to reset non-test database ${TEST_DB_URL}`);
+  if (!/\/fieldline_test(_\d+)?(\?|$)/.test(TEST_DB_URL)) throw new Error(`refusing to reset non-test database ${TEST_DB_URL}`);
   const db = new pg.Pool({ connectionString: TEST_DB_URL, max: 4 });
   try {
     await cli(['migrate']);
@@ -172,11 +172,11 @@ async function startServer(): Promise<{ app: TestApp; stop: () => Promise<void> 
     env: {
       PATH: process.env.PATH,
       DATABASE_URL: TEST_DB_URL,
-      JMS_TOKEN_SECRET: TOKEN_SECRET,
-      JMS_HOST: '127.0.0.1',
-      JMS_PORT: String(port),
-      JMS_RUN_WORKERS: 'false', // tests pump the workers by hand through the /_test hooks (test/workers.ts)
-      JMS_TEST_HOOKS: '1',
+      FIELDLINE_TOKEN_SECRET: TOKEN_SECRET,
+      FIELDLINE_HOST: '127.0.0.1',
+      FIELDLINE_PORT: String(port),
+      FIELDLINE_RUN_WORKERS: 'false', // tests pump the workers by hand through the /_test hooks (test/workers.ts)
+      FIELDLINE_TEST_HOOKS: '1',
       LOG_LEVEL: 'error',
       ...(filesDir
         ? { FIELDLINE_STORAGE: 'local', FIELDLINE_FILES_DIR: filesDir }

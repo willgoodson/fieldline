@@ -108,7 +108,7 @@ function removeOption(i: number) { props.field.options?.splice(i, 1); emit('chan
             <button type="button" class="small" aria-label="Remove option" title="Remove option" @click="removeOption(i)">✕</button>
           </div>
         </div>
-        <button type="button" class="small" @click="addOption">+ Add option</button>
+        <button type="button" class="small" @click="addOption">Add option</button>
       </div>
       <template v-if="field.type === 'rows'">
         <label>Minimum rows <NumBox v-model="field.minItems" :min="0" :step="1" @update:model-value="emit('change')" /></label>
@@ -117,7 +117,7 @@ function removeOption(i: number) { props.field.options?.splice(i, 1); emit('chan
           <div class="fb-cols">
             <FieldCard v-for="(c, i) in field.columns" :key="idOf(c)" :field="c" :fields="field.columns ?? []" :index="i" is-column :focus-new="c === lastColumn" @change="emit('change')" />
           </div>
-          <button type="button" class="small" @click="addColumn">+ Add column</button>
+          <button type="button" class="small" @click="addColumn">Add column</button>
         </div>
       </template>
       <p v-if="field.type === 'other'" class="muted small">This field uses JSON Schema the field view cannot edit. It is kept as it is; switch to JSON to change it, or pick a type above to replace it.</p>

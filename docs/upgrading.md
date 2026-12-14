@@ -1,0 +1,65 @@
+# Upgrading from the "Field JMS" names
+
+The project used to be called Field JMS. Everything now says Fieldline. Existing data is kept; this note lists what
+changed and the one-time steps for an existing local install.
+
+## Breaking changes
+
+- **CloudEvents `source`** of webhook deliveries and `GET /events` exports changed from `/field-jms` to `/fieldline`.
+  Event `type` strings are unchanged. A receiver that filters on `source` must accept the new value.
+- The webhook `user-agent` is now `fieldline-webhooks/1` (was `field-jms-webhooks/1`), and the HTTP Basic realm is
+  `fieldline`.
+- Problem `type` URLs now start with `https://fieldline.dev/problems/` (was `https://field-jms.dev/problems/`).
+- The sign-in-code grant is `urn:fieldline:sign-in-code`. The old `urn:field-jms:sign-in-code` is still accepted.
+- Access tokens now carry `iss: fieldline`. Tokens issued before the upgrade (`field-jms`) are still accepted until they expire.
+
+## Environment variables
+
+`JMS_*` is now `FIELDLINE_*` (`FIELDLINE_PORT`, `_HOST`, `_TOKEN_SECRET`, `_TOKEN_TTL_SECONDS`, `_REFRESH_TTL_DAYS`,
+`_RUN_WORKERS`, `_TEST_HOOKS`). The server still reads the old names when the new one is not set, and logs one
+deprecation warning per old name at start. Rename them in your `.env` when convenient.
+
+## Browser data (automatic)
+
+On first load the pages copy `jms.*` localStorage keys to `fieldline.*`, copy the field app's `jms-field` IndexedDB
+(queued photos) to `fieldline-field`, and remove the old ones. People stay signed in and queued offline work is kept.
+The service worker deletes the old `jms-field-shell-*` caches. Nothing to do.
+
+## Local database and containers (one time, optional)
+
+New installs get the Postgres user, database and password `fieldline` / `fieldline` / `fieldline_dev_password`, test
+databases `fieldline_test`, `fieldline_test_1`..`6`, and the object-store identity `fieldline`. An existing install can
+keep working as it is: an explicitly set `DATABASE_URL` is used as written, and the data volumes keep their names
+(`jms-pgdata`, `jms-objects`) so the data is found again. Only the container names changed, so replace the old ones first:
+
+```bash
+podman stop jms-postgres jms-storage && podman rm jms-postgres jms-storage
+npm run db:up
+```
+
+To also rename the user and databases, stop `npm run serve` and run this once afterwards (the old password works until then). It adds a
+temporary superuser because a role cannot rename itself, closes open connections and removes the helper again:
+
+```bash
+podman exec -i fieldline-postgres psql -U jms -d postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE upgrade_tmp SUPERUSER LOGIN"
+podman exec -i fieldline-postgres psql -U upgrade_tmp -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname LIKE 'jms%' AND pid <> pg_backend_pid();
+DO $$
+DECLARE d text;
+BEGIN
+  FOR d IN SELECT datname FROM pg_database WHERE datname = 'jms' OR datname LIKE 'jms\_test%' LOOP
+    EXECUTE format('ALTER DATABASE %I RENAME TO %I', d, 'fieldline' || substr(d, 4));
+  END LOOP;
+END $$;
+ALTER ROLE jms RENAME TO fieldline;
+ALTER ROLE fieldline PASSWORD 'fieldline_dev_password';
+SQL
+podman exec -i fieldline-postgres psql -U fieldline -d postgres -c "DROP ROLE upgrade_tmp"
+```
+
+Then change `DATABASE_URL` and `TEST_DATABASE_URL` in `.env` to
+`postgres://fieldline:fieldline_dev_password@127.0.0.1:57010/fieldline` (and `.../fieldline_test`).
+
+The dev object store now has the identity `fieldline` / `fieldline_dev_storage_password` (`scripts/storage/s3.json`).
+Stored objects and bucket names are unaffected, but if `.env` has `S3_ACCESS_KEY_ID=jms`, or File storage in /ops/ was
+set up with it, switch the key and secret to the new pair.

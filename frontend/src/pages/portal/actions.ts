@@ -39,7 +39,7 @@ const reload = (job: JobRef, quiet = false) => openJob(job.id, { quiet });
 // ---------------------------------------------------------------------------
 
 export async function setBookingStatus(a: Assignment | Booking, status: string, jobId: string): Promise<void> {
-  if (status === 'completed' && !await confirmDialog({ title: 'Mark booking done?', message: 'This tells dispatch the crew has finished on site. It cannot be undone from here.', okLabel: 'Mark done' })) return;
+  if (status === 'completed' && !await confirmDialog({ title: 'Mark booking done?', message: 'This tells dispatch the crew has finished on site. It cannot be undone from here.', okLabel: 'Mark booking done' })) return;
   try {
     const job = state.jobs.find((j) => j.id === jobId) ?? { id: jobId, number: '' };
     const how = await doOrQueue(job, () => api.patch('/assignments/{id}', { path: { id: a.id }, body: { status } as never, headers: ifMatch(a.version) }),
@@ -85,7 +85,7 @@ export const PROBLEMS: [string, string][] = [
 
 /** "Can't finish": put the job on hold with a reason dispatch can act on. Queues offline like everything else. */
 export async function reportProblem(job: FullJob): Promise<void> {
-  const values = await askFields(`${job.number}: can't finish`, [
+  const values = await askFields(`${job.number}: report a problem`, [
     { name: 'type', label: "What's stopping you?", type: 'enum', options: PROBLEMS.map(([k]) => k), optionLabels: Object.fromEntries(PROBLEMS), required: true },
     { name: 'reason', label: 'Details for dispatch', type: 'textarea', required: true },
   ], { okLabel: 'Put on hold', intro: 'Dispatch sees this right away. You can lift the hold yourself once it is sorted.' });

@@ -8,6 +8,7 @@
 // moment across all tabs, and the request is retried once. Only a refresh the server refuses signs you out; no signal
 // or a server hiccup leaves the session alone, so the field app's offline queue replays once signal is back.
 import { shallowRef } from 'vue';
+import './migrate-storage';
 import { ApiError, type Problem } from './problem';
 
 export interface Session {
@@ -25,8 +26,8 @@ interface TokenResponse {
   error_description?: string;
 }
 
-const SESSION_KEY = 'jms.session';
-const LEGACY_TOKEN_KEY = 'jms.token';
+const SESSION_KEY = 'fieldline.session';
+const LEGACY_TOKEN_KEY = 'fieldline.token';
 /** Renew this long before the access token runs out. */
 export const REFRESH_EARLY_MS = 120_000;
 
@@ -61,7 +62,7 @@ function notify(remote = false): void {
   const s = readSession();
   session.value = s;
   for (const fn of listeners) try { fn(s, { remote }); } catch { /* a listener's problem */ }
-  window.dispatchEvent(new CustomEvent('jms:session', { detail: { signedIn: !!s, remote } }));
+  window.dispatchEvent(new CustomEvent('fieldline:session', { detail: { signedIn: !!s, remote } }));
 }
 
 function writeSession(s: Session, remember = persisted()): void {
@@ -114,7 +115,7 @@ let inflight: Promise<Session> | null = null;
 /** Single-flight refresh: one per tab, and one at a time across tabs where the browser has Web Locks. */
 export function refreshSession(): Promise<Session> {
   const stale = readSession()?.refresh;
-  const run = async (): Promise<Session> => (navigator.locks ? await navigator.locks.request('jms.session.refresh', () => runRefresh(stale)) : runRefresh(stale));
+  const run = async (): Promise<Session> => (navigator.locks ? await navigator.locks.request('fieldline.session.refresh', () => runRefresh(stale)) : runRefresh(stale));
   inflight ??= run().finally(() => { inflight = null; });
   return inflight;
 }
@@ -173,7 +174,7 @@ export async function loginWithPassword(username: string, password: string, { re
 
 /** One-time sign-in code from an admin, e.g. K7QF-M2XR. */
 export async function loginWithCode(code: string, { remember = true, deviceLabel }: LoginOptions = {}): Promise<void> {
-  const res = await postToken({ grant_type: 'urn:field-jms:sign-in-code', code, ...(deviceLabel ? { device_label: deviceLabel } : {}) });
+  const res = await postToken({ grant_type: 'urn:fieldline:sign-in-code', code, ...(deviceLabel ? { device_label: deviceLabel } : {}) });
   const body = (await res.json().catch(() => null)) as TokenResponse | null;
   if (res.status === 429) throw new Error(body?.error_description ?? 'Too many attempts. Wait a few minutes and try again.');
   if (!res.ok || !body) throw new Error(body?.error_description ?? 'That code did not work. Check it, or ask your admin for a new one.');

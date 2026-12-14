@@ -22,7 +22,7 @@ async function copy(text: string) {
     <menu>
       <button id="copy-code-link" type="button" @click="copy(link)">Copy link</button>
       <button id="copy-code" type="button" @click="copy(code)">Copy code</button>
-      <button id="close-code" type="button" class="primary" @click="emit('done')">Done</button>
+      <button id="close-code" type="button" class="primary" @click="emit('done')">Close</button>
     </menu>
   </AppDialog>
 </template>

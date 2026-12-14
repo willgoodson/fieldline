@@ -16,9 +16,9 @@ const REPO = path.resolve(import.meta.dirname, '..');
 const FTP = { port: 57345, passive: '57346-57349', user: 'fieldline', password: 'ftp-test-password-7731' };
 const S3 = {
   endpoint: process.env.TEST_S3_ENDPOINT ?? 'http://127.0.0.1:57020',
-  bucket: process.env.TEST_S3_BUCKET ?? 'jms-test-5',
-  accessKeyId: 'jms',
-  secretAccessKey: 'jms_dev_storage_password',
+  bucket: process.env.TEST_S3_BUCKET ?? 'fieldline-test-5',
+  accessKeyId: process.env.TEST_S3_ACCESS_KEY_ID ?? 'fieldline',
+  secretAccessKey: process.env.TEST_S3_SECRET_ACCESS_KEY ?? 'fieldline_dev_storage_password',
 };
 /** S3 tests need the dev object store; without it they are skipped (the local and FTP tests do not). */
 const s3Up = await fetch(S3.endpoint, { signal: AbortSignal.timeout(1500) }).then(() => true, () => false);
@@ -212,10 +212,10 @@ describe('file storage', () => {
 
     it('shows every back-end with credentials masked, never the stored secret', async () => {
       await putSettings({ active: 'local' }); // (when the suite runs against S3, editing the active back-end would test it)
-      const saved = await putSettings({ s3: { endpoint: 'http://127.0.0.1:57348', bucket: 'jms-test-5', accessKeyId: 'AKIAEXAMPLEKEY1234', secretAccessKey: 'super-secret-value-9981' } });
+      const saved = await putSettings({ s3: { endpoint: 'http://127.0.0.1:57348', bucket: 'fieldline-test-5', accessKeyId: 'AKIAEXAMPLEKEY1234', secretAccessKey: 'super-secret-value-9981' } });
       expect(saved.statusCode, saved.body).toBe(200);
       const s = saved.json();
-      expect(s.s3).toMatchObject({ endpoint: 'http://127.0.0.1:57348', bucket: 'jms-test-5', accessKeyId: '********', secretAccessKey: '********', configured: true });
+      expect(s.s3).toMatchObject({ endpoint: 'http://127.0.0.1:57348', bucket: 'fieldline-test-5', accessKeyId: '********', secretAccessKey: '********', configured: true });
       expect(s.ftp.password).toBe('');
       for (const body of [saved.body, (await admin.req('GET', '/admin/storage')).body]) {
         expect(body).not.toContain('super-secret-value-9981');

@@ -34,6 +34,6 @@ const who = (e: Ev) => ((e.data ?? {}) as Data).actor?.name ?? 'system';
     <ul v-if="recent.length" class="list">
       <li v-for="(e, i) in recent" :key="i"><span class="muted small">{{ fmtDateTime(e.time) }} · {{ who(e) }}: </span>{{ describe(e) }}</li>
     </ul>
-    <p v-else class="muted">Nothing yet.</p>
+    <p v-else class="empty">No history yet.</p>
   </details>
 </template>

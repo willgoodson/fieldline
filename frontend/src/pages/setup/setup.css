@@ -1,29 +1,15 @@
-.setup { padding: 16px 24px; overflow: auto; max-width: 1200px; }
-.setup .toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
-.setup .toolbar input[type=search] { min-width: 260px; }
-.setup table.grid { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
-.setup table.grid th { padding: 8px 10px; }
-.setup table.grid td { padding: 8px 10px; }
-.setup tr.inactive td { color: var(--muted); }
-.setup .tag { display: inline-block; border-radius: 999px; padding: 1px 8px; font-size: 12px; background: var(--subtle); margin: 0 4px 2px 0; }
+.setup .tag { display: inline-block; white-space: nowrap; border-radius: 999px; padding: 1px 8px; font-size: 12px; background: var(--subtle); margin: 0 4px 2px 0; }
 .setup .tag.off { background: var(--danger-bg); color: var(--danger-ink); }
 .setup .tag.lead { background: var(--ok-bg); color: var(--ok-ink); }
 .setup .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
-.crew-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
 .crew-card.inactive { opacity: .6; }
-.crew-card h3 { margin: 0 0 2px; font-size: 15px; }
+.crew-card h3 { margin: 0 0 2px; }
 .crew-card ul { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 4px; }
 .crew-card li { display: flex; align-items: center; gap: 6px; }
 .crew-card li .spacer { flex: 1; }
 .crew-card .add-member { display: flex; gap: 6px; margin-top: 6px; }
 .crew-card .add-member select { flex: 1; min-width: 0; }
 .crew-card footer { display: flex; gap: 6px; margin-top: 10px; justify-content: flex-end; }
-dialog.setup-dialog { width: min(520px, 94vw); }
-dialog.setup-dialog form { display: grid; gap: 10px; }
-dialog.setup-dialog.wide { width: min(640px, 94vw); }
-.setup-dialog .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.setup-dialog fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px 10px; margin: 0; }
-.setup-dialog legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
 .setup-dialog .checks { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .setup-dialog .checks label { display: flex; flex-direction: row; align-items: center; gap: 6px; font-weight: 400; }
 .setup-dialog details summary { cursor: pointer; font-size: 13px; color: var(--muted); margin-bottom: 6px; }

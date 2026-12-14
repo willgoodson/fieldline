@@ -51,7 +51,7 @@ const isWeekend = (d: Date) => d.getDay() === 0 || d.getDay() === 6;
         <button
           v-if="itemsFor(crew.id, d).filter((i) => i.status === 'scheduled').length >= 2" type="button" class="route-btn"
           title="Suggest an order for this day that cuts travel" @click="emit('route', crew, d)"
-        >Route</button>
+        >Plan route…</button>
       </div>
     </template>
   </div>

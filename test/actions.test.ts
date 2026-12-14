@@ -49,7 +49,7 @@ describe('workflow actions: send and notify', () => {
 
   it('sets up targets once, returning the secret only on creation', async () => {
     for (const [key, transform] of [['onecall', 'onecall.v1'], ['billing', 'billing.v1'], ['oncall', 'alert.v1']] as const) {
-      const res = await admin.req('PUT', `/action-targets/${key}`, { name: key, url: `http://127.0.0.1:${RECEIVER_PORT}/${key}`, transform, transformConfig: { baseUrl: 'https://jms.example' } });
+      const res = await admin.req('PUT', `/action-targets/${key}`, { name: key, url: `http://127.0.0.1:${RECEIVER_PORT}/${key}`, transform, transformConfig: { baseUrl: 'https://fieldline.example' } });
       expect(res.statusCode).toBe(201);
       secrets[key] = res.json().secret;
     }
@@ -101,7 +101,7 @@ describe('workflow actions: send and notify', () => {
     expect(pages).toHaveLength(1);
     expect(pages[0]!.body).toMatchObject({
       type: 'alert', message: 'Fiber cut reported: Cut on FM 2222', urgent: true,
-      job: { number: cut.number }, link: `https://jms.example/portal/#job=${cut.id}`,
+      job: { number: cut.number }, link: `https://fieldline.example/portal/#job=${cut.id}`,
     });
     const history = (await admin.req('GET', `/events?jobId=${cut.id}&types=job.notified`)).json().events;
     expect(history[0].data).toMatchObject({ recipients: 2, target: 'oncall' });

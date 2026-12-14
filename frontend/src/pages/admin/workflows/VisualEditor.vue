@@ -5,6 +5,7 @@
 // Stage positions are NOT stored in the definition: StageDef has additionalProperties:false, so a `ui` field
 // would fail validation. They live in localStorage per workflow key, with the automatic layout as fallback.
 import { computed, nextTick, onMounted, reactive, ref, shallowRef, watch } from 'vue';
+import '@/shared/migrate-storage';
 import { confirmDialog } from '@/shared/dialogs';
 import { humanize } from '@/shared/format';
 import { idOf } from '../identity';
@@ -29,7 +30,7 @@ const canvas = ref<HTMLElement | null>(null);
 const svgEl = ref<SVGSVGElement | null>(null);
 const connect = ref<{ x1: number; y1: number; x2: number; y2: number; over: string | null } | null>(null);
 
-const posKey = (wf: string) => `jms.admin.stagePositions.${wf}`;
+const posKey = (wf: string) => `fieldline.admin.stagePositions.${wf}`;
 const stageByKey = (k: string) => model.value?.stages.find((s) => s.key === k);
 const stageName = (k: string) => (k === '*' ? 'any open stage' : stageByKey(k)?.name || k || '(none)');
 
@@ -340,7 +341,7 @@ defineExpose({ selectPath });
   <div class="ve" :class="{ readonly: readOnly }" @keydown="onKeydown">
     <div v-if="model" class="ve-main">
       <div class="ve-toolbar">
-        <button type="button" :disabled="readOnly" @click="addStage">+ Add stage</button>
+        <button type="button" :disabled="readOnly" @click="addStage">Add stage</button>
         <button type="button" @click="select(null)">Workflow settings</button>
         <span class="muted small">Drag stages to move them. Drag from the round handle on a stage’s right edge onto another stage to add a transition.</span>
       </div>
@@ -386,7 +387,7 @@ defineExpose({ selectPath });
             <EdInput :obj="s" prop="slaHours" label="SLA (hours)" kind="number" :min="0" />
             <EdInput :obj="s" prop="description" label="Description" kind="area" />
             <label class="inline ve-check"><input type="checkbox" :checked="model.initialStage === s.key" @change="setInitial(s, $event)">This is the initial stage</label>
-            <button v-if="!readOnly" type="button" class="ve-danger" @click="removeStage(s)">Delete stage</button>
+            <button v-if="!readOnly" type="button" class="danger" @click="removeStage(s)">Delete stage…</button>
           </template>
         </template>
         <template v-else-if="sel?.kind === 'transition'">
@@ -407,7 +408,7 @@ defineExpose({ selectPath });
             <ItemList :owner="t" prop="guards" kind="guard" :lookups="lookups" />
             <h4>Workflow actions</h4>
             <ItemList :owner="t" prop="actions" kind="action" :lookups="lookups" />
-            <button v-if="!readOnly" type="button" class="ve-danger" @click="removeTransition(t)">Delete transition</button>
+            <button v-if="!readOnly" type="button" class="danger" @click="removeTransition(t)">Delete transition</button>
           </template>
         </template>
         <template v-else>

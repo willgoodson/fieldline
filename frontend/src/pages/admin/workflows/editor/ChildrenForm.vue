@@ -18,7 +18,7 @@ function add() {
   <div v-for="(j, i) in jobs()" :key="idOf(j)" class="ve-sub">
     <div class="ve-sub-head">
       <strong>{{ j.title || j.key || `Child ${i + 1}` }}</strong>
-      <button type="button" class="small" title="Remove this child job" @click="jobs().splice(i, 1)">Remove</button>
+      <button type="button" class="small" title="Remove this child job" @click="jobs().splice(i, 1)">Remove child job</button>
     </div>
     <EdInput :obj="j" prop="key" label="Key" :optional="false" />
     <EdSelect :obj="j" prop="jobType" label="Job type" :options="optionList('jobTypes', lookups)" />
@@ -26,5 +26,5 @@ function add() {
     <EdInput :obj="j" prop="dependsOn" label="Starts after (child keys, comma separated)" kind="csv" />
     <EdSelect :obj="j" prop="priority" label="Priority" :options="priorityPairs()" none="Same as the parent" />
   </div>
-  <button type="button" @click="add">+ Add child job</button>
+  <button type="button" @click="add">Add child job</button>
 </template>

@@ -52,7 +52,7 @@ function saved(created: Answer<'/webhooks', 'post'> | null) {
   <section data-panel="outbound">
     <div class="block-head">
       <p class="muted small">Subscriptions push events to other systems. A transform reshapes events for a specific receiver; events it does not apply to are skipped, not sent.</p>
-      <button id="add-subscription" type="button" class="primary" @click="add">+ Add subscription</button>
+      <button id="add-subscription" type="button" class="primary" @click="add">Add subscription…</button>
     </div>
     <div id="subscriptions">
       <p v-if="loaded && !plain.length" class="empty">No subscriptions yet. Add one to push events to another system.</p>

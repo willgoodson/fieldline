@@ -30,7 +30,7 @@ async function load() {
 onMounted(load);
 
 async function setActive(c: CodeRow, active: boolean) {
-  if (!active && !await confirmDialog({ title: `Deactivate ${c.code} (${c.name})?`, message: 'Crews can no longer record new entries against it. Existing entries stay.', okLabel: 'Deactivate', danger: true })) return;
+  if (!active && !await confirmDialog({ title: `Deactivate ${c.code} (${c.name})?`, message: 'Crews can no longer record new entries against it. Existing entries stay.', okLabel: 'Deactivate code', danger: true })) return;
   try {
     await api.put('/usage-codes/{code}', { path: { code: c.code }, body: { kind: c.kind as 'labor', name: c.name, unit: c.unit, active, ...(c.externalRef ? { externalRef: c.externalRef } : {}) } });
     toast(`${c.code} ${active ? 'activated' : 'deactivated'}`);
@@ -57,17 +57,17 @@ async function applied(n: number) { importing.value = false; toast(`Imported ${n
 
 <template>
   <div>
-    <div class="cfg-head">
+    <div class="page-head">
       <div>
         <h2>Time &amp; material codes</h2>
         <p class="muted small">The billable codes crews record labor, equipment, materials and unit work against. Usually a copy of the ERP catalog. A code's kind and unit can't change once entries use it.</p>
       </div>
-      <div class="cfg-tools">
-        <button id="import-codes" type="button" @click="importing = true">Import CSV</button>
-        <button id="add-code" type="button" class="primary" @click="dialog = { code: null }">+ Add code</button>
+      <div class="btn-row">
+        <button id="import-codes" type="button" @click="importing = true">Import codes…</button>
+        <button id="add-code" type="button" class="primary" @click="dialog = { code: null }">Add code…</button>
       </div>
     </div>
-    <div class="cfg-filters">
+    <div class="toolbar">
       <input id="codes-search" v-model="q" type="search" placeholder="Search code or name" aria-label="Search codes">
       <select id="codes-kind" v-model="kind" aria-label="Kind">
         <option value="">All kinds</option><option value="labor">Labor</option><option value="equipment">Equipment</option><option value="material">Material</option><option value="unit">Unit work</option>
@@ -77,7 +77,7 @@ async function applied(n: number) { importing.value = false; toast(`Imported ${n
       </select>
       <span id="codes-count" class="muted small">{{ shown.length }} of {{ codes.length }} codes</span>
     </div>
-    <table class="grid">
+    <div class="table-wrap"><table class="grid">
       <thead><tr><th>Code</th><th>Name</th><th>Kind</th><th>Unit</th><th>Status</th><th /></tr></thead>
       <tbody id="codes-table">
         <tr v-for="c in shown" :key="c.code">
@@ -87,14 +87,14 @@ async function applied(n: number) { importing.value = false; toast(`Imported ${n
           <td>{{ c.unit }}</td>
           <td><span v-if="c.active" class="pill ok">Active</span><span v-else class="pill off">Inactive</span><div class="muted small">changed {{ fmtDateTime(c.updatedAt) }}</div></td>
           <td class="row-actions">
-            <button type="button" class="small" @click="dialog = { code: c }">Edit</button>
-            <button type="button" class="small" :class="{ danger: c.active }" @click="setActive(c, !c.active)">{{ c.active ? 'Deactivate' : 'Activate' }}</button>
-            <button type="button" class="small danger" title="Only a code nothing has used can be deleted" @click="remove(c)">Delete</button>
+            <button type="button" class="small" @click="dialog = { code: c }">Edit code…</button>
+            <button type="button" class="small" :class="{ danger: c.active }" @click="setActive(c, !c.active)">{{ c.active ? 'Deactivate code…' : 'Activate code' }}</button>
+            <button type="button" class="small danger" title="Only a code nothing has used can be deleted" @click="remove(c)">Delete code…</button>
           </td>
         </tr>
-        <tr v-if="!shown.length"><td colspan="6" class="muted">{{ codes.length ? 'No code matches.' : 'No codes yet. Add one or import the ERP catalog.' }}</td></tr>
+        <tr v-if="!shown.length"><td colspan="6" class="empty">{{ codes.length ? 'No code matches.' : 'No codes yet. Add one or import the ERP catalog.' }}</td></tr>
       </tbody>
-    </table>
+    </table></div>
     <CodeDialog v-if="dialog" :code="dialog.code" :codes="codes" @cancel="dialog = null" @saved="saved" />
     <ImportDialog v-if="importing" :codes="codes" :kind-labels="KIND" @cancel="importing = false" @applied="applied" @partial="load" />
   </div>

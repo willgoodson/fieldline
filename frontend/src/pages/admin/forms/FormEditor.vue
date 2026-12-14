@@ -27,7 +27,7 @@ const sub = f
   : 'Publishing makes version 1. Crews see it on their next sync.';
 
 async function cancel() {
-  if (await confirmDialog({ title: 'Discard this version?', message: 'Nothing has been published.', okLabel: 'Discard', danger: true })) emit('cancel');
+  if (await confirmDialog({ title: 'Discard this version?', message: 'Nothing has been published.', okLabel: 'Discard version', danger: true })) emit('cancel');
 }
 
 async function publish() {

@@ -173,7 +173,7 @@ const holdText = (types: string[]) => `On hold${types.length ? `: ${humanize(typ
 // ---------------------------------------------------------------------------
 
 function show() {
-  document.title = 'Work orders · Field JMS';
+  document.title = 'Work orders · Fieldline';
   urlToForm();
   if (loadedFor !== location.search || !items.value.length) void load();
   requestAnimationFrame(() => window.scrollTo(0, scrollY));
@@ -196,7 +196,7 @@ onBeforeUnmount(() => { window.removeEventListener('popstate', onPopState); clea
 </script>
 
 <template>
-  <main class="list-view" aria-labelledby="list-title">
+  <main class="list-view page" aria-labelledby="list-title">
     <h2 id="list-title" class="visually-hidden">Find a job</h2>
     <form id="filters" class="filters" role="search" aria-label="Job filters" @submit.prevent="onSubmit" @change="onChange">
       <div class="filter-row main-row">
@@ -223,7 +223,7 @@ onBeforeUnmount(() => { window.removeEventListener('popstate', onPopState); clea
         <button id="clear-filters" type="button" @click="clearFilters">Clear filters</button>
         <span class="spacer" />
         <button id="export-csv" type="button" :disabled="exporting" @click="exportCsv">Export CSV</button>
-        <button v-if="canCreate" id="new-job" type="button" class="primary" @click="newJobOpen = true">+ New job</button>
+        <button v-if="canCreate" id="new-job" type="button" class="primary" @click="newJobOpen = true">Create job…</button>
       </div>
       <fieldset class="status-row">
         <legend>Status</legend>
@@ -275,7 +275,7 @@ onBeforeUnmount(() => { window.removeEventListener('popstate', onPopState); clea
         </thead>
         <tbody id="jobs-rows">
           <tr v-if="loadError"><td colspan="10" class="error">{{ loadError }}</td></tr>
-          <tr v-else-if="!loading && !items.length"><td colspan="10" class="muted">No jobs match these filters.{{ canCreate ? ' Clear them, or add one with + New job.' : '' }}</td></tr>
+          <tr v-else-if="!loading && !items.length"><td colspan="10" class="empty">No jobs match these filters.{{ canCreate ? ' Clear them, or create one with Create job.' : '' }}</td></tr>
           <tr v-for="job in items" :key="job.id" class="job-row" :class="{ held: job.onHold }" @click="openJob($event, job.id)">
             <td data-label="Job" class="num"><a :href="jobHref(job.id)">{{ job.number }}</a></td>
             <td data-label="Title" class="title">{{ job.title }}</td>

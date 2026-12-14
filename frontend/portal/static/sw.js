@@ -14,9 +14,9 @@ self.addEventListener('install', (e) => {
 });
 
 self.addEventListener('activate', (e) => {
-  // Every older shell cache (the plain-JS app's jms-field-shell-v3 and earlier builds of this one) goes.
+  // Every older shell cache (the earlier builds, including those from before the rename, which were called jms-field-shell-*) goes.
   e.waitUntil(caches.keys()
-    .then((keys) => Promise.all(keys.filter((k) => k.startsWith('jms-field-shell-') && k !== CACHE).map((k) => caches.delete(k))))
+    .then((keys) => Promise.all(keys.filter((k) => (k.startsWith('jms-field-shell-') || k.startsWith('fieldline-field-shell-')) && k !== CACHE).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 

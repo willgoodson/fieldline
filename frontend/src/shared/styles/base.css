@@ -28,6 +28,9 @@
   --info-ink: #2f3fb8;   --info-bg: #e7edfb;   --info-line: #a9c1f2;
   --shadow-rgb: 16 24 40;
   --radius: 8px;
+  /* Layout: the width and gutter of a page, the padding of a card, the gap between fields, and the three dialog sizes. */
+  --page-max: 1320px; --page-pad: 16px; --card-pad: 12px 14px; --stack: 12px;
+  --dialog-sm: 440px; --dialog-md: 560px; --dialog-lg: 880px;
   --shadow: 0 1px 2px rgb(var(--shadow-rgb) / .06), 0 1px 3px rgb(var(--shadow-rgb) / .1);
   --map-filter: none;
   font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -67,9 +70,10 @@
 * { box-sizing: border-box; }
 body { margin: 0; }
 [hidden] { display: none !important; }
-h1, h2 { margin: 0; font-weight: 600; }
+h1, h2, h3 { margin: 0; font-weight: 600; }
 h1 { font-size: 18px; }
-h2 { font-size: 14px; }
+h2 { font-size: 16px; }
+h3 { font-size: 14px; }
 button, select, input, textarea { font: inherit; color: inherit; }
 button {
   border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 5px 10px; cursor: pointer;
@@ -79,26 +83,46 @@ button.primary:hover:not(:disabled) { background: var(--accent-hover); border-co
 button:focus-visible, select:focus-visible, input:focus-visible, .card:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 button.primary:disabled { opacity: 0.5; cursor: default; }
+button:disabled { cursor: default; }
 button.small { padding: 2px 8px; font-size: 12px; }
+/* Danger: red text on a plain button; a confirm's main button is filled red. One look on every page. */
+button.danger { color: var(--danger-ink); border-color: var(--danger-line); }
+button.danger:hover:not(:disabled) { background: var(--danger-bg); }
+button.primary.danger { background: var(--emergency); border-color: var(--emergency); color: var(--on-accent); }
+button.primary.danger:hover:not(:disabled) { background: var(--danger-ink); border-color: var(--danger-ink); }
 select, input, textarea { border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; background: var(--panel); }
-label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; }
 label.inline { display: flex; align-items: center; gap: 6px; }
 .muted { color: var(--muted); }
-.error { color: var(--emergency); min-height: 1em; margin: 0; }
+.error { color: var(--danger-ink); min-height: 1em; margin: 0; }
+.error:empty { display: none; }
 
-/* Login */
-.login { min-height: 100vh; display: grid; place-items: center; }
-.login-card { background: var(--panel); padding: 28px; border-radius: 12px; box-shadow: var(--shadow); width: min(380px, 92vw); display: grid; gap: 14px; }
+/* Login: the sign-in card under a bare top bar (name and theme switch) */
+.login-page { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+.login { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 24px 12px; }
+.login-card { background: var(--panel); padding: 28px; border-radius: 12px; box-shadow: var(--shadow); width: min(380px, 100%); display: grid; gap: 14px; }
+.login-card h1 { font-size: 20px; }
 
 /* App shell */
-.app { height: 100vh; display: grid; grid-template-rows: auto 1fr; }
-.topbar { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-/* Same title width on every page, so the app links sit in the same place whichever page you are on. */
-.topbar h1 { min-width: 7em; }
+.app { height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+.topbar { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; min-width: 0; }
+/* The page title is the same width on every page, so the app links sit in the same place whichever page you are on. */
+.topbar .page-title { min-width: 7em; font-size: 16px; }
 .nav { display: flex; align-items: center; gap: 4px; }
 .range-label { margin-left: 8px; font-weight: 600; }
 .spacer { flex: 1; }
 #search { width: 200px; }
+
+/* The Fieldline name and mark: the same on every page, and the way back to your home page. The mark takes the theme's colours. */
+.brand { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); text-decoration: none; font-weight: 700; font-size: 17px; letter-spacing: -0.01em; border-radius: 6px; padding: 2px 4px 2px 0; }
+.brand:hover { color: var(--accent); }
+.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.brand-mark { flex: none; }
+.brand-pin { fill: var(--accent); }
+.brand-dot { fill: var(--panel); }
+.brand-line { fill: none; stroke: var(--muted-2); stroke-width: 1.8; stroke-linecap: round; }
+/* A divider between the name and the page title. */
+.topbar .brand + .page-title { padding-left: 12px; border-left: 1px solid var(--line); line-height: 24px; }
 
 /* Chips */
 .chip { display: inline-block; padding: 0 6px; border-radius: 999px; background: var(--subtle); color: var(--ink-2); font-size: 11px; }
@@ -114,27 +138,34 @@ label.inline { display: flex; align-items: center; gap: 6px; }
 .kv { display: grid; grid-template-columns: 120px 1fr; gap: 4px 10px; margin: 0; }
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; }
-.section h3 { font-size: 13px; margin: 0 0 6px; }
+.section h3 { margin: 0 0 6px; }
 .transition { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; display: grid; gap: 4px; }
 .transition.allowed { border-color: var(--ok-line); background: var(--ok-bg); }
 .transition .why { color: var(--muted); font-size: 12px; margin: 0; padding-left: 16px; }
 .list { margin: 0; padding-left: 18px; }
 
-/* Dialog */
-dialog { border: none; border-radius: 12px; box-shadow: 0 20px 40px rgb(var(--shadow-rgb) / .25); padding: 20px; width: min(460px, 92vw); }
+/* Dialogs: three widths (small for a question, medium for a form, .wide for a table or a long form), the form fields
+   12px apart, and the buttons on the right with Cancel to the left of the main one. */
+dialog { border: none; border-radius: 12px; box-shadow: 0 20px 40px rgb(var(--shadow-rgb) / .25); padding: 20px; width: min(var(--dialog-md), calc(100vw - 24px)); max-height: calc(100vh - 32px); overflow: auto; background: var(--panel); color: var(--ink); }
+dialog.sm { width: min(var(--dialog-sm), calc(100vw - 24px)); }
+dialog.wide { width: min(var(--dialog-lg), calc(100vw - 24px)); }
 dialog::backdrop { background: rgb(var(--shadow-rgb) / .35); }
-#book-form { display: grid; gap: 12px; }
-#book-form .row { display: grid; grid-template-columns: 1.4fr 1fr 0.8fr; gap: 8px; }
-menu { display: flex; justify-content: flex-end; gap: 8px; margin: 0; padding: 0; }
+dialog form { display: grid; gap: var(--stack); }
+dialog label > input:not([type=checkbox]):not([type=radio]), dialog label > select, dialog label > textarea, dialog .form-row input, dialog .form-row select { width: 100%; min-width: 0; }
+dialog fieldset { border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 10px 10px; margin: 0; min-width: 0; }
+dialog legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
+menu { display: flex; justify-content: flex-end; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0; padding: 0; }
+dialog menu { margin-top: 16px; }
+dialog form > menu { margin-top: 4px; }
 
 /* Toasts */
-.toasts { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); display: grid; gap: 8px; z-index: 2000; }
-.toast { background: var(--ink); color: var(--on-accent); padding: 8px 14px; border-radius: 8px; box-shadow: var(--shadow); max-width: 520px; }
-.toast.warn { background: var(--warn-ink); }
-.toast.err { background: var(--emergency); }
+.toasts { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); display: grid; gap: 8px; justify-items: center; z-index: 2000; pointer-events: none; }
+.toast { background: var(--ink); color: var(--panel); padding: 8px 14px; border-radius: 8px; box-shadow: var(--shadow); max-width: min(520px, calc(100vw - 24px)); }
+.toast.warn { background: var(--warn-ink); color: var(--warn-bg); }
+.toast.err { background: var(--emergency); color: var(--on-accent); }
 
 /* Links between the web clients */
-.apps { display: flex; gap: 2px; }
+.apps { display: flex; gap: 2px; min-width: 0; }
 .apps a { color: var(--muted); text-decoration: none; padding: 4px 8px; border-radius: 6px; font-size: 13px; }
 .apps a:hover { background: var(--subtle); color: var(--ink); }
 .apps a[aria-current="page"] { color: var(--accent); background: var(--info-bg); font-weight: 600; }
@@ -157,3 +188,21 @@ a { color: var(--accent); }
 
 /* Theme switch (shared/theme.js) */
 .theme-toggle { display: inline-flex; align-items: center; gap: 4px; min-width: 2.2em; justify-content: center; }
+
+/* Phone: the name and the buttons on the first line, the page title and who is signed in on the second, the page links
+   on a third that scrolls sideways instead of making the page wider. The empty ::after is the line break. */
+@media (max-width: 760px) {
+  .topbar { gap: 8px 10px; padding: 8px 12px; }
+  .topbar:not(.bare)::after { content: ''; order: 4; flex: 1 1 100%; height: 0; margin-top: -8px; }
+  .topbar .brand { order: 1; }
+  .topbar .spacer { order: 2; }
+  .topbar > :not(.brand):not(.spacer):not(.page-title):not(.apps):not(#whoami):not(#crews) { order: 3; }
+  .topbar #crews { order: 5; }
+  .topbar .page-title, .topbar .brand + .page-title { order: 5; min-width: 0; padding-left: 0; border-left: none; }
+  .topbar #whoami { order: 6; flex: 1 1 0; min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+  .topbar .apps { order: 7; flex: 1 1 100%; overflow-x: auto; scrollbar-width: none; margin: 0 -4px; padding: 0 4px; }
+  .topbar .apps::-webkit-scrollbar { display: none; }
+  .topbar .apps a { white-space: nowrap; }
+}
+
+@media (max-width: 600px) { :root { --page-pad: 12px; } }

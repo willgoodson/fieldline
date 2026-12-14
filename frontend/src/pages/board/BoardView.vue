@@ -247,7 +247,7 @@ onBeforeUnmount(() => { alive = false; clearTimeout(searchTimer); document.remov
     <input id="search" type="search" placeholder="Search job # or title" aria-label="Search jobs" @input="onSearch">
     <span class="spacer" />
     <a v-if="canReview && review.length" id="review-link" class="btn" href="#" @click.prevent="reviewOpen = true">T&amp;M to review <span id="review-count" class="count-badge">{{ reviewCount }}</span></a>
-    <button v-if="canCreate" id="new-job" class="primary" type="button" @click="newJobOpen = true">+ New job</button>
+    <button v-if="canCreate" id="new-job" class="primary" type="button" @click="newJobOpen = true">Create job…</button>
   </div>
 
   <main class="layout">
@@ -256,7 +256,7 @@ onBeforeUnmount(() => { alive = false; clearTimeout(searchTimer); document.remov
       <label class="inline sort"><input id="sort-urgent" v-model="urgent" type="checkbox"> Sort by urgency</label>
       <ul id="queue" class="cards">
         <JobCard v-for="j in queueShown" :key="j.id" :job="j" :selected="selectedJobId === j.id" @open="openDrawer" @book="openBooking($event, crews[0]?.id, new Date())" />
-        <li v-if="!queue.length" class="muted">Nothing waiting for a crew.</li>
+        <li v-if="!queue.length" class="empty">Nothing waiting for a crew.</li>
         <li v-if="queueMore" class="muted">Showing {{ queue.length }} of more. Narrow the search to see the rest.</li>
       </ul>
     </aside>

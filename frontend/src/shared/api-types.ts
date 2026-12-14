@@ -58,7 +58,7 @@ export interface paths {
         put?: never;
         /**
          * Get an access token (client credentials, password, refresh token or sign-in code)
-         * @description Form-encoded or JSON. `client_credentials`: credentials in the body or with HTTP Basic auth; `scope` optionally narrows the granted scopes; people (any role but service) also get a refresh token with `issue_refresh=true`. `urn:field-jms:sign-in-code`: redeem a one-time code from POST /clients/{id}/sign-in-codes (`code`, optional `device_label`); always returns a refresh token. `password`: a person's `username` (login name) and `password`; always returns a refresh token; rate-limited per IP address like sign-in codes. `refresh_token`: rotates the refresh token (the old one stops working; reusing it signs that device out) and re-reads the person's scopes. Refresh tokens last JMS_REFRESH_TTL_DAYS from their last use.
+         * @description Form-encoded or JSON. `client_credentials`: credentials in the body or with HTTP Basic auth; `scope` optionally narrows the granted scopes; people (any role but service) also get a refresh token with `issue_refresh=true`. `urn:fieldline:sign-in-code`: redeem a one-time code from POST /clients/{id}/sign-in-codes (`code`, optional `device_label`); always returns a refresh token. `password`: a person's `username` (login name) and `password`; always returns a refresh token; rate-limited per IP address like sign-in codes. `refresh_token`: rotates the refresh token (the old one stops working; reusing it signs that device out) and re-reads the person's scopes. Refresh tokens last FIELDLINE_REFRESH_TTL_DAYS from their last use.
          */
         post: {
             parameters: {
@@ -70,7 +70,7 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        grant_type: "client_credentials" | "refresh_token" | "urn:field-jms:sign-in-code" | "password";
+                        grant_type: "client_credentials" | "refresh_token" | "urn:fieldline:sign-in-code" | "password";
                         client_id?: string;
                         client_secret?: string;
                         scope?: string;
@@ -4798,7 +4798,7 @@ export interface paths {
         put?: never;
         /**
          * Reset a client's secret (the new one is returned once)
-         * @description The old secret stops working at once. Tokens already handed out expire on their own (JMS_TOKEN_TTL_SECONDS); deactivate the client to cut them off now.
+         * @description The old secret stops working at once. Tokens already handed out expire on their own (FIELDLINE_TOKEN_TTL_SECONDS); deactivate the client to cut them off now.
          */
         post: {
             parameters: {
@@ -15189,7 +15189,7 @@ export interface paths {
         put?: never;
         /**
          * Issue a one-time sign-in code for a person (returned once)
-         * @description The code is valid for 24 hours, works once and locks after 5 wrong tries. Redeem it at POST /oauth/token with grant_type=urn:field-jms:sign-in-code. A new code replaces any unused earlier one.
+         * @description The code is valid for 24 hours, works once and locks after 5 wrong tries. Redeem it at POST /oauth/token with grant_type=urn:fieldline:sign-in-code. A new code replaces any unused earlier one.
          */
         post: {
             parameters: {

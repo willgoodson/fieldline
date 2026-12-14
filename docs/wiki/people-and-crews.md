@@ -1,0 +1,102 @@
+# People and crews
+
+Page: `/setup/`. It needs the `admin:config` permission. Managing people also needs `admin:clients`. Without it, the **People** tab is empty and **Add person…** is off.
+
+The tabs are **People**, **Crews**, **Departments** and **Companies**. Each shows a count.
+
+## Add a company
+
+Companies come first. Contractors must belong to a contractor company.
+
+1. Open the **Companies** tab.
+2. Select **Add company…**.
+3. Enter the **Name**. The **Key** fills in. It can't change later.
+4. Set **Kind** to **Contractor** or **Internal (your own company)**.
+5. Select **Add company**.
+
+Select **Rename company…** to change the name. **Delete company…** is refused while anything uses the company.
+
+## Add a department
+
+Departments own workflow stages and tasks.
+
+1. Open the **Departments** tab.
+2. Select **Add department…**.
+3. Enter the **Name**. Check the **Key**. It can't change later.
+4. Select **Add department**.
+
+**Rename department…** changes the name only. **Delete department…** is refused while anything uses it.
+
+## Add a person
+
+1. Open the **People** tab.
+2. Select **Add person…**.
+3. Enter the **Name**.
+4. Pick the **Role** and **Company**. See [Admin tasks](admin-tasks.md) for the roles.
+5. Tick the **Departments** the person works in.
+6. Optional: open **Permissions** to change what the role sets by default.
+7. Select **Add person**.
+
+The **Sign-in details** dialog shows a Client ID and a secret once. Select **Copy both**, then **Close**. People normally sign in with a password or a code instead. See below.
+
+Use **Edit person…** to change role, company, departments or permissions later. Use **Search name, role, company…** to find someone. Tick **Show deactivated people** to list people who are off.
+
+## Set or reset a password
+
+1. On the person's row, select **Set password…**. If they have one, it says **Reset password…**.
+2. Check the **Login name**.
+3. Enter the **New password**. It needs at least 10 characters.
+4. Enter it again in **Confirm password**.
+5. Select **Set password** (or **Reset password**).
+
+Tell the person the password yourself. It is not shown again. Setting a password signs them out everywhere.
+
+## Issue a sign-in code
+
+1. On the person's row, select **Issue sign-in code…**.
+2. Select **Copy link** or **Copy code**, then send it. Or read the code to them.
+3. Select **Close**.
+
+The code is shown once. It works once and expires after 24 hours. Issuing a new code cancels the old one.
+
+## See and end a person's sessions
+
+1. On the person's row, select **View devices…**.
+2. The list shows each device, when it signed in and when it was last used.
+3. Select **Sign out device…** for one device, or **Sign out everywhere…** for all.
+
+Signing out takes effect at once.
+
+## Reset a secret
+
+Select **Reset secret…** on the row. The old secret stops working and the person is signed out everywhere. The new secret is shown once.
+
+## Deactivate or reactivate a person
+
+Select **Deactivate person…**. The person can't sign in and is signed out everywhere. History stays. **Reactivate person…** reverses it. You can't deactivate yourself.
+
+## Add a crew
+
+1. Open the **Crews** tab.
+2. Select **Add crew…**.
+3. Enter the **Name**. Check the **Key**. It can't change later.
+4. Pick the **Company** and **Department**.
+5. Select **Add crew**.
+
+## Put people on a crew
+
+1. On the crew card, open **Add a person…** and pick a name.
+2. Select **Add to crew**.
+
+The list shows active people from the crew's company. Technicians see jobs booked to their crews. A crew with no members reaches no one in the field app.
+
+On a member:
+
+- **Make lead** or **Remove lead role** sets the crew lead.
+- **Remove from crew…** takes the person off.
+
+## Change or retire a crew
+
+- **Edit crew…** changes the name and department.
+- **Deactivate crew…** stops new bookings. Existing bookings stay. It is refused while the crew has live bookings. **Reactivate crew** reverses it.
+- **Delete crew…** works only for a crew that was never booked.

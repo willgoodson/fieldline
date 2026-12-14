@@ -12,7 +12,7 @@ defineExpose({ count: () => mine.value.length });
 <template>
   <div>
     <p class="muted small">Job types are what dispatchers and integrations pick when they create a job. Each one runs on a workflow.</p>
-    <table class="grid">
+    <div class="table-wrap"><table class="grid">
       <thead><tr><th>Job type</th><th>Default priority</th><th>Status</th><th /></tr></thead>
       <tbody id="job-types-table">
         <tr v-for="t in mine" :key="t.key">
@@ -20,16 +20,16 @@ defineExpose({ count: () => mine.value.length });
           <td>{{ humanize(t.defaultPriority) }}</td>
           <td><template v-if="t.active">In use</template><span v-else class="bad">Switched off</span></td>
           <td class="row-actions">
-            <button type="button" class="small" @click="emit('edit', t)">Edit</button>
-            <button type="button" class="small" :disabled="!t.active && locked" @click="emit('toggle', t)">{{ t.active ? 'Switch off' : 'Switch on' }}</button>
-            <button type="button" class="small danger" @click="emit('remove', t)">Delete</button>
+            <button type="button" class="small" @click="emit('edit', t)">Edit job type…</button>
+            <button type="button" class="small" :class="{ danger: t.active }" :disabled="!t.active && locked" @click="emit('toggle', t)">{{ t.active ? 'Switch off job type…' : 'Switch on job type' }}</button>
+            <button type="button" class="small danger" @click="emit('remove', t)">Delete job type…</button>
           </td>
         </tr>
-        <tr v-if="!mine.length"><td colspan="4" class="muted">No job type uses this workflow yet, so no jobs can be created on it. Add one below.</td></tr>
+        <tr v-if="!mine.length"><td colspan="4" class="empty">No job type uses this workflow yet, so no jobs can be created on it. Add one below.</td></tr>
       </tbody>
-    </table>
+    </table></div>
     <menu class="actions">
-      <button id="add-job-type" type="button" class="primary" :disabled="locked" :title="locked ? 'Publish or restore this workflow before adding job types to it' : ''" @click="emit('add')">+ Add job type</button>
+      <button id="add-job-type" type="button" class="primary" :disabled="locked" :title="locked ? 'Publish or restore this workflow before adding job types to it' : ''" @click="emit('add')">Add job type…</button>
     </menu>
   </div>
 </template>

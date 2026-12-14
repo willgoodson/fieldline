@@ -84,7 +84,7 @@ async function load(fresh: boolean) {
     const scroll = window.scrollY;
     data.value = { job: job as FullJob, assignments, usage, history, attachments, forms, children, parent, jt: jobTypeOf(job.jobType) };
     failure.value = null;
-    document.title = `${job.number} · Work orders · Field JMS`;
+    document.title = `${job.number} · Work orders · Fieldline`;
     if (!fresh) void nextTick(() => window.scrollTo(0, scroll));
   } catch (err) {
     if (mine !== token) return;
@@ -117,8 +117,8 @@ async function copyLink() {
 </script>
 
 <template>
-  <main class="job-view" aria-live="polite">
-    <p v-if="!data && !failure" class="muted pad">Loading job…</p>
+  <main class="job-view page" aria-live="polite">
+    <p v-if="!data && !failure" class="loading pad">Loading job…</p>
     <div v-else-if="failure" class="pad">
       <p><a href="#" @click.prevent="emit('back')">← All work orders</a></p>
       <h2>{{ failure.notFound ? 'Job not found' : 'Could not load this job' }}</h2>

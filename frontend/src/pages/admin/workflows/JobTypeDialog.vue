@@ -45,12 +45,12 @@ async function save() {
 </script>
 
 <template>
-  <AppDialog id="jt-dialog" class="jt-dialog" open :title="t ? `Edit ${t.name}` : 'Add job type'" @close="emit('cancel')">
+  <AppDialog id="jt-dialog" class="jt-dialog wide" open :title="t ? `Edit ${t.name}` : 'Add job type'" @close="emit('cancel')">
     <form id="jt-form" @submit.prevent="save">
       <label>Name <input v-model="form.name" name="name" required @input="onName"></label>
       <label>Key <input v-model="form.key" name="key" required pattern="^[a-z][a-z0-9_]*$" :readonly="!!t" @input="markKey"></label>
       <label>Description <input v-model="form.description" name="description"></label>
-      <div class="row">
+      <div class="form-row">
         <label>Workflow <select v-model="form.workflowKey" name="workflowKey"><option v-for="w in workflows" :key="w.key" :value="w.key">{{ w.name }}</option></select></label>
         <label>Default priority
           <select v-model="form.defaultPriority" name="defaultPriority"><option>emergency</option><option>high</option><option>normal</option><option>low</option></select>
@@ -65,7 +65,7 @@ async function save() {
       <p id="jt-error" class="error" role="alert">{{ error }}</p>
       <menu class="actions">
         <button type="button" @click="emit('cancel')">Cancel</button>
-        <button type="submit" class="primary">Save</button>
+        <button type="submit" class="primary">{{ t ? 'Save changes' : 'Add job type' }}</button>
       </menu>
     </form>
   </AppDialog>

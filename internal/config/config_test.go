@@ -1,0 +1,40 @@
+package config
+
+import (
+	"strings"
+	"testing"
+)
+
+func mapEnv(m map[string]string) Getenv {
+	return func(k string) (string, bool) { v, ok := m[k]; return v, ok }
+}
+
+const secret = "0123456789abcdef0123456789abcdef"
+
+func TestOldJMSNamesStillWorkAndWarnOncePerName(t *testing.T) {
+	c, err := Load(mapEnv(map[string]string{"DATABASE_URL": "postgres://x", "JMS_TOKEN_SECRET": secret, "JMS_PORT": "57123", "JMS_RUN_WORKERS": "false"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Port != 57123 || c.RunWorkers || c.TokenSecret != secret {
+		t.Fatalf("fallback not applied: %+v", c)
+	}
+	if len(c.Deprecations) != 3 {
+		t.Fatalf("want 3 warnings, got %v", c.Deprecations)
+	}
+	for _, w := range c.Deprecations {
+		if !strings.Contains(w, "JMS_") || !strings.Contains(w, "FIELDLINE_") {
+			t.Fatalf("warning does not name both variables: %q", w)
+		}
+	}
+}
+
+func TestNewNamesWinAndDoNotWarn(t *testing.T) {
+	c, err := Load(mapEnv(map[string]string{"DATABASE_URL": "postgres://x", "FIELDLINE_TOKEN_SECRET": secret, "FIELDLINE_PORT": "57124", "JMS_PORT": "57125"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Port != 57124 || len(c.Deprecations) != 0 {
+		t.Fatalf("port %d, warnings %v", c.Port, c.Deprecations)
+	}
+}

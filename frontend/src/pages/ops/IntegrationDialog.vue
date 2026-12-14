@@ -58,7 +58,7 @@ async function save() {
 </script>
 
 <template>
-  <AppDialog class="ops-dialog wide" open :title="integ ? `Edit ${integ.name}` : 'Add an inbound integration'" @close="emit('cancel')">
+  <AppDialog class="ops-dialog wide" open :title="integ ? `Edit ${integ.name}` : 'Add inbound integration'" @close="emit('cancel')">
     <form class="ops-form" @submit.prevent="save">
       <p v-if="!integ" class="muted small">An external system posts signed messages to this integration. It acts through its own service client, so its changes are audited.</p>
       <div v-if="integ" class="adapter-fixed">
@@ -72,7 +72,7 @@ async function save() {
           <span><strong>{{ a.name }}</strong><span class="muted small"> {{ firstSentence(a.description) }}</span></span>
         </label>
       </fieldset>
-      <div class="two">
+      <div class="form-row">
         <label>Name <input v-model="form.name" name="name" required placeholder="e.g. BSS production"></label>
         <label>Key (part of the inbound URL)
           <input v-model="form.key" name="key" required pattern="^[a-z][a-z0-9_\-]*$" :readonly="!!integ" spellcheck="false" placeholder="bss" @input="markKey">

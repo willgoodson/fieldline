@@ -2,7 +2,8 @@ import { createServer, type Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { caller, makeCrew, orgId, point, setupTestEnv, slot, type Caller, type TestEnv } from './helpers.js';
 import { verify } from '../src/webhooks/signing.js';
-import { deliverOnce, defaultWorkerOptions, relayOnce, type WorkerOptions } from '../src/webhooks/workers.js';
+import { defaultWorkerOptions, type WorkerOptions } from '../src/webhooks/workers.js';
+import { deliverOnce, relayOnce } from './workers.js';
 
 // Receiver port must stay inside the project's 57000-57500 range.
 const RECEIVER_PORT = 57103;
@@ -15,8 +16,8 @@ describe('workflow actions: send and notify', () => {
   const secrets: Record<string, string> = {};
   const fast: WorkerOptions = { ...defaultWorkerOptions, backoffSeconds: () => 0, requestTimeoutMs: 2000 };
   const pump = async () => {
-    while ((await relayOnce(env.db, 100)) > 0);
-    while ((await deliverOnce(env.db, fast)) > 0);
+    while ((await relayOnce(env, 100)) > 0);
+    while ((await deliverOnce(env, fast)) > 0);
   };
   const inbox = async (c: Caller) => (await c.req('GET', '/me/notifications')).json();
   const raw: Record<string, string> = {};

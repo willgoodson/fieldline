@@ -1,7 +1,8 @@
 import { createServer, type Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { caller, setupTestEnv, type Caller, type TestEnv } from './helpers.js';
-import { deliverOnce, defaultWorkerOptions, relayOnce } from '../src/webhooks/workers.js';
+import { defaultWorkerOptions } from '../src/webhooks/workers.js';
+import { deliverOnce, relayOnce } from './workers.js';
 import { verify } from '../src/webhooks/signing.js';
 
 // Receiver ports must stay inside the project's 57000-57500 range; 57188 is left closed on purpose.
@@ -17,8 +18,8 @@ describe('POST /webhooks/{id}/test', () => {
   const received: Received[] = [];
   const base = `http://127.0.0.1:${RECEIVER_PORT}`;
   const drain = async () => {
-    while ((await relayOnce(env.db, 100)) > 0);
-    while ((await deliverOnce(env.db, { ...defaultWorkerOptions, requestTimeoutMs: 2000 })) > 0);
+    while ((await relayOnce(env, 100)) > 0);
+    while ((await deliverOnce(env, { ...defaultWorkerOptions, requestTimeoutMs: 2000 })) > 0);
   };
 
   beforeAll(async () => {
@@ -90,7 +91,7 @@ describe('POST /webhooks/{id}/test', () => {
 
     const { items } = (await admin.req('GET', `/webhooks/${closed.id}/deliveries`)).json();
     expect(items).toEqual([expect.objectContaining({ status: 'dead', attempts: 1, lastStatusCode: null })]);
-    expect(await deliverOnce(env.db, defaultWorkerOptions)).toBe(0); // nothing pending: test sends are one-off
+    expect(await deliverOnce(env, defaultWorkerOptions)).toBe(0); // nothing pending: test sends are one-off
   });
 
   it('needs webhooks:manage, and only reaches subscriptions the caller can see', async () => {

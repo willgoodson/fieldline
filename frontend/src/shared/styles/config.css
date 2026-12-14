@@ -1,0 +1,23 @@
+/* Shared by the configuration pages (Setup, Workflows, Operations): tabs, tables and row actions. Tokens only. */
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+.tabs button { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 12px; color: var(--muted); }
+.tabs button:hover { background: none; color: var(--ink); }
+.tabs button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.count { color: var(--muted); font-weight: 400; font-size: 12px; margin-left: 4px; }
+button.danger { color: var(--danger-ink); border-color: var(--danger-line); }
+table.grid { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.grid th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+table.grid td { padding: 6px 10px; border-bottom: 1px solid var(--subtle); vertical-align: top; }
+table.grid td.num, table.grid th.num { text-align: right; font-variant-numeric: tabular-nums; }
+table.grid .row-actions { white-space: nowrap; text-align: right; }
+table.grid .row-actions button { margin-left: 4px; }
+.block-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.mode-toggle { display: inline-flex; margin-bottom: 10px; }
+.mode-toggle button { border-radius: 0; }
+.mode-toggle button:first-child { border-radius: 6px 0 0 6px; }
+.mode-toggle button:last-child { border-radius: 0 6px 6px 0; border-left: none; }
+.mode-toggle button[aria-pressed="true"] { background: var(--info-bg); color: var(--accent); border-color: var(--accent); font-weight: 600; }
+.pill { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 999px; background: var(--subtle); color: var(--ink-2); }
+.pill.off { background: var(--danger-bg); color: var(--danger-ink); }
+.pill.ok { background: var(--ok-bg); color: var(--ok-ink); }
+dialog menu { margin-top: 4px; }

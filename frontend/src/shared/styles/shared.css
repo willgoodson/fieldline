@@ -1,0 +1,11 @@
+/* Helpers every page uses, next to the theme tokens in base.css (which is kept exactly as the plain pages have it). */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.small { font-size: 12px; }
+.block { display: block; }
+.muted-2 { color: var(--muted-2); }
+.pad { padding: 16px; }
+.pre { white-space: pre-wrap; }
+.button-link { display: inline-block; padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-raised); color: var(--ink); text-decoration: none; }
+.button-link:hover { background: var(--subtle); }
+code { font-size: 12px; background: var(--subtle); border-radius: 4px; padding: 0 4px; color: var(--ink-2); }
+ul.plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }

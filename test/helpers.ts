@@ -1,4 +1,7 @@
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { createServer } from 'node:net';
+import path from 'node:path';
 import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import { createPool, type Db } from '../src/db/pool.js';
@@ -10,6 +13,18 @@ import type { Role } from '../src/workflow/definition.js';
 import { createObjectStore, type ObjectStore } from '../src/attachments/storage.js';
 
 export const TEST_DB_URL = process.env.TEST_DATABASE_URL!;
+/** Parity mode: TEST_TARGET=go runs every test against the Go binary (bin/fieldline) instead of the TypeScript app. */
+export const IS_GO = process.env.TEST_TARGET === 'go';
+const TOKEN_SECRET = 'test-secret-test-secret-test-secret-123';
+const STORAGE = {
+  endpoint: process.env.TEST_S3_ENDPOINT!,
+  region: 'us-east-1',
+  bucket: process.env.TEST_S3_BUCKET ?? 'jms-test-attachments',
+  accessKeyId: 'jms',
+  secretAccessKey: 'jms_dev_storage_password',
+  forcePathStyle: true,
+  presignSeconds: 300,
+};
 
 /** Every table the migrations made, except bookkeeping ones, so new migrations need no edit here. */
 async function appTables(db: Db): Promise<string[]> {
@@ -35,24 +50,151 @@ export async function setupTestEnv(): Promise<TestEnv> {
   await db.query('ALTER SEQUENCE job_number_seq RESTART');
   await db.query('UPDATE outbox_relay_state SET last_seq = 0');
   await seedFiber(db);
+  const storage = createObjectStore(STORAGE);
+  await storage.ensureBucket();
+  if (IS_GO) {
+    let server: Awaited<ReturnType<typeof startGoServer>>;
+    try {
+      server = await startGoServer();
+    } catch (err) {
+      await db.end();
+      throw err;
+    }
+    return { app: server.app, db, storage, close: async () => { await server.stop(); await db.end(); } };
+  }
   const config = loadConfig({
     DATABASE_URL: TEST_DB_URL,
-    JMS_TOKEN_SECRET: 'test-secret-test-secret-test-secret-123',
+    JMS_TOKEN_SECRET: TOKEN_SECRET,
     JMS_PORT: '57000',
   });
-  const storage = createObjectStore({
-    endpoint: process.env.TEST_S3_ENDPOINT!,
-    region: 'us-east-1',
-    bucket: process.env.TEST_S3_BUCKET ?? 'jms-test-attachments',
-    accessKeyId: 'jms',
-    secretAccessKey: 'jms_dev_storage_password',
-    forcePathStyle: true,
-    presignSeconds: 300,
-  });
-  await storage.ensureBucket();
   const app = await buildApp({ config, db, storage, logger: false });
   await app.ready();
   return { app, db, storage, close: async () => { await app.close(); await db.end(); } };
+}
+
+// ---------------------------------------------------------------------------
+// Parity mode: the Go server as a child process, behind an inject()-compatible shim
+// ---------------------------------------------------------------------------
+
+const REPO = path.resolve(import.meta.dirname, '..');
+
+/** First free port of TEST_PORT_BASE..+9 (test files run one at a time, so one is normally enough). */
+async function freePort(): Promise<number> {
+  const base = Number(process.env.TEST_PORT_BASE ?? 57300);
+  if (!(base >= 57000 && base + 9 <= 57500)) throw new Error(`TEST_PORT_BASE must keep ports within 57000-57500, got ${base}`);
+  for (let port = base; port < base + 10; port++) {
+    const free = await new Promise<boolean>((resolve) => {
+      const probe = createServer();
+      probe.once('error', () => resolve(false));
+      probe.listen(port, '127.0.0.1', () => probe.close(() => resolve(true)));
+    });
+    if (free) return port;
+  }
+  throw new Error(`no free port in ${base}-${base + 9}`);
+}
+
+interface InjectOptions {
+  method?: string;
+  url: string;
+  payload?: unknown;
+  headers?: Record<string, string | undefined>;
+}
+
+/** Sends a real HTTP request and answers like light-my-request: statusCode, lower-case headers, body, json(). */
+async function httpInject(baseUrl: string, opts: InjectOptions | string) {
+  const o: InjectOptions = typeof opts === 'string' ? { url: opts } : opts;
+  const headers: Record<string, string> = {};
+  for (const [k, v] of Object.entries(o.headers ?? {})) if (v !== undefined) headers[k.toLowerCase()] = String(v);
+  let body: string | Uint8Array | undefined;
+  if (o.payload !== undefined && o.payload !== null) {
+    if (typeof o.payload === 'string') body = o.payload;
+    else if (o.payload instanceof Uint8Array) body = o.payload;
+    else {
+      body = JSON.stringify(o.payload);
+      headers['content-type'] ??= 'application/json';
+    }
+  }
+  const res = await fetch(baseUrl + o.url, { method: (o.method ?? 'GET').toUpperCase(), headers, body: body as BodyInit | undefined, redirect: 'manual' });
+  const raw = Buffer.from(await res.arrayBuffer());
+  const resHeaders: Record<string, string | string[]> = {};
+  res.headers.forEach((v, k) => { resHeaders[k] = v; });
+  const cookies = res.headers.getSetCookie();
+  if (cookies.length) resHeaders['set-cookie'] = cookies;
+  const text = raw.toString('utf8');
+  return {
+    statusCode: res.status,
+    statusMessage: res.statusText,
+    headers: resHeaders,
+    body: text,
+    payload: text,
+    rawPayload: raw,
+    json: () => JSON.parse(text),
+  };
+}
+
+/** Spawned Go servers still running; killed when the test process exits, so a failed suite setup leaks nothing. */
+const liveServers = new Set<ChildProcess>();
+process.once('exit', () => { for (const c of liveServers) c.kill('SIGKILL'); });
+
+/** Starts bin/fieldline serve (build it first: npm run go:build) and waits for /health. */
+async function startGoServer(): Promise<{ app: FastifyInstance; stop: () => Promise<void> }> {
+  const port = await freePort();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const child: ChildProcess = spawn(path.join(REPO, 'bin', 'fieldline'), ['serve'], {
+    cwd: REPO,
+    stdio: ['ignore', 'ignore', 'pipe'],
+    env: {
+      PATH: process.env.PATH,
+      DATABASE_URL: TEST_DB_URL,
+      JMS_TOKEN_SECRET: TOKEN_SECRET,
+      JMS_HOST: '127.0.0.1',
+      JMS_PORT: String(port),
+      JMS_RUN_WORKERS: 'false', // the TypeScript test app runs no workers either; tests pump them via test/workers.ts
+      JMS_TEST_HOOKS: '1',
+      LOG_LEVEL: 'error',
+      S3_ENDPOINT: STORAGE.endpoint,
+      S3_REGION: STORAGE.region,
+      S3_BUCKET: STORAGE.bucket,
+      S3_ACCESS_KEY_ID: STORAGE.accessKeyId,
+      S3_SECRET_ACCESS_KEY: STORAGE.secretAccessKey,
+      S3_FORCE_PATH_STYLE: String(STORAGE.forcePathStyle),
+      S3_PRESIGN_SECONDS: String(STORAGE.presignSeconds),
+    },
+  });
+  liveServers.add(child);
+  child.once('exit', () => liveServers.delete(child));
+  let stderr = '';
+  child.stderr!.on('data', (d: Buffer) => { stderr += d.toString(); process.stderr.write(d); });
+  const exited = new Promise<number | null>((resolve) => child.once('exit', (code) => resolve(code)));
+  let alive = true;
+  void exited.then(() => { alive = false; });
+  const deadline = Date.now() + 15_000;
+  for (;;) {
+    if (!alive) throw new Error(`bin/fieldline serve exited during startup (did you run npm run go:build?)\n${stderr}`);
+    try {
+      if ((await fetch(`${baseUrl}/health`)).ok) break;
+    } catch { /* not listening yet */ }
+    if (Date.now() > deadline) {
+      child.kill('SIGKILL');
+      throw new Error(`bin/fieldline serve did not answer /health on ${baseUrl}\n${stderr}`);
+    }
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  const app = {
+    inject: (opts: InjectOptions | string) => httpInject(baseUrl, opts),
+    ready: async () => app,
+    close: async () => stop(),
+    listen: async () => baseUrl,
+    server: { address: () => ({ address: '127.0.0.1', port, family: 'IPv4' }) },
+  };
+  const stop = async () => {
+    if (!alive) return;
+    child.kill('SIGTERM');
+    const timer = setTimeout(() => child.kill('SIGKILL'), 5_000);
+    await exited;
+    clearTimeout(timer);
+  };
+  return { app: app as unknown as FastifyInstance, stop };
 }
 
 export interface Caller {

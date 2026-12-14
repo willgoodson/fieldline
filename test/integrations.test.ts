@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { caller, eventTypes, makeCrew, orgId, point, setupTestEnv, slot, type Caller, type TestEnv } from './helpers.js';
 import { sign, verify } from '../src/webhooks/signing.js';
-import { deliverOnce, defaultWorkerOptions, relayOnce, type WorkerOptions } from '../src/webhooks/workers.js';
+import { defaultWorkerOptions, type WorkerOptions } from '../src/webhooks/workers.js';
+import { deliverOnce, relayOnce } from './workers.js';
 
 // Receiver port must stay inside the project's 57000-57500 range.
 const RECEIVER_PORT = 57102;
@@ -16,8 +17,8 @@ describe('Phase 4: integrations', () => {
   const secrets: Record<string, string> = {};
   const fast: WorkerOptions = { ...defaultWorkerOptions, backoffSeconds: () => 0, requestTimeoutMs: 2000 };
   const pump = async () => {
-    while ((await relayOnce(env.db, 100)) > 0);
-    while ((await deliverOnce(env.db, fast)) > 0);
+    while ((await relayOnce(env, 100)) > 0);
+    while ((await deliverOnce(env, fast)) > 0);
   };
 
   /** Sends a signed message the way an external system would. */

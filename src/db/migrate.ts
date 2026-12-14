@@ -3,7 +3,8 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import type { Db } from './pool.js';
 
-const MIGRATIONS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'migrations');
+// Shared with the Go server: <repo>/migrations, from both src/db/ and dist/db/.
+const MIGRATIONS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'migrations');
 const MIGRATION_LOCK = 727001;
 
 /** Applies pending `NNN_name.sql` migrations in order, each in its own transaction. */

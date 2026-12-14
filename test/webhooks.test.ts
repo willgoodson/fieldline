@@ -1,7 +1,8 @@
 import { createServer, type Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { caller, point, setupTestEnv, type Caller, type TestEnv } from './helpers.js';
-import { deliverOnce, defaultWorkerOptions, relayOnce, type WorkerOptions } from '../src/webhooks/workers.js';
+import { defaultWorkerOptions, type WorkerOptions } from '../src/webhooks/workers.js';
+import { deliverOnce, relayOnce } from './workers.js';
 import { verify } from '../src/webhooks/signing.js';
 
 // Receiver port must stay inside the project's 57000-57500 range.
@@ -21,8 +22,8 @@ describe('webhooks', () => {
   let failing = true;
   const fast: WorkerOptions = { ...defaultWorkerOptions, maxAttempts: 2, backoffSeconds: () => 0, requestTimeoutMs: 2000 };
   const drain = async () => {
-    while ((await relayOnce(env.db, 100)) > 0);
-    while ((await deliverOnce(env.db, fast)) > 0);
+    while ((await relayOnce(env, 100)) > 0);
+    while ((await deliverOnce(env, fast)) > 0);
   };
 
   beforeAll(async () => {

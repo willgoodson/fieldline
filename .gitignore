@@ -1,6 +1,10 @@
 node_modules/
-dist/
+/dist/
+# Built frontend: embedded into the Go binary; only the placeholder is kept so `go build` works before the first fe:build.
+/internal/web/dist/*
+!/internal/web/dist/.gitkeep
 .env
 coverage/
 .demo-credentials.json
 .demo-integrations.json
+bin/

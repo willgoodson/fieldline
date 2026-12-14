@@ -11,7 +11,7 @@
   "scripts": {
     "dev": "tsx watch --env-file-if-exists=.env src/main.ts",
     "start": "node --env-file-if-exists=.env dist/main.js",
-    "build": "tsc -p tsconfig.build.json && cp -r src/db/migrations dist/db/",
+    "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "db:up": "podman-compose up -d db storage",
     "db:down": "podman-compose down",
@@ -21,8 +21,15 @@
     "openapi:export": "tsx --env-file-if-exists=.env scripts/export-openapi.ts",
     "test": "vitest run",
     "test:watch": "vitest",
+    "go:build": "npm run fe:build && go build -o bin/fieldline ./cmd/fieldline",
+    "test:go": "npm run go:build && TEST_TARGET=go vitest run",
     "demo": "tsx --env-file-if-exists=.env scripts/demo.ts",
-    "mock-systems": "tsx --env-file-if-exists=.env scripts/mock-systems.ts"
+    "mock-systems": "tsx --env-file-if-exists=.env scripts/mock-systems.ts",
+    "fe:install": "npm --prefix frontend ci",
+    "fe:dev": "npm --prefix frontend run dev",
+    "fe:build": "npm --prefix frontend run build",
+    "fe:typecheck": "npm --prefix frontend run typecheck",
+    "fe:types": "npm --prefix frontend run types"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",

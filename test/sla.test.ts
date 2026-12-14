@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { caller, eventTypes, makeCrew, orgId, point, setupTestEnv, slot, type Caller, type TestEnv } from './helpers.js';
-import { notifyBreaches } from '../src/sla/clock.js';
+import { notifyBreaches } from './workers.js';
 
 describe('Phase 4: SLA clock and reports', () => {
   let env: TestEnv;
@@ -64,8 +64,8 @@ describe('Phase 4: SLA clock and reports', () => {
     await ageStint(cut.id, 1);
     await ageStint(onHold.id, 1);
 
-    expect(await notifyBreaches(env.db)).toBe(1);
-    expect(await notifyBreaches(env.db)).toBe(0);
+    expect(await notifyBreaches(env)).toBe(1);
+    expect(await notifyBreaches(env)).toBe(0);
     expect(await eventTypes(env.db, cut.id)).toContain('job.sla_breached');
     expect(await eventTypes(env.db, onHold.id)).not.toContain('job.sla_breached');
     const ev = (await admin.req('GET', `/events?jobId=${cut.id}&types=job.sla_breached`)).json().events.find((e: { type: string }) => e.type === 'job.sla_breached');
@@ -81,7 +81,7 @@ describe('Phase 4: SLA clock and reports', () => {
     expect(history.map((h: { stage: string; breached: boolean | null; exitedBy: string | null }) => [h.stage, h.breached, h.exitedBy]))
       .toEqual([['reported', true, 'dispatch'], ['dispatched', null, null]]);
     // The new stage has its own clock: no breach yet.
-    expect(await notifyBreaches(env.db)).toBe(0);
+    expect(await notifyBreaches(env)).toBe(0);
   });
 
   it('reports breach rates and working time, excluding time on hold', async () => {

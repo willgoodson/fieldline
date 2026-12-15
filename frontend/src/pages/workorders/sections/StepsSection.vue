@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// Next steps: the workflow transitions out of the job's stage, with why a blocked one is blocked. A step that only
-// waits for fields asks for them in a dialog.
+// Next step: the workflow transitions out of the job's stage as buttons (the first ready one is the page's primary
+// action), then the ones still blocked with why. A step that only waits for fields asks for them in a dialog.
+import { computed } from 'vue';
 import { api, ifMatch } from '@/shared/api';
 import { askFields } from '@/shared/dialogs';
 import { failureText, fieldsStepNeeds, stepFieldSpecs, type JsonSchema } from '@/shared/fields';
@@ -15,6 +16,12 @@ const emit = defineEmits<{ changed: [] }>();
 type Step = FullJob['transitions'][number];
 const needs = (t: Step) => fieldsStepNeeds(t);
 const runnable = (t: Step) => props.can.transition && (t.allowed || !!needs(t));
+/** A step that ends the job early (cancel) is a quiet red link under the others, so it is never the obvious button. */
+const isCancel = (t: Step) => /cancel|abandon|void/i.test(t.key);
+/** Steps the person can take now that move the job on, the ones ready to go first. */
+const forward = computed(() => props.job.transitions.filter((t) => runnable(t) && !isCancel(t)).sort((a, b) => Number(b.allowed) - Number(a.allowed)));
+const ending = computed(() => props.job.transitions.filter((t) => runnable(t) && isCancel(t)));
+const waiting = computed(() => props.job.transitions.filter((t) => !runnable(t)));
 
 async function run(t: Step) {
   let input: Record<string, unknown> | undefined;
@@ -36,18 +43,25 @@ const failedText = (err: unknown) => ((err as { status?: number }).status === 41
 </script>
 
 <template>
-  <CardSection title="Next steps">
+  <CardSection title="Next step">
     <p v-if="!job.transitions.length" class="muted">{{ ['done', 'cancelled'].includes(job.stage.category) ? 'This job is finished.' : 'No steps lead out of this stage.' }}</p>
-    <div v-else class="steps">
-      <div v-for="t in job.transitions" :key="t.key" class="step" :class="{ allowed: t.allowed }">
-        <div class="step-head">
-          <strong>{{ t.name }}</strong>
-          <button v-if="runnable(t)" class="small" :class="{ primary: t.allowed }" type="button" @click="run(t)">{{ needs(t) ? `${t.name}…` : t.name }}</button>
-          <span v-else class="muted small">{{ t.allowed ? 'Not available to you' : 'Blocked' }}</span>
-        </div>
-        <p v-if="needs(t)" class="muted small">{{ t.failures.map((f) => failureText(f, schema)).join('; ') }}</p>
-        <ul v-if="!t.allowed && !needs(t)" class="why"><li v-for="(f, i) in t.failures" :key="i">{{ failureText(f, schema) }}</li></ul>
+    <template v-else>
+      <div v-if="forward.length" class="step-actions">
+        <button
+          v-for="(t, i) in forward" :key="t.key" type="button" :class="{ primary: i === 0 && t.allowed }"
+          :title="needs(t) ? t.failures.map((f) => failureText(f, schema)).join('; ') : undefined" @click="run(t)"
+        >{{ needs(t) ? `${t.name}…` : t.name }}</button>
       </div>
-    </div>
+      <p v-else-if="!can.transition" class="muted">You can see this job's steps but not move it on.</p>
+      <ul v-if="waiting.length" class="steps-waiting">
+        <li v-for="t in waiting" :key="t.key">
+          <strong>{{ t.name }}</strong>
+          <span class="muted">{{ t.allowed ? 'Not available to you' : t.failures.map((f) => failureText(f, schema)).join('; ') }}</span>
+        </li>
+      </ul>
+      <p v-if="ending.length" class="step-ending">
+        <button v-for="t in ending" :key="t.key" type="button" class="link-button danger small" @click="run(t)">{{ needs(t) ? `${t.name}…` : t.name }}</button>
+      </p>
+    </template>
   </CardSection>
 </template>

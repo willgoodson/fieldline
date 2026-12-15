@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { api } from '@/shared/api';
+import MoreMenu from '@/shared/components/MoreMenu.vue';
 import { confirmDialog } from '@/shared/dialogs';
 import { attempt } from '@/shared/guard';
 import { toast } from '@/shared/toast';
@@ -59,6 +60,15 @@ async function setActive(p: Person, active: boolean) {
   if (await attempt(() => api.patch('/clients/{id}', { path: { id: p.id }, body: { active } }), `${p.name} ${active ? 'reactivated' : 'deactivated'}`)) emit('changed');
 }
 
+async function copyId(p: Person) {
+  try {
+    await navigator.clipboard.writeText(p.id);
+    toast(`Copied ${p.name}'s client ID`);
+  } catch {
+    toast(`${p.name}'s client ID: ${p.id}`, 'warn');
+  }
+}
+
 function saved(name: string, created: { client: { id: string; name: string }; secret: string } | null) {
   editing.value = null;
   if (created) secret.value = { name: created.client.name, id: created.client.id, secret: created.secret };
@@ -76,35 +86,39 @@ function saved(name: string, created: { client: { id: string; name: string }; se
       <button id="add-person" class="primary" type="button" :disabled="!canPeople" @click="editing = { person: null }">Add person…</button>
     </div>
     <p v-if="!canPeople" id="people-note" class="muted small">Managing people needs the admin:clients permission, which this sign-in does not have.</p>
-    <div class="table-wrap"><table class="grid">
+    <div class="table-wrap"><table class="grid people-table">
       <thead><tr><th>Name</th><th>Role</th><th>Company</th><th>Departments</th><th>Crews</th><th /></tr></thead>
       <tbody id="people">
         <tr v-for="p in rows" :key="p.id" :class="{ inactive: !p.active }">
-          <td>
+          <td class="who">
             <strong>{{ p.name }}</strong><span v-if="p.id === meId" class="muted small"> (you)</span>
             <span v-if="!p.active" class="tag off">deactivated</span>
-            <div class="muted small">{{ p.id }}<template v-if="p.loginName"> · login <code>{{ p.loginName }}</code></template></div>
+            <div v-if="p.loginName" class="muted small">Signs in as <code>{{ p.loginName }}</code></div>
           </td>
-          <td>{{ roleLabel(p.role) }}</td>
-          <td><template v-if="p.orgId">{{ orgName(p.orgId) }}</template><span v-else class="muted">—</span></td>
+          <td class="role">{{ roleLabel(p.role) }}</td>
+          <td class="org">{{ p.orgId ? orgName(p.orgId) : '' }}</td>
           <td>
             <span v-for="d in p.departments" :key="d" class="tag">{{ deptName(d) }}</span>
-            <span v-if="!p.departments.length" class="muted">—</span>
           </td>
           <td>
             <span v-for="c in crewsOf(p.id)" :key="c.id" class="tag" :class="{ lead: c.members.find((m) => m.clientId === p.id)?.isLead }">{{ c.name }}</span>
-            <span v-if="!crewsOf(p.id).length" class="muted">—</span>
           </td>
           <td class="row-actions">
-            <button class="small" type="button" @click="editing = { person: p }">Edit person…</button>
-            <button v-if="p.role !== 'service'" class="small" type="button" :disabled="!p.active" title="Set the login name and password this person signs in with" @click="passwordFor = p">{{ p.hasPassword ? 'Reset password…' : 'Set password…' }}</button>
-            <button v-if="p.role !== 'service'" class="small" type="button" :disabled="!p.active" title="A one-time code to sign in on a phone or computer, no secret needed" @click="issueCode(p)">Issue sign-in code…</button>
-            <button v-if="p.role !== 'service'" class="small" type="button" title="Where this person is signed in" @click="devices = p">View devices…</button>
-            <button class="small danger" type="button" :disabled="!p.active" title="Issue a new secret; the old one stops working" @click="resetSecret(p)">Reset secret…</button>
-            <button v-if="p.id !== meId" class="small" :class="{ danger: p.active }" type="button" @click="setActive(p, !p.active)">{{ p.active ? 'Deactivate person…' : 'Reactivate person…' }}</button>
+            <button class="small" type="button" :aria-label="`Edit ${p.name}`" @click="editing = { person: p }">Edit…</button>
+            <MoreMenu :label="`More for ${p.name}`">
+              <template v-if="p.role !== 'service'">
+                <button type="button" role="menuitem" :disabled="!p.active" @click="passwordFor = p">{{ p.hasPassword ? 'Reset password…' : 'Set password…' }}</button>
+                <button type="button" role="menuitem" :disabled="!p.active" @click="issueCode(p)">Issue sign-in code…</button>
+                <button type="button" role="menuitem" @click="devices = p">View devices…</button>
+              </template>
+              <button type="button" role="menuitem" @click="copyId(p)">Copy client ID</button>
+              <hr>
+              <button type="button" role="menuitem" class="danger" :disabled="!p.active" @click="resetSecret(p)">Reset secret…</button>
+              <button v-if="p.id !== meId" type="button" role="menuitem" :class="{ danger: p.active }" @click="setActive(p, !p.active)">{{ p.active ? 'Deactivate person…' : 'Reactivate person…' }}</button>
+            </MoreMenu>
           </td>
         </tr>
-        <tr v-if="!rows.length"><td colspan="6" class="empty">{{ canPeople ? 'Nobody matches.' : '' }}</td></tr>
+        <tr v-if="!rows.length"><td colspan="6" class="empty">{{ canPeople ? (search.trim() ? 'Nobody matches this search.' : 'No people yet. Add the first with Add person.') : '' }}</td></tr>
       </tbody>
     </table></div>
 

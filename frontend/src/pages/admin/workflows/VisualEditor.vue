@@ -341,9 +341,9 @@ defineExpose({ selectPath });
   <div class="ve" :class="{ readonly: readOnly }" @keydown="onKeydown">
     <div v-if="model" class="ve-main">
       <div class="ve-toolbar">
-        <button type="button" :disabled="readOnly" @click="addStage">Add stage</button>
+        <button v-if="!readOnly" type="button" @click="addStage">Add stage</button>
         <button type="button" @click="select(null)">Workflow settings</button>
-        <span class="muted small">Drag stages to move them. Drag from the round handle on a stage’s right edge onto another stage to add a transition.</span>
+        <span class="muted small">{{ readOnly ? 'Click a stage or a transition to see its settings.' : 'Drag stages to move them. Drag from the round handle on a stage’s right edge onto another stage to add a transition.' }}</span>
       </div>
       <div ref="canvas" class="ve-canvas" tabindex="0" aria-label="Workflow canvas">
         <svg ref="svgEl" class="ve-svg" :width="size.width" :height="size.height" :viewBox="`0 0 ${size.width} ${size.height}`" role="group" aria-label="Workflow editor canvas" @click="select(null)">

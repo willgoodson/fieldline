@@ -114,7 +114,11 @@ function onTab(e: KeyboardEvent) {
 
 <template>
   <div>
-    <p class="muted small">
+    <div v-if="!hasDraft" class="draft-start">
+      <p><strong>You're looking at v{{ shownVersion }}, read-only.</strong> <span class="muted">Start a draft to change it; it becomes the next version when you publish it.</span></p>
+      <button id="start-draft" type="button" class="primary" @click="emit('start')">Start a draft</button>
+    </div>
+    <p v-else class="muted small">
       The draft becomes the next version when published. Jobs already running keep their version unless you migrate them
       (In-flight jobs tab). The definition is checked as you type.
     </p>
@@ -135,7 +139,7 @@ function onTab(e: KeyboardEvent) {
       <div>
         <h3>Checks</h3>
         <div id="problems" class="problems">
-          <p v-if="!hasDraft" class="muted">Showing v{{ shownVersion }} (read-only). Start a draft to change it.</p>
+          <p v-if="!hasDraft" class="muted">Checks run while you edit a draft.</p>
           <button v-else-if="parseError" type="button" class="bad link" title="Jump to the error" @click="parseError.pos !== undefined && selectRange(parseError.pos, parseError.pos + 1)">
             Not valid JSON{{ parseError.line ? ` at line ${parseError.line}, column ${parseError.col}` : '' }}: {{ parseError.message }}
           </button>
@@ -149,9 +153,8 @@ function onTab(e: KeyboardEvent) {
         </div>
       </div>
     </div>
-    <menu class="actions">
-      <button v-if="!hasDraft" id="start-draft" type="button" @click="emit('start')">Start a draft from the selected version</button>
-      <template v-else>
+    <menu v-if="hasDraft" class="actions">
+      <template v-if="hasDraft">
         <button id="save-draft" type="button" @click="emit('save')">Save draft</button>
         <button id="discard-draft" type="button" class="danger" @click="emit('discard')">Discard draft…</button>
         <button id="publish" type="button" class="primary" :disabled="!valid" @click="emit('publish')">Publish draft…</button>

@@ -4,6 +4,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { api } from '@/shared/api';
 import { useMe } from '@/shared/app';
+import MoreMenu from '@/shared/components/MoreMenu.vue';
 import NotesThread from '@/shared/components/NotesThread.vue';
 import TabBar, { type TabItem } from '@/shared/components/TabBar.vue';
 import type { Attachment, FormSubmission } from '@/shared/evidence';
@@ -14,7 +15,6 @@ import { departmentName, jobTypeOf, loadReference, type JobType } from '@/shared
 import { toast } from '@/shared/toast';
 import PriorityChip from './PriorityChip.vue';
 import BookingsSection from './sections/BookingsSection.vue';
-import ContactSection from './sections/ContactSection.vue';
 import DependenciesSection from './sections/DependenciesSection.vue';
 import DetailsSection from './sections/DetailsSection.vue';
 import EvidenceSection from './sections/EvidenceSection.vue';
@@ -172,7 +172,17 @@ async function copyLink() {
     </div>
     <template v-else-if="data && can">
       <header class="job-head">
-        <p class="crumbs"><a href="#" @click.prevent="emit('back')">← All work orders</a></p>
+        <div class="crumbs">
+          <a href="#" @click.prevent="emit('back')">← All work orders</a>
+          <div class="job-head-actions">
+            <span v-if="printing" class="muted small" role="status">Preparing the work order…</span>
+            <MoreMenu label="More actions for this job">
+              <button type="button" role="menuitem" :disabled="printing" @click="print">Print work order</button>
+              <button type="button" role="menuitem" @click="copyLink">Copy link</button>
+              <a role="menuitem" :href="`/board/?job=${encodeURIComponent(data.job.id)}`">Open on the dispatch board</a>
+            </MoreMenu>
+          </div>
+        </div>
         <div class="job-head-main">
           <div class="job-head-text">
             <p class="job-number">{{ data.job.number }} · {{ typeName }}</p>
@@ -185,21 +195,15 @@ async function copyLink() {
               <span v-if="closed" class="chip">{{ cap(data.job.stage.category) }} {{ data.job.closedAt ? relTime(data.job.closedAt) : '' }}</span>
             </div>
           </div>
-          <div class="job-head-actions">
-            <button type="button" @click="copyLink">Copy link</button>
-            <button type="button" :disabled="printing" @click="print">{{ printing ? 'Preparing…' : 'Print work order' }}</button>
-            <a class="button-link" :href="`/board/?job=${encodeURIComponent(data.job.id)}`">Open on the board</a>
-          </div>
         </div>
       </header>
 
       <div class="job-grid">
+        <StepsSection class="job-steps" :job="data.job" :can="can" :schema="schema" @changed="reload" />
         <div class="job-main">
-          <StepsSection :job="data.job" :can="can" :schema="schema" @changed="reload" />
           <TabBar v-model="tab" :tabs="tabs" label="Job sections" />
           <template v-if="tab === 'overview'">
             <JobSection :job="data.job" :can="can" @changed="reload" />
-            <ContactSection :contact="data.job.siteContact" />
             <DetailsSection :job="data.job" :jt="data.jt" :can="can" @changed="reload" />
           </template>
           <TasksSection v-else-if="tab === 'tasks'" :job="data.job" :can="can" @changed="reload" />

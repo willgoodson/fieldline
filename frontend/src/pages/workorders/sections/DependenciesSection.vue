@@ -18,6 +18,9 @@ const failed = ref(false);
 const query = ref('');
 const results = ref<{ id: string; number: string; title: string }[] | null>(null);
 const searching = ref(false);
+/** The search for a job to wait on opens on demand. */
+const adding = ref(false);
+const vFocus = { mounted: (el: HTMLElement) => el.focus() };
 
 async function load() {
   try {
@@ -46,6 +49,7 @@ async function add(target: { id: string; number: string }) {
     toast(`${props.job.number} now waits for ${target.number}`);
     query.value = '';
     results.value = null;
+    adding.value = false;
   } catch (err) { toast(describeError(err), 'err'); }
   await load();
 }
@@ -66,6 +70,9 @@ async function remove(e: Edge) {
 
 <template>
   <CardSection title="Dependencies">
+    <template v-if="can.planDependencies && deps" #actions>
+      <button type="button" class="link-button small" :aria-expanded="adding" @click="adding = !adding">Add dependency…</button>
+    </template>
     <p v-if="failed" class="muted">Dependencies could not be loaded.</p>
     <template v-else-if="deps">
       <h4>Waiting for</h4>
@@ -76,7 +83,7 @@ async function remove(e: Edge) {
             <span class="chip" :class="e.satisfied ? 'task-done' : 'task-in_progress'">{{ e.satisfied ? 'Done' : cap(humanize(e.category)) }}</span>
             <span v-if="e.note" class="muted small block">{{ e.note }}</span>
           </div>
-          <button v-if="can.planDependencies" class="small danger" type="button" @click="remove(e)">Remove dependency…</button>
+          <button v-if="can.planDependencies" class="link-button small danger" type="button" :aria-label="`Remove dependency on ${e.number}`" @click="remove(e)">Remove…</button>
         </li>
       </ul>
       <p v-else class="muted">Not waiting for any other job.</p>
@@ -85,11 +92,11 @@ async function remove(e: Edge) {
         <li v-for="e in deps.blocking" :key="e.jobId"><a :href="href(e.jobId)">{{ e.number }}</a> {{ e.title ?? '' }}</li>
       </ul>
       <p v-else class="muted">No other job waits for this one.</p>
-      <form v-if="can.planDependencies" class="dep-form" @submit.prevent="search">
-        <input v-model="query" type="search" placeholder="Job number or title it waits for" aria-label="Find a job to wait for">
+      <form v-if="can.planDependencies && adding" class="dep-form" @submit.prevent="search">
+        <input v-model="query" v-focus type="search" placeholder="Job number or title it waits for" aria-label="Find a job to wait for">
         <button class="small" type="submit" :disabled="searching || !query.trim()">Find job</button>
       </form>
-      <ul v-if="results" class="plain">
+      <ul v-if="results && adding" class="plain">
         <li v-for="r in results" :key="r.id" class="dep-line"><span>{{ r.number }} {{ r.title }}</span><button class="small" type="button" @click="add(r)">Add dependency</button></li>
         <li v-if="!results.length" class="muted">No other job matches.</li>
       </ul>

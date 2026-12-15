@@ -3,13 +3,14 @@
 .jobs-app { height: auto; min-height: 100vh; grid-template-rows: auto 1fr; align-content: start; }
 
 /* Chips */
-.chip.sla.ok { background: var(--subtle); color: var(--ink-2); }
+.chip.sla.ok { background: transparent; color: var(--muted); padding-left: 0; padding-right: 0; }
 .chip.sla.soon { background: var(--warn-bg); color: var(--warn-ink); }
 .chip.sla.overdue { background: var(--danger-bg); color: var(--danger-ink); font-weight: 600; }
 .chip.prio.p-emergency { background: var(--danger-bg); color: var(--danger-ink); font-weight: 600; }
 .chip.prio.p-high { background: var(--warn-bg); color: var(--warn-ink); }
-.chip.prio.p-normal { background: var(--info-bg); color: var(--info-ink); }
-.chip.prio.p-low { background: var(--subtle); color: var(--muted); }
+/* Only emergency and high get colour; normal and low read as plain text, so the urgent ones stand out. */
+.chip.prio.p-normal { background: transparent; color: var(--ink-2); padding-left: 0; padding-right: 0; }
+.chip.prio.p-low { background: transparent; color: var(--muted); padding-left: 0; padding-right: 0; }
 .chip.hold { background: var(--info-bg); color: var(--info-ink); }
 .chip.stage.cat-open { background: var(--subtle); color: var(--ink-2); }
 .chip.stage.cat-active { background: var(--info-bg); color: var(--info-ink); }
@@ -23,9 +24,17 @@
 
 /* ---------------------------------------------------------------- List */
 .list-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; }
-.filters { display: grid; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; }
+/* The search bar: one box, a Filters button that says how many are set, and the page's one primary action.
+   Everything else (status, selects, sort) opens under Filters. */
+.filters { display: grid; gap: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; }
 .filter-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.filters #q { flex: 1 1 320px; min-width: 200px; }
+.filters #q { flex: 1 1 360px; min-width: 200px; max-width: 560px; padding: 8px 12px; font-size: 15px; }
+.filters .main-row button { min-height: 36px; padding: 6px 14px; }
+#toggle-filters { display: inline-flex; align-items: center; gap: 6px; }
+#toggle-filters.on { border-color: var(--accent); color: var(--accent); }
+#toggle-filters .count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 11px; line-height: 18px; text-align: center; }
+.more-filters { display: grid; gap: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.list-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
 .status-row { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
 .status-row legend { float: left; margin-right: 6px; font-size: 12px; color: var(--muted); }
 .status-row label { color: var(--ink-2); font-size: 13px; }
@@ -33,66 +42,125 @@
 .filter-grid select, .filter-grid input { width: 100%; }
 
 .jobs-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.jobs-table th { text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; white-space: nowrap; }
-.jobs-table td { padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--ink); }
+.jobs-table th { text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); padding: 10px 12px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; white-space: nowrap; }
+.jobs-table td { padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--ink); }
 .jobs-table tbody tr { cursor: pointer; }
 .jobs-table tbody tr:hover { background: var(--subtle); }
 .jobs-table tbody tr:last-child td { border-bottom: 0; }
 .jobs-table td.num { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .jobs-table td.num a { font-weight: 600; text-decoration: none; }
 .jobs-table td.num a:hover { text-decoration: underline; }
-.jobs-table td.title { min-width: 180px; }
+.jobs-table td.title { min-width: 200px; font-weight: 500; }
+.jobs-table td.title .type { font-weight: 400; margin-top: 2px; }
+.jobs-table td.flags .chip { margin: 0 4px 2px 0; }
 .jobs-table td.addr { min-width: 160px; color: var(--ink-2); }
 .jobs-table .chip { white-space: nowrap; }
 .more-row { margin: 0; text-align: center; }
+.jobs-table td.empty, .jobs-table td.error { padding: 24px 16px; text-align: center; cursor: default; }
+.jobs-table td.empty p { margin: 0 0 10px; }
+.jobs-table td.empty .empty-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 0; }
+.jobs-table td.error { color: var(--danger-ink); }
+.jobs-table tr.state-row { cursor: default; }
+.jobs-table tbody tr.state-row:hover { background: transparent; }
 #list-status { margin: 0; }
+.list-view { gap: 8px; }
 
 @media (max-width: 760px) {
   .table-wrap { background: transparent; border: 0; }
   .jobs-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .jobs-table, .jobs-table tbody { display: block; }
   .jobs-table tbody { display: grid; gap: 8px; }
-  .jobs-table tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; }
+  /* Each job is a card: number and updated time, title, the chips in one row, then only the fields that have a value. */
+  .jobs-table tr { display: flex; flex-wrap: wrap; gap: 6px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; }
   .jobs-table tbody tr:hover { background: var(--panel); border-color: var(--accent); }
-  .jobs-table td { display: block; padding: 0; border: 0; }
-  .jobs-table td::before { content: attr(data-label); display: block; font-size: 11px; color: var(--muted); }
-  .jobs-table td.num, .jobs-table td.title, .jobs-table td.addr { grid-column: 1 / -1; }
-  .jobs-table td.num::before, .jobs-table td.title::before { content: none; }
-  .jobs-table td.title { font-weight: 600; min-width: 0; }
+  .jobs-table td { display: block; padding: 0; border: 0; flex: 1 1 40%; min-width: 0; }
+  /* No field labels on the card: each value reads for itself (stage · department, crew and window, address). */
+  .jobs-table td::before { content: none; }
+  .jobs-table td.stage .block, .jobs-table td.booking .block { display: inline; }
+  .jobs-table td.stage .block::before, .jobs-table td.booking .block::before { content: ' · '; }
+  .jobs-table td.title .type { font-size: 13px; }
+  .jobs-table td.blank { display: none; }
+  .jobs-table td.num { order: 0; flex: 1 1 auto; font-size: 14px; }
+  .jobs-table td.updated { order: 1; flex: 0 0 auto; color: var(--muted); font-size: 12px; }
+  .jobs-table td.title { order: 2; flex-basis: 100%; font-weight: 600; font-size: 14px; min-width: 0; }
+  .jobs-table td.chip-cell { order: 3; flex: 0 0 auto; }
+  .jobs-table tr.job-row::after { content: ''; order: 4; flex-basis: 100%; height: 0; margin-top: -6px; }
+  .jobs-table td:not(.num, .updated, .title, .chip-cell) { order: 5; }
+  .jobs-table td.addr, .jobs-table td.stage, .jobs-table td.booking { flex-basis: 100%; }
+  .jobs-table td.addr { color: var(--muted); }
+  .jobs-table td.num a { display: inline-block; padding: 4px 0; }
+  .jobs-table tr.state-row { display: block; }
   .filter-row .spacer { display: none; }
   .filters #q { flex-basis: 100%; min-width: 0; }
 }
 .jobs-app { grid-template-columns: minmax(0, 1fr); }
 
 /* ---------------------------------------------------------------- Job page */
-.job-head { display: grid; gap: 4px; margin-bottom: 12px; }
-.crumbs { margin: 0; font-size: 13px; }
+/* One column of what matters now (the next step, then the tabbed sections) and a narrow side column for bookings and
+   holds. Spacing is on an 8px grid; cards are quiet, and secondary actions are link-style or under "More". */
+.job-view { max-width: 1240px; margin: 0 auto; }
+.job-head { display: grid; gap: 8px; margin-bottom: 24px; }
+.crumbs { margin: 0; font-size: 13px; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
 .crumbs a { text-decoration: none; }
-.job-head-main { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-end; justify-content: space-between; }
-.job-head-text { display: grid; gap: 4px; min-width: 0; }
-.job-number { margin: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
-.job-title { font-size: 20px; color: var(--ink); overflow-wrap: anywhere; }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chips .chip { font-size: 12px; padding: 1px 8px; }
-.job-head-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.job-head-main { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: flex-start; justify-content: space-between; }
+.job-head-text { display: grid; gap: 8px; min-width: 0; flex: 1 1 400px; }
+.job-number { margin: 0; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.job-title { font-size: 24px; line-height: 1.25; color: var(--ink); overflow-wrap: anywhere; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.chips .chip { font-size: 12px; padding: 2px 10px; }
+.chips .chip.prio.p-normal, .chips .chip.prio.p-low, .chips .chip.sla.ok { padding: 2px 0; }
+.job-head-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
-.job-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
+.job-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; grid-template-areas: "steps side" "main side"; grid-template-rows: auto 1fr; gap: 16px 24px; align-items: start; }
+.job-steps { grid-area: steps; }
+.job-main { grid-area: main; }
+.job-side { grid-area: side; }
 .job-main, .job-side { display: grid; gap: 16px; min-width: 0; align-content: start; }
-.job-side { position: sticky; top: 12px; }
-.job-main > .tabs { margin: 4px 0 -4px; }
-@media (max-width: 980px) { .job-grid { grid-template-columns: 1fr; } .job-side { position: static; order: -1; } }
+.job-side { position: sticky; top: 16px; }
+.job-main > .tabs { margin: 8px 0 0; }
+/* Narrow: the next step first, then bookings and holds, then the sections. */
+@media (max-width: 980px) {
+  .job-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "steps" "side" "main"; grid-template-rows: none; }
+  .job-side { position: static; }
+  /* The tabs scroll sideways; fade the right edge so it is clear there are more. */
+  .job-main > .tabs { mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); padding-right: 24px; }
+}
 
-.card-section { display: grid; gap: 8px; }
-.card-section h4 { margin: 6px 0 0; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+.card-section { display: grid; gap: 8px; padding: 16px; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; }
+.card-head h3 { margin: 0; font-size: 14px; }
+.card-actions { display: flex; gap: 4px; margin: -4px -8px -4px 0; }
+.card-section h4 { margin: 8px 0 0; font-size: 12px; color: var(--muted); font-weight: 600; }
 .card-section p { margin: 0; }
 #project-view:empty { display: none; }
-.notes-section { padding: 12px 14px; }
+.notes-section { padding: 16px; }
 
-.steps { display: grid; gap: 6px; }
-.step { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; display: grid; gap: 4px; background: var(--panel-raised); }
-.step.allowed { border-color: var(--ok-line); background: var(--ok-bg); }
-.step-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.step .why { color: var(--muted); font-size: 12px; margin: 0; padding-left: 16px; }
+/* Next step: the ready steps as a row of buttons, the blocked ones as a quiet list underneath. */
+.step-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.step-actions button { min-height: 40px; padding: 8px 16px; }
+.step-ending { display: flex; gap: 8px; margin: 0 0 -4px -8px !important; }
+.steps-waiting { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
+.steps-waiting li { display: flex; flex-wrap: wrap; gap: 0 8px; }
+.steps-waiting li strong { font-weight: 500; color: var(--ink-2); }
+
+/* Site card */
+.site-address { font-size: 16px; color: var(--ink); }
+.site-contact { display: grid; gap: 4px; }
+.site-contact p:first-child { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.site-contact .phone { font-weight: 500; }
+.site-contact .access { color: var(--ink-2); }
+details.more-about { margin-top: 8px; }
+details.more-about .kv { margin-top: 8px; font-size: 13px; }
+.booking-line { display: grid; gap: 2px; }
+.booking-line + .booking-line { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.booking-actions { display: flex; gap: 4px; margin: 2px 0 0 -8px; }
+.hold-form { display: grid; gap: 8px; }
+.hold-form input { width: 100%; }
+.hold-form menu { display: flex; justify-content: flex-end; gap: 8px; margin: 0; padding: 0; }
+@media (pointer: coarse) {
+  .job-view button.small, .job-view button.link-button { min-height: 40px; padding: 8px 12px; font-size: 14px; }
+  details.sub summary { padding: 8px 0; }
+}
 
 .job-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
 @media (max-width: 700px) { .job-split { grid-template-columns: 1fr; } }
@@ -113,7 +181,13 @@
 .task-actions { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
 .inline-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .inline-form input { flex: 1 1 100%; min-width: 0; }
-.task-form { display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 6px; align-items: end; border-top: 1px solid var(--line); padding-top: 8px; }
+.task-form { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px; align-items: end; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-raised); }
+.task-form menu { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; margin: 0; padding: 0; }
+.tasks { display: grid; }
+.tasks .task-line { padding: 8px 0; border-top: 1px solid var(--line); align-items: center; }
+.tasks .task-line:first-child { border-top: 0; }
+.task-text strong + .chip { margin-left: 6px; }
+.task-actions { align-items: center; flex-wrap: nowrap; }
 .task-form input, .task-form select { width: 100%; }
 @media (max-width: 700px) { .task-form { grid-template-columns: 1fr; } }
 details.sub summary { cursor: pointer; font-size: 12px; color: var(--muted); }
@@ -152,7 +226,9 @@ ol.history li { border-left: 2px solid var(--line); padding-left: 8px; }
   .wo-head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid currentColor; padding-bottom: 6px; }
   .wo-head p { margin: 2px 0 0; }
   .wo-num { display: grid; text-align: right; gap: 2px; }
-  .wo-num strong { font-size: 15px; }
+  .wo-num strong { font-size: 17px; }
+  .wo-contact { font-weight: 600; }
+  .work-order > h2 { font-size: 16px; }
   .wo-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
   .wo-kv { display: grid; grid-template-columns: max-content 1fr; gap: 1px 10px; margin: 0; }
   .wo-kv dd { margin: 0; }

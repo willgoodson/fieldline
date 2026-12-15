@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// The job itself: address, map pin, dates, notes, and (for people who may) the edit form. The map sits beside it.
+// The job's site: address, who to call and how to get in, the description, and (for people who may) the edit form.
+// The map sits beside it; dates, the pin's coordinates and the workflow version are under "More about this job".
 import { computed, reactive, ref } from 'vue';
 import { api, ifMatch } from '@/shared/api';
 import { addressText, cap, fmtDateTime, humanize } from '@/shared/format';
@@ -25,6 +26,10 @@ const form = reactive({
   contact: { name: '', phone: '', notes: '' },
 });
 
+const contact = computed(() => {
+  const c = props.job.siteContact;
+  return c && (c.name || c.phone || c.notes) ? c : null;
+});
 const isPoint = computed(() => !props.job.location || props.job.location.type === 'Point');
 const jobPin = computed<LonLat | null>(() => (props.job.location?.type === 'Point' ? ([...(props.job.location.coordinates as LonLat)] as LonLat) : null));
 const shownPin = computed(() => (editing.value ? pin.value : jobPin.value));
@@ -94,28 +99,40 @@ async function save() {
 </script>
 
 <template>
-  <CardSection title="Job">
+  <CardSection title="Site">
+    <template v-if="can.editJob && !editing" #actions><button type="button" class="link-button small" @click="startEdit">Edit job</button></template>
     <div class="job-split">
       <div>
         <div v-show="!editing" id="job-info" class="job-info">
-          <dl class="kv">
-            <dt>Address</dt><dd>{{ addressText(job.address) }}<span v-if="!addressText(job.address)" class="muted">No address</span></dd>
-            <dt>Map pin</dt><dd>{{ pinText }}<span v-if="!pinText" class="muted">Not placed yet</span></dd>
-            <dt>Created</dt><dd>{{ fmtDateTime(job.createdAt) }}</dd>
-            <dt>Updated</dt><dd>{{ fmtDateTime(job.updatedAt) }}</dd>
-            <dt>Workflow</dt><dd>{{ humanize(job.workflow.key) }} v{{ job.workflow.version }}</dd>
-          </dl>
-          <h4>Notes</h4>
-          <p v-if="job.description" class="job-description">{{ job.description }}</p>
-          <p v-else class="muted">No notes.</p>
-          <p v-if="can.editJob"><button type="button" @click="startEdit">Edit job</button></p>
+          <p class="site-address">{{ addressText(job.address) }}<span v-if="!addressText(job.address)" class="muted">No address</span></p>
+          <div v-if="contact" class="site-contact">
+            <p>
+              <strong v-if="contact.name">{{ contact.name }}</strong>
+              <a v-if="contact.phone" class="phone" :href="`tel:${contact.phone.replace(/[^\d+]/g, '')}`">{{ contact.phone }}</a>
+            </p>
+            <p v-if="contact.notes" class="pre access">{{ contact.notes }}</p>
+          </div>
+          <p v-else class="muted">No site contact.</p>
+          <template v-if="job.description">
+            <h4>Description</h4>
+            <p class="job-description pre">{{ job.description }}</p>
+          </template>
+          <details class="sub more-about">
+            <summary>More about this job</summary>
+            <dl class="kv">
+              <dt>Map pin</dt><dd>{{ pinText }}<span v-if="!pinText" class="muted">Not placed yet</span></dd>
+              <dt>Created</dt><dd>{{ fmtDateTime(job.createdAt) }}</dd>
+              <dt>Updated</dt><dd>{{ fmtDateTime(job.updatedAt) }}</dd>
+              <dt>Workflow</dt><dd>{{ humanize(job.workflow.key) }} v{{ job.workflow.version }}</dd>
+            </dl>
+          </details>
         </div>
         <form v-if="editing" id="job-edit" class="job-edit" @submit.prevent="save">
           <label>Title <input v-model="form.title" name="title" required maxlength="300"></label>
           <label>Priority
             <select v-model="form.priority" name="priority"><option v-for="p in ['emergency', 'high', 'normal', 'low']" :key="p" :value="p">{{ cap(p) }}</option></select>
           </label>
-          <label>Notes <textarea v-model="form.description" name="description" rows="4" maxlength="10000" /></label>
+          <label>Description <textarea v-model="form.description" name="description" rows="4" maxlength="10000" /></label>
           <fieldset>
             <legend>Address</legend>
             <div class="addr-grid"><label v-for="[k, label] in ADDRESS_KEYS" :key="k">{{ label }} <input v-model="form.addr[k]" :name="`addr_${k}`"></label></div>

@@ -21,7 +21,10 @@ const busy = ref(false);
 const orgInput = ref<HTMLInputElement | null>(null);
 
 const mismatch = computed(() => confirm.value !== '' && confirm.value !== password.value);
-const tooShort = computed(() => password.value !== '' && [...password.value].length < minLength.value);
+/** The length check shows once the person has left the password field (or tries to submit), not on the first keystroke. */
+const pwLeft = ref(false);
+const shortNow = computed(() => password.value !== '' && [...password.value].length < minLength.value);
+const tooShort = computed(() => pwLeft.value && shortNow.value);
 
 onMounted(async () => {
   const status = await fetchSetupStatus();
@@ -33,7 +36,8 @@ onMounted(async () => {
 
 async function submit() {
   error.value = '';
-  if (tooShort.value) { error.value = `The password needs at least ${minLength.value} characters.`; return; }
+  pwLeft.value = true;
+  if (shortNow.value) { error.value = `The password needs at least ${minLength.value} characters.`; return; }
   if (password.value !== confirm.value) { error.value = 'The two passwords do not match.'; return; }
   busy.value = true;
   try {
@@ -78,15 +82,15 @@ async function submit() {
           <legend>First admin</legend>
           <label>Your name <input v-model="displayName" name="display_name" autocomplete="name" maxlength="120" required></label>
           <label>Login name
-            <input v-model="loginName" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="3" maxlength="64" required>
+            <input v-model="loginName" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="3" maxlength="64" required aria-describedby="login-hint">
           </label>
-          <p class="muted hint">3 to 64 characters: letters, digits and . _ @ + -</p>
+          <p id="login-hint" class="muted hint">3 to 64 characters: letters, digits and . _ @ + -</p>
           <label>Password
-            <input v-model="password" name="password" type="password" autocomplete="new-password" :minlength="minLength" required>
+            <input v-model="password" name="password" type="password" autocomplete="new-password" :minlength="minLength" required aria-describedby="password-hint" :aria-invalid="tooShort" @blur="pwLeft = true">
           </label>
-          <p class="muted hint">At least {{ minLength }} characters.</p>
+          <p id="password-hint" class="hint" :class="tooShort ? 'error' : 'muted'">{{ tooShort ? `Too short: at least ${minLength} characters.` : `At least ${minLength} characters.` }}</p>
           <label>Confirm password
-            <input v-model="confirm" name="password_confirm" type="password" autocomplete="new-password" required :aria-invalid="mismatch">
+            <input v-model="confirm" name="password_confirm" type="password" autocomplete="new-password" required :aria-invalid="mismatch" :aria-describedby="mismatch ? 'mismatch' : undefined">
           </label>
           <p v-if="mismatch" id="mismatch" class="error" role="alert">The two passwords do not match.</p>
         </fieldset>
@@ -95,12 +99,12 @@ async function submit() {
           <legend>Starting point</legend>
           <label class="inline starter">
             <input v-model="starterSet" type="checkbox" name="starter_set">
-            <span>Start with the fiber starter set: departments, job types, workflows and forms for drops, splicing, fiber cuts and builds. You can change all of it later. Untick it to start empty.</span>
+            <span>Start with the fiber starter set <span class="muted block">Departments, job types, workflows and forms for drops, splicing, fiber cuts and builds. You can change all of it later.</span></span>
           </label>
         </fieldset>
 
         <p id="welcome-error" class="error" role="alert">{{ mismatch ? '' : error }}</p>
-        <button type="submit" class="primary" :disabled="busy">Create admin account</button>
+        <button type="submit" class="primary" :disabled="busy">{{ busy ? 'Setting up…' : 'Create admin account' }}</button>
       </form>
     </main>
   </div>

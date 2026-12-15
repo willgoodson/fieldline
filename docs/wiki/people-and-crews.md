@@ -30,7 +30,7 @@ Departments own workflow stages and tasks.
 
 1. Open the **Departments** tab.
 2. Select **Add department…**.
-3. Enter the **Name**. Check the **Key**. It can't change later.
+3. Enter the **Name**. The **Key** is under **Advanced**; it can't change later.
 4. Select **Add department**.
 
 **Rename department…** changes the name only. **Delete department…** is refused while anything uses it.
@@ -42,18 +42,18 @@ Departments own workflow stages and tasks.
 3. Enter the **Name**.
 4. Pick who they **Work for**: your company or a contractor company.
 5. Pick **What they do**. Contractor people can only do field work.
-6. For a **Department lead**, tick the departments they run. For in-house field work, departments are optional and limit which workflow steps they can do.
+6. For a **Department lead**, tick the departments they run. For in-house field work, departments are optional: open **Limit to departments (optional)** to limit which workflow steps they can do.
 7. Optional: open **Permissions (advanced)** to change what the role sets by default.
 8. Select **Add person**.
 9. For field work, open **Crews** and add the person to their crew.
 
 The **Sign-in details** dialog shows a Client ID and a secret once. Select **Copy both**, then **Close**. People normally sign in with a password or a code instead. See below.
 
-Use **Edit person…** to change role, company, departments or permissions later. Use **Search name, role, company…** to find someone. Tick **Show deactivated people** to list people who are off.
+Each row has **Edit…** and **More**. Use **Edit…** to change role, company, departments or permissions later. The other actions below are under **More**, which also has **Copy client ID**. Use **Search name, role, company…** to find someone. Tick **Show deactivated people** to list people who are off.
 
 ## Set or reset a password
 
-1. On the person's row, select **Set password…**. If they have one, it says **Reset password…**.
+1. On the person's row, select **More**, then **Set password…**. If they have one, it says **Reset password…**.
 2. Check the **Login name**.
 3. Enter the **New password**. It needs at least 10 characters.
 4. Enter it again in **Confirm password**.
@@ -63,7 +63,7 @@ Tell the person the password yourself. It is not shown again. Setting a password
 
 ## Issue a sign-in code
 
-1. On the person's row, select **Issue sign-in code…**.
+1. On the person's row, select **More**, then **Issue sign-in code…**.
 2. Select **Copy link** or **Copy code**, then send it. Or read the code to them.
 3. Select **Close**.
 
@@ -71,7 +71,7 @@ The code is shown once. It works once and expires after 24 hours. Issuing a new 
 
 ## See and end a person's sessions
 
-1. On the person's row, select **View devices…**.
+1. On the person's row, select **More**, then **View devices…**.
 2. The list shows each device, when it signed in and when it was last used.
 3. Select **Sign out device…** for one device, or **Sign out everywhere…** for all.
 
@@ -79,33 +79,35 @@ Signing out takes effect at once.
 
 ## Reset a secret
 
-Select **Reset secret…** on the row. The old secret stops working and the person is signed out everywhere. The new secret is shown once.
+On the row, select **More**, then **Reset secret…**. The old secret stops working and the person is signed out everywhere. The new secret is shown once.
 
 ## Deactivate or reactivate a person
 
-Select **Deactivate person…**. The person can't sign in and is signed out everywhere. History stays. **Reactivate person…** reverses it. You can't deactivate yourself.
+On the row, select **More**, then **Deactivate person…**. The person can't sign in and is signed out everywhere. History stays. **Reactivate person…** reverses it. You can't deactivate yourself.
 
 ## Add a crew
 
 1. Open the **Crews** tab.
 2. Select **Add crew…**.
-3. Enter the **Name**. Check the **Key**. It can't change later.
+3. Enter the **Name**. The **Key** is under **Advanced**; it can't change later.
 4. Pick the **Company** and **Department**.
 5. Select **Add crew**.
 
 ## Put people on a crew
 
-1. On the crew card, open **Add a person…** and pick a name.
-2. Select **Add to crew**.
+1. On the crew card, select **+ Add person**.
+2. Pick a name, then select **Add to crew**.
 
 The list shows active people from the crew's company. Technicians see jobs booked to their crews. A crew with no members reaches no one in the field app.
 
-On a member:
+Each member has a **More** menu:
 
-- **Make lead** or **Remove lead role** sets the crew lead.
+- **Make crew lead** or **Remove lead role** sets the crew lead.
 - **Remove from crew…** takes the person off.
 
 ## Change or retire a crew
+
+These are under **More** at the top right of the crew card:
 
 - **Edit crew…** changes the name and department.
 - **Deactivate crew…** stops new bookings. Existing bookings stay. It is refused while the crew has live bookings. **Reactivate crew** reverses it.

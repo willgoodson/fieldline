@@ -160,7 +160,7 @@ dialog form > menu { margin-top: 4px; }
 
 /* Toasts */
 .toasts { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); display: grid; gap: 8px; justify-items: center; z-index: 2000; pointer-events: none; }
-.toast { background: var(--ink); color: var(--panel); padding: 8px 14px; border-radius: 8px; box-shadow: var(--shadow); max-width: min(520px, calc(100vw - 24px)); }
+.toast { background: var(--ink); color: var(--panel); padding: 8px 14px; border-radius: 8px; box-shadow: var(--shadow); max-width: min(520px, calc(100vw - 24px)); pointer-events: auto; cursor: pointer; }
 .toast.warn { background: var(--warn-ink); color: var(--warn-bg); }
 .toast.err { background: var(--emergency); color: var(--on-accent); }
 
@@ -187,7 +187,8 @@ a { color: var(--accent); }
 .leaflet-container { background: var(--subtle); }
 
 /* Theme switch (shared/theme.js) */
-.theme-toggle { display: inline-flex; align-items: center; gap: 4px; min-width: 2.2em; justify-content: center; }
+.theme-toggle { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 32px; padding: 4px; }
+.theme-toggle svg { display: block; }
 
 /* Phone: the name and the buttons on the first line, the page title and who is signed in on the second, the page links
    on a third that scrolls sideways instead of making the page wider. The empty ::after is the line break. */
@@ -203,6 +204,12 @@ a { color: var(--accent); }
   .topbar .apps { order: 7; flex: 1 1 100%; overflow-x: auto; scrollbar-width: none; margin: 0 -4px; padding: 0 4px; }
   .topbar .apps::-webkit-scrollbar { display: none; }
   .topbar .apps a { white-space: nowrap; }
+  /* Thumb-sized buttons (44px) and the name without the role, so the first line never crowds. */
+  .topbar .theme-toggle, .topbar #logout { min-width: 44px; min-height: 44px; }
+  .topbar #whoami .who-role { display: none; }
+  /* Toasts at the top, where they don't cover the main buttons lower on the screen. */
+  .toasts { top: calc(env(safe-area-inset-top, 0px) + 8px); bottom: auto; }
+  .toast { padding: 12px 16px; }
 }
 
 @media (max-width: 600px) { :root { --page-pad: 12px; } }

@@ -8,5 +8,4 @@ const info = computed(() => slaInfo(props.job));
 
 <template>
   <span v-if="info" class="chip sla" :class="info.cls" :title="`SLA due ${new Date(info.due).toLocaleString()}${job.onHold ? ' (clock paused while on hold)' : ''}`">{{ info.text }}</span>
-  <span v-else class="muted-2">—</span>
 </template>

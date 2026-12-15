@@ -24,6 +24,8 @@ const form = reactive({
   scopes: new Set<string>(p?.scopes ?? ROLES[p?.role ?? 'technician']?.scopes ?? props.scopes),
 });
 const error = ref('');
+/** The optional department limit starts open only if it is already in use. */
+const deptsOpen = form.departments.size > 0;
 
 // The form asks two plain questions, who they work for and what they do, and picks the role from the answers:
 // field work for a contractor company is the "contractor" role (they only see their company's jobs).
@@ -96,13 +98,20 @@ async function save() {
         <select v-model="work" name="work"><option v-for="w in workChoices" :key="w.key" :value="w.key">{{ w.label }}</option></select>
       </label>
       <p id="role-help" class="muted small">{{ workHelp }}</p>
-      <fieldset v-if="showDepartments">
+      <fieldset v-if="showDepartments && work === 'department_lead'">
         <legend>Departments</legend>
         <p class="muted small">{{ deptHelp }}</p>
         <div id="person-depts" class="checks">
           <label v-for="d in departments" :key="d.key"><input type="checkbox" :value="d.key" :checked="form.departments.has(d.key)" @change="toggle(form.departments, d.key, ($event.target as HTMLInputElement).checked)">{{ d.name }}</label>
         </div>
       </fieldset>
+      <details v-else-if="showDepartments" id="depts-box" :open="deptsOpen">
+        <summary>Limit to departments (optional){{ form.departments.size ? ` · ${form.departments.size} ticked` : '' }}</summary>
+        <p class="muted small">{{ deptHelp }}</p>
+        <div id="person-depts" class="checks">
+          <label v-for="d in departments" :key="d.key"><input type="checkbox" :value="d.key" :checked="form.departments.has(d.key)" @change="toggle(form.departments, d.key, ($event.target as HTMLInputElement).checked)">{{ d.name }}</label>
+        </div>
+      </details>
       <details id="scopes-box">
         <summary>Permissions (advanced)</summary>
         <div id="person-scopes" class="checks">

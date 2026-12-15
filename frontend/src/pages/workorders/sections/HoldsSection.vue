@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import { api } from '@/shared/api';
 import { cap, fmtDateTime, humanize } from '@/shared/format';
 import { describeError } from '@/shared/problem';
@@ -18,14 +18,24 @@ const cleared = computed(() => props.job.holds.filter((h) => !h.open));
 const type = ref('');
 const reason = ref('');
 
+// The form to add a hold opens on demand, so the card is quiet until someone needs it.
+const adding = ref(false);
+const busy = ref(false);
+const typeInput = ref<HTMLInputElement | null>(null);
+const addBtn = ref<HTMLButtonElement | null>(null);
+async function startAdd() { adding.value = true; await nextTick(); typeInput.value?.focus(); }
+async function stopAdd() { adding.value = false; type.value = ''; reason.value = ''; await nextTick(); addBtn.value?.focus(); }
+
 async function put() {
   const t = type.value.trim().toLowerCase().replace(/\s+/g, '_');
+  busy.value = true;
   try {
     await api.post('/jobs/{id}/holds', { path: { id: props.job.id }, body: { type: t, reason: reason.value.trim() || null } });
     toast(`${props.job.number}: on hold (${humanize(t)})`);
+    adding.value = false;
     type.value = '';
     reason.value = '';
-  } catch (err) { toast(describeError(err), 'err'); }
+  } catch (err) { toast(describeError(err), 'err'); } finally { busy.value = false; }
   emit('changed');
 }
 
@@ -46,14 +56,20 @@ async function clear(h: Hold) {
           <strong>{{ cap(humanize(h.type)) }}</strong>{{ h.reason ? `: ${h.reason}` : '' }}
           <span class="muted small block">Added {{ fmtDateTime(h.createdAt) }}{{ h.createdBy.startsWith('workflow:') ? ' by the workflow' : '' }}{{ h.expectedClearAt ? ` · expected to clear ${fmtDateTime(h.expectedClearAt)}` : '' }}</span>
         </div>
-        <button v-if="can.holds" class="small" type="button" @click="clear(h)">Clear hold</button>
+        <button v-if="can.holds" class="link-button small" type="button" @click="clear(h)">Clear</button>
       </li>
     </ul>
     <p v-else class="muted">Not on hold.</p>
-    <form v-if="can.holds" class="inline-form" @submit.prevent="put">
-      <input v-model="type" name="type" list="hold-types" placeholder="Pick or type a hold type" required pattern="[A-Za-z][A-Za-z0-9_ ]*" aria-label="Hold type">
-      <input v-model="reason" name="reason" placeholder="Reason (optional)" aria-label="Hold reason" maxlength="500">
-      <button class="small" type="submit">Put on hold</button>
+    <p v-if="can.holds && !adding"><button ref="addBtn" type="button" @click="startAdd">Put on hold…</button></p>
+    <form v-if="can.holds && adding" class="hold-form" @submit.prevent="put" @keydown.esc="stopAdd">
+      <label>Why is it held?
+        <input ref="typeInput" v-model="type" name="type" list="hold-types" placeholder="Pick or type a hold type" required pattern="[A-Za-z][A-Za-z0-9_ ]*">
+      </label>
+      <label>Reason (optional) <input v-model="reason" name="reason" maxlength="500"></label>
+      <menu>
+        <button type="button" @click="stopAdd">Cancel</button>
+        <button type="submit" :disabled="busy">Put on hold</button>
+      </menu>
     </form>
     <datalist id="hold-types"><option v-for="k in KNOWN_HOLDS" :key="k" :value="k">{{ cap(humanize(k)) }}</option></datalist>
     <details v-if="cleared.length" class="sub">

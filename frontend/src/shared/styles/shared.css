@@ -7,6 +7,11 @@
 .pre { white-space: pre-wrap; }
 .button-link { display: inline-block; padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-raised); color: var(--ink); text-decoration: none; }
 .button-link:hover { background: var(--subtle); }
+/* A button that reads as a link (text-only, accent): a secondary action beside a primary one, e.g. "Edit" in a card head. */
+button.link-button { border-color: transparent; background: transparent; color: var(--accent); }
+button.link-button:hover:not(:disabled) { background: var(--subtle); }
+button.link-button.danger { color: var(--danger-ink); border-color: transparent; }
+button.link-button.danger:hover:not(:disabled) { background: var(--danger-bg); }
 code { font-size: 12px; background: var(--subtle); border-radius: 4px; padding: 0 4px; color: var(--ink-2); }
 ul.plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 

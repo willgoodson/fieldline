@@ -2,6 +2,7 @@
 // Forms tab: the list of form templates; editing a form swaps the list for the editor.
 import { onMounted, ref, watch } from 'vue';
 import { api, type Answer } from '@/shared/api';
+import MoreMenu from '@/shared/components/MoreMenu.vue';
 import { confirmDialog } from '@/shared/dialogs';
 import { fmtDateTime } from '@/shared/format';
 import { describeError } from '@/shared/problem';
@@ -68,16 +69,18 @@ async function published(name: string, version: number) {
       </div>
     </div>
     <div class="table-wrap"><table class="grid">
-      <thead><tr><th>Form</th><th>Version</th><th>Used on</th><th>Status</th><th /></tr></thead>
+      <thead><tr><th>Form</th><th>Version</th><th>Used on</th><th><span class="visually-hidden">Status</span></th><th /></tr></thead>
       <tbody id="forms-table">
         <tr v-for="f in forms" :key="f.key">
           <td><strong>{{ f.name }}</strong><div class="muted small">{{ [f.key, f.description].filter(Boolean).join(' · ') }}</div><div class="muted small">{{ count(f) }} field{{ count(f) === 1 ? '' : 's' }}</div></td>
           <td>v{{ f.version }}<div class="muted small">{{ fmtDateTime(f.createdAt) }}</div></td>
           <td class="small">{{ f.jobTypes.length ? f.jobTypes.map(jtName).join(', ') : 'Every job type' }}</td>
-          <td><span v-if="f.active" class="pill ok">In use</span><span v-else class="pill off">Retired</span></td>
+          <td><span v-if="!f.active" class="pill off">Retired</span></td>
           <td class="row-actions">
-            <button type="button" class="small" @click="editing = f">Create new version</button>
-            <button type="button" class="small" :class="{ danger: f.active }" @click="setActive(f, !f.active)">{{ f.active ? 'Retire form…' : 'Re-enable form' }}</button>
+            <button type="button" class="small" :aria-label="`Edit ${f.name} (creates a new version)`" @click="editing = f">Edit…</button>
+            <MoreMenu :label="`More for ${f.name}`">
+              <button type="button" role="menuitem" :class="{ danger: f.active }" @click="setActive(f, !f.active)">{{ f.active ? 'Retire form…' : 'Re-enable form' }}</button>
+            </MoreMenu>
           </td>
         </tr>
         <tr v-if="!forms.length"><td colspan="5" class="empty">No forms yet. Add one with Create form.</td></tr>

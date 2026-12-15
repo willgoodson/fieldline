@@ -4,7 +4,7 @@ Page: `/admin/`. It needs the `admin:config` permission. The tabs are **Workflow
 
 ## Create a workflow
 
-1. On **Workflows**, select **Create workflow…**.
+1. On **Workflows**, select **New workflow…** above the list.
 2. Enter the **Name**. Check the **Key**. It can't change later.
 3. Under **Start from**, pick **Blank: New → In progress → Done**, or a copy of an existing workflow.
 4. Select **Create workflow**.
@@ -24,7 +24,7 @@ Pick a workflow on the left. Each shows its version and status, for example `v3 
 
 ## Edit a draft
 
-1. On **Edit draft**, select **Start a draft from the selected version**. If a draft exists, skip this.
+1. On **Edit draft**, select **Start a draft** at the top. If a draft exists, skip this.
 2. Choose **Visual** or **JSON**.
 3. Change the workflow.
 4. Select **Save draft**. Ctrl+S also saves.
@@ -99,6 +99,8 @@ If any job has no matching stage, nothing moves. Map it and preview again. Migra
 
 ## Retire, restore or delete a workflow
 
+These are under **More**, next to **Version** at the top of the workflow.
+
 - **Retire workflow…**: no new jobs start on it. Running jobs finish. Its job types are switched off.
 - **Restore workflow**: reverses it. Switch the job types back on in **Job types**.
 - **Delete workflow…**: only for a workflow no job or job type uses.
@@ -139,9 +141,9 @@ On a job type, leave **Required** off unless every job always has the field. Wor
 5. Add fields.
 6. Select **Publish form**.
 
-Each change publishes a new version. Select **Create new version** on a form, edit, then **Publish v2** (the next number). Past submissions keep their version. Phones pick up the new version on their next sync.
+Each change publishes a new version. Select **Edit…** on a form (it opens as a new version), edit, then **Publish v2** (the next number). Past submissions keep their version. Phones pick up the new version on their next sync.
 
-**Retire form…** hides a form from crews. **Re-enable form** reverses it. **Show retired forms** lists them.
+**More**, **Retire form…** hides a form from crews. **Re-enable form** reverses it. **Show retired forms** lists them.
 
 A form counts as the safety checklist in the field app when its key or name contains "safety".
 
@@ -167,4 +169,4 @@ To import many:
 3. Select **Preview import**.
 4. Select **Apply** (the button shows the count).
 
-On a row: **Edit code…**, **Deactivate code…** (existing entries stay), **Activate code**, and **Delete code…** (only if unused). **Search code or name** and the kind and status filters narrow the list.
+On a row: **Edit…**, and under **More**: **Deactivate code…** (existing entries stay), **Activate code**, and **Delete code…** (only if unused). Inactive codes are marked **Inactive**. **Search code or name** and the kind and status filters narrow the list.

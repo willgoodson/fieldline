@@ -15,6 +15,9 @@ const href = (id: string) => `#job=${encodeURIComponent(id)}`;
 const query = ref('');
 const results = ref<{ id: string; number: string; title: string }[] | null>(null);
 const busy = ref(false);
+/** The parent search opens on demand. */
+const adding = ref(false);
+const vFocus = { mounted: (el: HTMLElement) => el.focus() };
 
 async function search() {
   const q = query.value.trim();
@@ -33,6 +36,7 @@ async function setParent(parentId: string | null, label: string) {
     toast(label);
     query.value = '';
     results.value = null;
+    adding.value = false;
   } catch (err) {
     toast((err as { status?: number }).status === 412 ? 'Someone changed this job while you had it open. Showing the latest; please try again.' : describeError(err), 'err');
   }
@@ -51,17 +55,20 @@ async function removeParent() {
 
 <template>
   <CardSection title="Related jobs">
+    <template v-if="can.editJob" #actions>
+      <button type="button" class="link-button small" :aria-expanded="adding" @click="adding = !adding">{{ job.parentId ? 'Change parent…' : 'Set parent job…' }}</button>
+    </template>
     <p v-if="!job.parentId && !children.length" class="muted">No parent or child jobs.</p>
     <p v-if="job.parentId" class="ref-line">
       <span>Part of <template v-if="parent"><a :href="href(parent.id)">{{ parent.number }}</a> {{ parent.title }}</template><code v-else>{{ job.parentId }}</code></span>
-      <button v-if="can.editJob" class="small danger" type="button" @click="removeParent">Remove parent…</button>
+      <button v-if="can.editJob" class="link-button small danger" type="button" @click="removeParent">Remove parent…</button>
     </p>
     <ul v-if="children.length" class="plain">
       <li v-for="c in children" :key="c.id"><a :href="href(c.id)">{{ c.number }}</a> {{ c.title }} <span class="chip stage" :class="`cat-${c.stage.category}`">{{ c.stage.name }}</span></li>
     </ul>
-    <template v-if="can.editJob">
+    <template v-if="can.editJob && adding">
       <form class="dep-form" @submit.prevent="search">
-        <input v-model="query" type="search" placeholder="Find the parent job (number or title)" :aria-label="job.parentId ? 'Find a different parent job' : 'Find a parent job'">
+        <input v-model="query" v-focus type="search" placeholder="Find the parent job (number or title)" :aria-label="job.parentId ? 'Find a different parent job' : 'Find a parent job'">
         <button class="small" type="submit" :disabled="busy || !query.trim()">Find job</button>
       </form>
       <ul v-if="results" class="plain">

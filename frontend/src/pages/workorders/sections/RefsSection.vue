@@ -13,6 +13,9 @@ const props = defineProps<{ job: FullJob; can: Abilities }>();
 const emit = defineEmits<{ changed: [] }>();
 const system = ref('');
 const externalId = ref('');
+/** The link form opens on demand. */
+const adding = ref(false);
+const vFocus = { mounted: (el: HTMLElement) => el.focus() };
 
 async function link() {
   try {
@@ -20,6 +23,7 @@ async function link() {
     toast(`${props.job.number}: linked to ${system.value.trim()}:${externalId.value.trim()}`);
     system.value = '';
     externalId.value = '';
+    adding.value = false;
   } catch (err) { toast(describeError(err), 'err'); }
   emit('changed');
 }
@@ -40,18 +44,21 @@ async function unlink(r: FullJob['externalRefs'][number]) {
 
 <template>
   <CardSection title="External records">
+    <template v-if="can.linkRecords" #actions>
+      <button type="button" class="link-button small" :aria-expanded="adding" @click="adding = !adding">Link record…</button>
+    </template>
     <ul v-if="job.externalRefs.length" class="plain">
       <li v-for="r in job.externalRefs" :key="`${r.system}:${r.externalId}`" class="ref-line">
         <div>
           <span class="chip">{{ r.system }}</span>{{ ' ' }}<code>{{ r.externalId }}</code>
           <span class="muted small block">Synced {{ fmtDateTime(r.syncedAt) }}</span>
         </div>
-        <button v-if="can.linkRecords" class="small danger" type="button" @click="unlink(r)">Unlink record…</button>
+        <button v-if="can.linkRecords" class="link-button small danger" type="button" :aria-label="`Unlink ${r.system} ${r.externalId}`" @click="unlink(r)">Unlink…</button>
       </li>
     </ul>
     <p v-else class="muted">Not linked to other systems.</p>
-    <form v-if="can.linkRecords" class="ref-form" @submit.prevent="link">
-      <input v-model="system" required maxlength="50" placeholder="System (bss, gis, 811…)" aria-label="System">
+    <form v-if="can.linkRecords && adding" class="ref-form" @submit.prevent="link">
+      <input v-model="system" v-focus required maxlength="50" placeholder="System (bss, gis, 811…)" aria-label="System">
       <input v-model="externalId" required maxlength="200" placeholder="Record id" aria-label="Record id">
       <button class="small" type="submit">Link record</button>
     </form>

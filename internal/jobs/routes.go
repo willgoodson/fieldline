@@ -165,6 +165,18 @@ func Register(rt *httpx.Router, a *app.App) {
 		return sendJob(w, res.Job, status)
 	}, write)
 
+	rt.Post("/jobs/import", func(w http.ResponseWriter, r *http.Request) error {
+		var in ImportInput
+		if err := httpx.Bind(r, &in); err != nil {
+			return err
+		}
+		out, err := ImportJobs(r.Context(), svcCtx(r), in)
+		if err != nil {
+			return err
+		}
+		return httpx.JSON(w, http.StatusOK, out)
+	}, write)
+
 	rt.Post("/jobs/{id}/external-refs", func(w http.ResponseWriter, r *http.Request) error {
 		var in ExternalRefInput
 		if err := httpx.Bind(r, &in); err != nil {

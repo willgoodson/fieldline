@@ -5,7 +5,7 @@ New here? Start with [Getting started](getting-started.md). It takes you from in
 ## Daily use
 
 - [Dispatch](dispatch.md): the board, creating jobs, booking crews, route planning, time and material review.
-- [Work orders](work-orders.md): find a job and manage everything on its job page.
+- [Work orders](work-orders.md): find a job, import jobs from a CSV file, and manage everything on its job page.
 - [Field app](field-app.md): the phone app for crews, offline use, installing it.
 
 ## Setup and administration

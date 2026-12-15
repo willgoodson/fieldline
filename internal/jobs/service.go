@@ -225,6 +225,8 @@ func insertExternalRef(ctx context.Context, tx pgx.Tx, jobID string, r ExternalR
 type createOpts struct {
 	spawnKey     string
 	skipOrgCheck bool
+	// preview leaves the job number sequence alone (a dry run is rolled back, and a sequence is not).
+	preview bool
 }
 
 func rawIsNull(r json.RawMessage) bool { return len(r) == 0 || string(r) == "null" }
@@ -285,11 +287,16 @@ func createJobTx(ctx context.Context, c Ctx, tx pgx.Tx, in CreateInput, opts cre
 		return nil, err
 	}
 	id := ids.New("job")
-	var seq int64
-	if err := tx.QueryRow(ctx, "SELECT nextval('job_number_seq')").Scan(&seq); err != nil {
-		return nil, err
+	var number string
+	if opts.preview {
+		number = "JOB-PREVIEW-" + id
+	} else {
+		var seq int64
+		if err := tx.QueryRow(ctx, "SELECT nextval('job_number_seq')").Scan(&seq); err != nil {
+			return nil, err
+		}
+		number = fmt.Sprintf("JOB-%d-%06d", time.Now().UTC().Year(), seq)
 	}
-	number := fmt.Sprintf("JOB-%d-%06d", time.Now().UTC().Year(), seq)
 	due, err := slaDue(def, initial.Key)
 	if err != nil {
 		return nil, err
@@ -505,8 +512,13 @@ type UpsertResult struct {
 // UpsertByExternalRef creates or updates the job linked to an external record. Lets source systems (BSS orders,
 // NOC alarms...) push state without ever storing Fieldline ids. body is the typed request; fields are the keys it had.
 func UpsertByExternalRef(ctx context.Context, c Ctx, system, externalID string, body CreateInput, fields Patch, expected *int) (*UpsertResult, error) {
+	return upsertIn(ctx, c, c.DB, system, externalID, body, fields, expected, createOpts{})
+}
+
+// upsertIn is UpsertByExternalRef in a transaction begun on b: the pool, or a transaction (a savepoint then).
+func upsertIn(ctx context.Context, c Ctx, b db.TxBeginner, system, externalID string, body CreateInput, fields Patch, expected *int, opts createOpts) (*UpsertResult, error) {
 	for attempt := 0; attempt < 2; attempt++ {
-		res, err := db.InTx(ctx, c.DB, func(tx pgx.Tx) (*UpsertResult, error) {
+		res, err := db.InTx(ctx, b, func(tx pgx.Tx) (*UpsertResult, error) {
 			existingID, err := FindJobIDByExternalRef(ctx, tx, system, externalID)
 			if err != nil {
 				return nil, err
@@ -521,7 +533,7 @@ func UpsertByExternalRef(ctx context.Context, c Ctx, system, externalID string, 
 				refs = append(refs, ExternalRefInput{System: system, ExternalID: externalID, Snapshot: body.Snapshot})
 				in := body
 				in.ExternalRefs = refs
-				job, err := createJobTx(ctx, c, tx, in, createOpts{})
+				job, err := createJobTx(ctx, c, tx, in, opts)
 				if err != nil {
 					return nil, err
 				}

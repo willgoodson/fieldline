@@ -41892,6 +41892,316 @@
           }
         }
       }
+    },
+    "/jobs/import": {
+      "post": {
+        "summary": "Create or update jobs from rows (CSV import)",
+        "tags": [
+          "jobs"
+        ],
+        "description": "Each row is a job keyed by an external ref (system + externalId), so importing the same rows again changes nothing. A new ref creates a job (jobType and title needed); a known ref updates that job with the fields the row has. Fields left out are kept; address parts and customData are merged into what the job has. Every row is applied on its own: a bad row fails alone and the results say why. With dryRun every row is checked the same way and rolled back, so the results show what an import would do. At most 200 rows per request; send bigger files in chunks. A finished job only fails if the row would change it.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "dryRun": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "rows": {
+                    "type": "array",
+                    "maxItems": 200,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "system",
+                        "externalId"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "system": {
+                          "type": "string",
+                          "description": "External system of the ref that identifies the job, e.g. `crm`"
+                        },
+                        "externalId": {
+                          "type": "string",
+                          "description": "The job's id in that system"
+                        },
+                        "jobType": {
+                          "type": "string",
+                          "description": "Job type key. Needed to create a job; on an existing job it must match (or be left out)"
+                        },
+                        "title": {
+                          "type": "string",
+                          "description": "Needed to create a job"
+                        },
+                        "description": {
+                          "type": "string"
+                        },
+                        "priority": {
+                          "type": "string",
+                          "description": "emergency, high, normal or low"
+                        },
+                        "address": {
+                          "type": "object",
+                          "additionalProperties": true,
+                          "description": "Address parts, e.g. line1, city, postcode. Merged into the address of an existing job"
+                        },
+                        "location": {
+                          "type": "object",
+                          "additionalProperties": true,
+                          "description": "GeoJSON geometry in WGS84, [longitude, latitude] order"
+                        },
+                        "customData": {
+                          "type": "object",
+                          "additionalProperties": true,
+                          "description": "Merged into the job's custom data. Text is converted to the number, boolean, array or object the job type's schema asks for"
+                        }
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "rows"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "dryRun": {
+                      "type": "boolean"
+                    },
+                    "summary": {
+                      "type": "object",
+                      "properties": {
+                        "created": {
+                          "type": "integer"
+                        },
+                        "updated": {
+                          "type": "integer"
+                        },
+                        "unchanged": {
+                          "type": "integer"
+                        },
+                        "failed": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "created",
+                        "updated",
+                        "unchanged",
+                        "failed"
+                      ]
+                    },
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "row": {
+                            "type": "integer",
+                            "description": "Index of the row in the request"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "created",
+                              "updated",
+                              "unchanged",
+                              "failed"
+                            ]
+                          },
+                          "jobId": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "string",
+                                "description": "Not given for a job a dry run would create"
+                              }
+                            ]
+                          },
+                          "number": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "error": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "problems": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "additionalProperties": true
+                                }
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "title"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "row",
+                          "status",
+                          "jobId",
+                          "number"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "dryRun",
+                    "summary",
+                    "results"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [

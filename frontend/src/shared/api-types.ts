@@ -17799,6 +17799,154 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/jobs/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create or update jobs from rows (CSV import)
+         * @description Each row is a job keyed by an external ref (system + externalId), so importing the same rows again changes nothing. A new ref creates a job (jobType and title needed); a known ref updates that job with the fields the row has. Fields left out are kept; address parts and customData are merged into what the job has. Every row is applied on its own: a bad row fails alone and the results say why. With dryRun every row is checked the same way and rolled back, so the results show what an import would do. At most 200 rows per request; send bigger files in chunks. A finished job only fails if the row would change it.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @default false */
+                        dryRun?: boolean;
+                        rows: {
+                            /** @description External system of the ref that identifies the job, e.g. `crm` */
+                            system: string;
+                            /** @description The job's id in that system */
+                            externalId: string;
+                            /** @description Job type key. Needed to create a job; on an existing job it must match (or be left out) */
+                            jobType?: string;
+                            /** @description Needed to create a job */
+                            title?: string;
+                            description?: string;
+                            /** @description emergency, high, normal or low */
+                            priority?: string;
+                            /** @description Address parts, e.g. line1, city, postcode. Merged into the address of an existing job */
+                            address?: {
+                                [key: string]: unknown;
+                            };
+                            /** @description GeoJSON geometry in WGS84, [longitude, latitude] order */
+                            location?: {
+                                [key: string]: unknown;
+                            };
+                            /** @description Merged into the job's custom data. Text is converted to the number, boolean, array or object the job type's schema asks for */
+                            customData?: {
+                                [key: string]: unknown;
+                            };
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            dryRun: boolean;
+                            summary: {
+                                created: number;
+                                updated: number;
+                                unchanged: number;
+                                failed: number;
+                            };
+                            results: {
+                                /** @description Index of the row in the request */
+                                row: number;
+                                /** @enum {string} */
+                                status: "created" | "updated" | "unchanged" | "failed";
+                                jobId: null | string;
+                                number: null | string;
+                                error?: {
+                                    code: string;
+                                    title: string;
+                                    problems?: {
+                                        [key: string]: unknown;
+                                    }[];
+                                };
+                            }[];
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {

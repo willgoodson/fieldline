@@ -88,6 +88,7 @@ Rules:
 - `Idempotency-Key` on POST.
 - `ETag` and `If-Match` for concurrency.
 - Upsert by outside ID: `PUT /jobs/by-external-ref/{system}/{externalId}`.
+- Bulk upsert (CSV import): `POST /jobs/import` takes up to 200 rows keyed by external ref. Each row is its own transaction, so a bad row fails alone; `dryRun` runs every row and rolls it back (without using job numbers). The column mapping and CSV parsing are in the browser, so the API stays format-free.
 
 **Events**
 

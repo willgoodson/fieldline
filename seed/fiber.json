@@ -120,13 +120,6 @@
             ],
             "guards": [
               {
-                "type": "requiredFields",
-                "fields": [
-                  "scheduled_date",
-                  "appointment_window"
-                ]
-              },
-              {
                 "type": "hasLocation"
               },
               {
@@ -141,7 +134,8 @@
                 },
                 "message": "You are booked on {number}: {title} ({address})"
               }
-            ]
+            ],
+            "onBooking": true
           },
           {
             "key": "reschedule",
@@ -538,7 +532,8 @@
                 "urgent": true,
                 "target": "oncall"
               }
-            ]
+            ],
+            "onBooking": true
           },
           {
             "key": "arrive",
@@ -749,7 +744,8 @@
               {
                 "type": "hasAssignment"
               }
-            ]
+            ],
+            "onBooking": true
           },
           {
             "key": "start_work",
@@ -933,7 +929,8 @@
               {
                 "type": "hasAssignment"
               }
-            ]
+            ],
+            "onBooking": true
           },
           {
             "key": "start_work",
@@ -1112,7 +1109,8 @@
               {
                 "type": "hasAssignment"
               }
-            ]
+            ],
+            "onBooking": true
           },
           {
             "key": "start_work",

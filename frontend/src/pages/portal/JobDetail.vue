@@ -231,6 +231,7 @@ const liveAsg = computed(() => (data.value?.asg ?? []).filter((a) => a.status !=
             <div>
               <strong>{{ crewName(a.crewId) }}</strong>
               <div class="muted small">{{ fmtDateTime(a.windowStart) }} – {{ fmtTime(a.windowEnd) }} · {{ humanize(a.status) }}</div>
+              <p v-if="a.notes" class="job-notes">{{ a.notes }}</p>
             </div>
             <button v-if="BOOKING_FLOW[a.status]" class="primary big" type="button" @click="setBookingStatus(a, BOOKING_FLOW[a.status]!.to, data.job.id)">{{ BOOKING_FLOW[a.status]!.label }}</button>
           </div>

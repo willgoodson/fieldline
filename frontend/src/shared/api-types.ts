@@ -5786,6 +5786,8 @@ export interface paths {
                                     }[];
                                 })[];
                                 description?: string;
+                                /** @description Run this transition by itself when a crew is booked on the job and its guards pass. */
+                                onBooking?: boolean;
                             }[];
                             onCreate?: ({
                                 /** @enum {string} */
@@ -7585,6 +7587,8 @@ export interface paths {
                         estimatedMinutes?: null | number;
                         notes?: null | string;
                         reassignOrg?: boolean;
+                        /** @description After booking, run the job's workflow step marked onBooking if its checks pass (see `transitioned` in the response). */
+                        advance?: boolean;
                     };
                 };
             };
@@ -7624,6 +7628,8 @@ export interface paths {
                                 /** Format: date-time */
                                 windowEnd: string;
                             }[];
+                            /** @description The workflow step the booking ran by itself (a transition marked onBooking), if any. */
+                            transitioned?: string;
                         };
                     };
                 };
@@ -16585,6 +16591,115 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/geocode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Suggest addresses
+         * @description Address suggestions for Create job, in the FIELDLINE_GEOCODE_COUNTRY country (default US). Asks the US Census geocoder (exact house numbers) and Photon (OpenStreetMap); `lat`/`lon` favor results near that point. The text is sent to those services. Needs `jobs:write`.
+         */
+        get: {
+            parameters: {
+                query: {
+                    q: string;
+                    lat?: number;
+                    lon?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                label: string;
+                                line1: string;
+                                city: string;
+                                state: string;
+                                zip: string;
+                                lat: number;
+                                lon: number;
+                                /** @description The house number itself matched, not just the street. */
+                                exact: boolean;
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/geocode/reverse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Address at a point
+         * @description The address nearest a point, from Photon (OpenStreetMap); `item` is null when nothing is near. Needs `jobs:write`.
+         */
+        get: {
+            parameters: {
+                query: {
+                    lat: number;
+                    lon: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            item: {
+                                label: string;
+                                line1: string;
+                                city: string;
+                                state: string;
+                                zip: string;
+                                lat: number;
+                                lon: number;
+                                /** @description The house number itself matched, not just the street. */
+                                exact: boolean;
+                            } | null;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;

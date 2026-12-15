@@ -403,6 +403,7 @@ defineExpose({ selectPath });
             </label>
             <EdSelect :obj="t" prop="to" label="To" :options="transitionFromOptions" />
             <label>Who can do this (none checked = any role)<EdChecks :options="rolePairs(t.roles ?? [])" :current="t.roles ?? []" @update="setRoles(t, $event)" /></label>
+            <label class="inline ve-check"><input type="checkbox" :checked="!!t.onBooking" @change="($event.target as HTMLInputElement).checked ? (t.onBooking = true) : delete t.onBooking"> Happens by itself when a crew is booked (if its checks pass)</label>
             <EdInput :obj="t" prop="description" label="Description" kind="area" />
             <h4>Allowed when</h4>
             <ItemList :owner="t" prop="guards" kind="guard" :lookups="lookups" />

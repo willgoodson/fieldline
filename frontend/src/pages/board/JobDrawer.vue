@@ -172,6 +172,7 @@ async function editDetails() {
             <li v-for="a in assignments" :key="a.id">
               {{ crewName(a.crewId) }} · {{ new Date(a.windowStart).toLocaleString() }} → {{ fmtTime(new Date(a.windowEnd)) }} · {{ humanize(a.status) }}
               <button v-if="['scheduled', 'en_route'].includes(a.status)" class="small danger" type="button" @click="cancelAssignment(a)">Cancel booking…</button>
+              <span v-if="a.notes" class="muted small block">{{ a.notes }}</span>
             </li>
           </ul>
           <p v-else class="muted">Not booked yet. Drag it onto a crew and day, or use Book crew….</p>

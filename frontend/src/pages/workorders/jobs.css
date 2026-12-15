@@ -76,9 +76,11 @@
 .chips .chip { font-size: 12px; padding: 1px 8px; }
 .job-head-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 
-.job-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; align-items: start; }
-.job-main, .job-side { display: grid; gap: 14px; min-width: 0; }
-@media (max-width: 980px) { .job-grid { grid-template-columns: 1fr; } }
+.job-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
+.job-main, .job-side { display: grid; gap: 16px; min-width: 0; align-content: start; }
+.job-side { position: sticky; top: 12px; }
+.job-main > .tabs { margin: 4px 0 -4px; }
+@media (max-width: 980px) { .job-grid { grid-template-columns: 1fr; } .job-side { position: static; order: -1; } }
 
 .card-section { display: grid; gap: 8px; }
 .card-section h4 { margin: 6px 0 0; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
@@ -146,16 +148,22 @@ ol.history li { border-left: 2px solid var(--line); padding-left: 8px; }
   .work-order h2 { font-size: 15px; margin: 8px 0 6px; }
   .work-order h3 { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; border-bottom: 1px solid currentColor; padding-bottom: 1px; }
   .work-order p { margin: 0 0 2px; }
-  .work-order   .work-order .small { font-size: 9.5px; }
-  .work-order   .wo-head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid currentColor; padding-bottom: 6px; }
+  .work-order .small { font-size: 9.5px; }
+  .wo-head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid currentColor; padding-bottom: 6px; }
   .wo-head p { margin: 2px 0 0; }
   .wo-num { display: grid; text-align: right; gap: 2px; }
   .wo-num strong { font-size: 15px; }
   .wo-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
   .wo-kv { display: grid; grid-template-columns: max-content 1fr; gap: 1px 10px; margin: 0; }
   .wo-kv dd { margin: 0; }
-  .wo-tasks { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
-  .wo-tasks .box { display: inline-block; width: 11px; height: 11px; border: 1px solid currentColor; margin-right: 6px; text-align: center; line-height: 10px; font-size: 9px; vertical-align: -1px; }
+  .wo-table { width: 100%; border-collapse: collapse; }
+  .wo-table th { text-align: left; font-weight: 600; font-size: 9.5px; padding: 1px 6px 1px 0; }
+  .wo-table td { padding: 2px 6px 2px 0; vertical-align: top; border-top: 1px solid color-mix(in srgb, currentColor 25%, transparent); }
+  .wo-table tr { break-inside: avoid; }
+  .wo-table .struck td:not(:last-child) { text-decoration: line-through; }
+  .wo-table .box { display: inline-block; width: 11px; height: 11px; border: 1px solid currentColor; text-align: center; line-height: 10px; font-size: 9px; }
+  .wo-notes { margin: 0; padding-left: 16px; display: grid; gap: 4px; }
+  .wo-notes li { break-inside: avoid; }
   .wo-lines { display: grid; gap: 18px; padding-top: 14px; }
   .wo-lines span { border-bottom: 1px solid currentColor; height: 0; }
   .wo-times { display: flex; gap: 40px; margin-top: 12px; }

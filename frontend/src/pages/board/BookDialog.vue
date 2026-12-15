@@ -4,6 +4,7 @@ import { ref, watch } from 'vue';
 import { api } from '@/shared/api';
 import AppDialog from '@/shared/components/AppDialog.vue';
 import { describeError } from '@/shared/problem';
+import { toast } from '@/shared/toast';
 import { confirmOrgMove } from './orgMove';
 import type { CrewRow } from './util';
 import { ymd } from './util';
@@ -42,7 +43,7 @@ async function submit() {
       path: { id: job.id },
       body: {
         crewId: crewId.value, windowStart: from.toISOString(), windowEnd: to.toISOString(),
-        estimatedMinutes: Math.round(Number(hours.value) * 60), notes: notes.value || null,
+        estimatedMinutes: Math.round(Number(hours.value) * 60), advance: true,
         ...(reassignOrg ? { reassignOrg: true } : {}),
       },
       headers: { 'idempotency-key': crypto.randomUUID() },
@@ -53,6 +54,15 @@ async function submit() {
     } catch (err) {
       if ((err as { body?: { code?: string } }).body?.code !== 'org_mismatch' || !(await confirmOrgMove(job, crewId.value, props.crews))) throw err;
       ({ data } = await book(true));
+    }
+    // The note joins the job's notes thread, where everyone (crew included) reads and replies to notes.
+    const note = notes.value.trim();
+    if (note) {
+      const when = `${from.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })} ${start.value}`;
+      const crew = props.crews.find((c) => c.id === crewId.value)?.name ?? 'crew';
+      try {
+        await api.post('/jobs/{id}/comments', { path: { id: job.id }, body: { body: `Booking (${crew}, ${when}): ${note}`, visibility: 'everyone', clientCommentId: crypto.randomUUID() } });
+      } catch { toast('Booked, but the note was not saved. Add it in the job\'s notes.', 'warn'); }
     }
     emit('booked', job, from, data.conflicts);
   } catch (err) {
@@ -75,7 +85,7 @@ async function submit() {
         <label>Start <input v-model="start" name="start" type="time" required></label>
         <label>Hours <input v-model="hours" name="hours" type="number" min="0.5" max="24" step="0.5" required></label>
       </div>
-      <label>Notes <textarea v-model="notes" name="notes" rows="2" /></label>
+      <label>Note for the job <textarea v-model="notes" name="notes" rows="2" placeholder="Added to the job's notes, where the crew sees it" /></label>
       <p id="book-error" class="error" role="alert">{{ error }}</p>
       <menu>
         <button type="button" @click="emit('close')">Cancel</button>

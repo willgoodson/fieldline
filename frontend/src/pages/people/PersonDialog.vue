@@ -24,20 +24,39 @@ const form = reactive({
   scopes: new Set<string>(p?.scopes ?? ROLES[p?.role ?? 'technician']?.scopes ?? props.scopes),
 });
 const error = ref('');
-const roleHelp = computed(() => ROLES[form.role]?.help ?? '');
+
+// The form asks two plain questions, who they work for and what they do, and picks the role from the answers:
+// field work for a contractor company is the "contractor" role (they only see their company's jobs).
+const contractorCo = computed(() => props.orgs.find((o) => o.id === form.orgId)?.kind === 'contractor');
+type Work = 'field' | 'dispatcher' | 'department_lead' | 'admin' | 'read_only' | 'service';
+const WORK: { key: Work; label: string; help: string }[] = [
+  { key: 'field', label: 'Field work', help: 'Uses the field app on a phone: sees the jobs booked to their crew, moves them along, adds photos, notes, time and materials. Add them to a crew under Crews.' },
+  { key: 'dispatcher', label: 'Dispatcher', help: 'Plans the week and books crews on jobs on the Dispatch board.' },
+  { key: 'department_lead', label: 'Department lead', help: 'Like a dispatcher, but only for the jobs of their own departments.' },
+  { key: 'admin', label: 'Admin', help: 'Everything, including workflows, people and settings.' },
+  { key: 'read_only', label: 'View only', help: 'Can look at jobs and reports but change nothing.' },
+  { key: 'service', label: 'Another system (API)', help: 'Not a person: billing, the 811 bridge or another system calling the API with a client ID and secret.' },
+];
+const workOf = (role: string): Work => (role === 'technician' || role === 'contractor' ? 'field' : (role as Work));
+const work = ref<Work>(workOf(form.role));
+const workChoices = computed(() => (contractorCo.value ? WORK.filter((w) => w.key === 'field') : WORK));
+const workHelp = computed(() => WORK.find((w) => w.key === work.value)?.help ?? '');
+watch(contractorCo, (c) => { if (c) work.value = 'field'; });
+watch([work, contractorCo], () => {
+  form.role = (work.value === 'field' ? (contractorCo.value ? 'contractor' : 'technician') : work.value) as Role;
+}, { immediate: true });
+// Departments: required to scope a lead; optional for in-house field staff (limits which steps they may do).
+const showDepartments = computed(() => work.value === 'department_lead' || (work.value === 'field' && !contractorCo.value));
+const deptHelp = computed(() => (work.value === 'department_lead'
+  ? 'The departments they run. They see and book only these departments\' jobs.'
+  : 'Optional. If ticked, they can only do the workflow steps of these departments. Leave empty for crews that do any job.'));
 
 function toggle(set: Set<string>, value: string, on: boolean) {
   if (on) set.add(value); else set.delete(value);
 }
 
-// A role sets the permissions it normally has; they can be changed after. A contractor needs a contractor company.
-watch(() => form.role, (role) => {
-  form.scopes = new Set(ROLES[role]?.scopes ?? props.scopes);
-  if (role === 'contractor' && props.orgs.find((o) => o.id === form.orgId)?.kind !== 'contractor') {
-    const c = props.orgs.find((o) => o.kind === 'contractor');
-    if (c) form.orgId = c.id;
-  }
-});
+// The role sets the permissions it normally has; they can be changed after.
+watch(() => form.role, (role, old) => { if (old !== undefined) form.scopes = new Set(ROLES[role]?.scopes ?? props.scopes); });
 
 async function save() {
   error.value = '';
@@ -45,13 +64,10 @@ async function save() {
     name: form.name.trim(),
     role: form.role,
     orgId: form.orgId || null,
-    departments: [...form.departments],
+    departments: showDepartments.value ? [...form.departments] : [],
     scopes: [...form.scopes],
   };
-  if (body.role === 'contractor' && props.orgs.find((o) => o.id === body.orgId)?.kind !== 'contractor') {
-    error.value = 'A contractor must belong to a contractor company. Add the company first under Companies.';
-    return;
-  }
+  if (body.role === 'department_lead' && !body.departments.length) { error.value = 'Pick the departments this lead runs.'; return; }
   try {
     if (p) {
       await api.patch('/clients/{id}', { path: { id: p.id }, body });
@@ -70,24 +86,25 @@ async function save() {
   <AppDialog id="person-dialog" class="setup-dialog" open :title="p ? `Edit ${p.name}` : 'Add person'" @close="emit('cancel')">
     <form id="person-form" @submit.prevent="save">
       <label>Name <input v-model="form.name" name="name" required></label>
-      <div class="form-row">
-        <label>Role <select v-model="form.role" name="role"><option v-for="(r, k) in ROLES" :key="k" :value="k">{{ r.label }}</option></select></label>
-        <label>Company
-          <select v-model="form.orgId" name="orgId">
-            <option value="">— none —</option>
-            <option v-for="o in orgs" :key="o.id" :value="o.id">{{ o.name }}{{ o.kind === 'contractor' ? ' (contractor)' : '' }}</option>
-          </select>
-        </label>
-      </div>
-      <p id="role-help" class="muted small">{{ roleHelp }}</p>
-      <fieldset>
+      <label>Works for
+        <select v-model="form.orgId" name="orgId" required>
+          <option v-for="o in orgs" :key="o.id" :value="o.id">{{ o.name }}{{ o.kind === 'contractor' ? ' (contractor)' : '' }}</option>
+        </select>
+      </label>
+      <p v-if="contractorCo" class="muted small">People from a contractor company do field work and see only the jobs given to their company.</p>
+      <label>What they do
+        <select v-model="work" name="work"><option v-for="w in workChoices" :key="w.key" :value="w.key">{{ w.label }}</option></select>
+      </label>
+      <p id="role-help" class="muted small">{{ workHelp }}</p>
+      <fieldset v-if="showDepartments">
         <legend>Departments</legend>
+        <p class="muted small">{{ deptHelp }}</p>
         <div id="person-depts" class="checks">
           <label v-for="d in departments" :key="d.key"><input type="checkbox" :value="d.key" :checked="form.departments.has(d.key)" @change="toggle(form.departments, d.key, ($event.target as HTMLInputElement).checked)">{{ d.name }}</label>
         </div>
       </fieldset>
       <details id="scopes-box">
-        <summary>Permissions (set from the role; change only if needed)</summary>
+        <summary>Permissions (advanced)</summary>
         <div id="person-scopes" class="checks">
           <label v-for="s in scopes" :key="s" :title="s"><input type="checkbox" :value="s" :checked="form.scopes.has(s)" @change="toggle(form.scopes, s, ($event.target as HTMLInputElement).checked)">{{ s }}</label>
         </div>

@@ -12,6 +12,12 @@ const box = ref<HTMLElement | null>(null);
 let map: LMap | null = null;
 let markers: LayerGroup | null = null;
 let fitted = false;
+const expanded = ref(localStorage.getItem('fieldline.board.mapExpanded') === '1');
+function toggleSize() {
+  expanded.value = !expanded.value;
+  localStorage.setItem('fieldline.board.mapExpanded', expanded.value ? '1' : '0');
+  nextTick(() => map?.invalidateSize());
+}
 
 const matches = (job: { number: string; title: string }) => !props.q
   || job.number.toLowerCase().includes(props.q.toLowerCase()) || job.title.toLowerCase().includes(props.q.toLowerCase());
@@ -57,8 +63,9 @@ watch(themePref, () => nextTick(draw));
 </script>
 
 <template>
-  <section class="map-wrap" aria-label="Map">
+  <section class="map-wrap" :class="{ expanded }" aria-label="Map">
     <div id="map" ref="box" />
+    <button class="map-size small" type="button" :aria-pressed="expanded" @click="toggleSize">{{ expanded ? 'Show schedule' : 'Expand map' }}</button>
     <div class="legend">
       <span><i class="dot p-emergency" />Emergency</span>
       <span><i class="dot p-high" />High</span>

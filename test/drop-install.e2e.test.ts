@@ -70,14 +70,24 @@ describe('drop install, end to end', () => {
     expect((await reader.req('GET', `/jobs/${jobId}`)).json().assignedOrgId).toBe(utility);
   });
 
-  it('scheduling is blocked until the date and window are set', async () => {
-    const blocked = await transition(dispatcher, 'schedule');
-    expect(blocked.statusCode).toBe(409);
-    expect(blocked.json()).toMatchObject({ code: 'guard_failed', details: { failures: [{ guard: 'requiredFields' }] } });
-
+  it('scheduling needs no extra date: the booking is the schedule', async () => {
+    // Without `advance` a booking leaves the job where it is; the step itself needs only the location and a booking.
+    expect((await reader.req('GET', `/jobs/${jobId}`)).json().stage.key).toBe('received');
     const ok = await transition(dispatcher, 'schedule', { scheduled_date: '2026-12-14', appointment_window: 'am' });
     expect(ok.statusCode).toBe(200);
     expect(ok.json()).toMatchObject({ stage: { key: 'scheduled' }, customData: { scheduled_date: '2026-12-14' } });
+  });
+
+  it('a booking with advance runs the onBooking step by itself', async () => {
+    const admin = await caller(env, 'admin');
+    const utility = (await admin.req('GET', '/orgs')).json().items.find((o: { key: string }) => o.key === 'utility').id;
+    const other = await bss.req('POST', '/jobs', { jobType: 'drop_install', title: 'Drop install - 14 Oak Street', location: point(-97.74, 30.27) });
+    expect(other.statusCode).toBe(201);
+    const crewId = await makeCrew(env, admin, 'fo-crew-8', utility, []);
+    const booked = await dispatcher.req('POST', `/jobs/${other.json().id}/assignments`, { crewId, ...slot(72, 2), advance: true });
+    expect(booked.statusCode).toBe(201);
+    expect(booked.json().transitioned).toBe('Schedule install');
+    expect((await reader.req('GET', `/jobs/${other.json().id}`)).json().stage.key).toBe('scheduled');
   });
 
   it('custom data is validated against the job type schema', async () => {

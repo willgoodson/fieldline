@@ -202,13 +202,13 @@ func TestGuardEvaluationListsEveryFailingGuard(t *testing.T) {
 	for _, f := range r.Failures {
 		guards = append(guards, f.Guard)
 	}
-	wantGuards := []string{"requiredFields", "hasLocation", "hasAssignment"}
+	// The booking is the schedule: the step checks the location and the booking, not a separate date.
+	wantGuards := []string{"hasLocation", "hasAssignment"}
 	if !reflect.DeepEqual(guards, wantGuards) {
 		t.Fatalf("guards = %v, want %v", guards, wantGuards)
 	}
-	wantDetails := map[string]any{"missing": []string{"scheduled_date", "appointment_window"}}
-	if !reflect.DeepEqual(r.Failures[0].Details, wantDetails) {
-		t.Fatalf("details = %+v, want %+v", r.Failures[0].Details, wantDetails)
+	if !schedule.OnBooking {
+		t.Fatal("schedule should run by itself on booking")
 	}
 
 	okRes := EvaluateTransition(schedule, testCtx(func(c *GuardContext) {

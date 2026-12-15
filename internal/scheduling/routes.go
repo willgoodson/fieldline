@@ -1,6 +1,7 @@
 package scheduling
 
 import (
+	"github.com/willgoodson/fieldline/internal/jobs"
 	"net/http"
 
 	"github.com/willgoodson/fieldline/internal/app"
@@ -141,8 +142,13 @@ func Register(rt *httpx.Router, a *app.App) {
 		if err != nil {
 			return err
 		}
+		// The booking stands even if the workflow step after it cannot run; the job then stays where it was.
+		moved := ""
+		if in.Advance {
+			moved, _ = jobs.RunBookingTransition(r.Context(), svcCtx(r), r.PathValue("id"))
+		}
 		httpx.SetETag(w, a.Version)
-		return httpx.JSON(w, http.StatusCreated, Result{Assignment: ViewOfAssignment(a), Conflicts: conflicts})
+		return httpx.JSON(w, http.StatusCreated, Result{Assignment: ViewOfAssignment(a), Conflicts: conflicts, Transitioned: moved})
 	}, write)
 
 	rt.Get("/assignments/{id}", func(w http.ResponseWriter, r *http.Request) error {

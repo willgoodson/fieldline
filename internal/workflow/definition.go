@@ -141,6 +141,9 @@ type Transition struct {
 	Guards      []Guard  `json:"guards,omitempty"`
 	Actions     []Action `json:"actions,omitempty"`
 	Description *string  `json:"description,omitempty"`
+	// OnBooking runs the transition by itself when a crew is booked on the job and its guards pass, so booking a crew
+	// and "scheduling" the job are one action.
+	OnBooking bool `json:"onBooking,omitempty"`
 }
 
 // Definition is a workflow version's state machine.
@@ -450,7 +453,7 @@ func buildShape() *schema {
 	transition := obj(
 		req("key", sKey), req("name", sName), req("from", arr(sName, 1)), req("to", sKey),
 		opt("roles", arr(sRole, 1)), opt("guards", &schema{kind: kArray, items: guards}),
-		opt("actions", &schema{kind: kArray, items: actions}), opt("description", sString),
+		opt("actions", &schema{kind: kArray, items: actions}), opt("description", sString), opt("onBooking", sBool),
 	)
 	return obj(
 		req("initialStage", sKey), req("stages", arr(stage, 2)), req("transitions", arr(transition, 1)),

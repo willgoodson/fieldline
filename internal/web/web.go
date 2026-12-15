@@ -23,7 +23,7 @@ import (
 // APIPrefixes are first path segments the API uses. A page folder with one of these names would shadow API routes
 // (its asset URLs would hit them), so the server refuses to start.
 var APIPrefixes = []string{"action-targets", "assignments", "attachments", "clients", "comments", "crews", "departments", "events", "exports",
-	"form-submissions", "form-templates", "health", "integrations", "jobs", "job-types", "me", "oauth", "openapi.json", "orgs", "ready", "reports",
+	"form-submissions", "form-templates", "geocode", "health", "integrations", "jobs", "job-types", "me", "oauth", "openapi.json", "orgs", "ready", "reports",
 	"schedule", "scopes", "sessions", "setup", "sync", "tasks", "usage", "usage-codes", "webhooks", "workflows"}
 
 //go:embed all:dist

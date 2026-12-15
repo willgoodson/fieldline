@@ -15,7 +15,7 @@ type JobTypeRow = { key: string; name: string; active: boolean; customFieldSchem
 const props = defineProps<{ open: boolean; queue: QueueJob[]; items: ScheduleItem[] }>();
 const emit = defineEmits<{ close: []; created: [jobId: string] }>();
 
-const HINT = "Click the map to place the job (needed for routing and the field app's directions).";
+const HINT = "Pick an address suggestion, or click the map (the address fills in) to place the job (needed for routing and the field app's directions).";
 const types = ref<JobTypeRow[]>([]);
 const jobType = ref('');
 const priority = ref('');
@@ -24,6 +24,7 @@ const description = ref('');
 const line1 = ref('');
 const city = ref('');
 const state = ref('');
+const zip = ref('');
 const raws = ref<RawValues>({});
 const point = ref<{ type: 'Point'; coordinates: [number, number] } | null>(null);
 const hint = ref(HINT);
@@ -38,6 +39,81 @@ const specs = computed(() => {
   return fieldsFromSchema((jt?.customFieldSchema ?? {}) as JsonSchema).map((f) => ({ ...f, required: false }));
 });
 watch(specs, (s) => { raws.value = Object.fromEntries(s.map((f) => [f.name, rawFrom(f, undefined)])); }, { immediate: true });
+
+// Address suggestions come from the server (GET /geocode: US Census for exact house numbers, then OpenStreetMap),
+// favouring the area the map shows. Picking one fills the address and drops the pin. Dropping or moving the pin by
+// hand looks the address up the other way (GET /geocode/reverse).
+type Suggestion = { label: string; line1: string; city: string; state: string; zip: string; lat: number; lon: number; exact: boolean };
+const suggestions = ref<Suggestion[]>([]);
+const active = ref(-1);
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+let searchSeq = 0;
+
+function onAddressInput() {
+  clearTimeout(searchTimer);
+  if (line1.value.trim().length < 3) { suggestions.value = []; return; }
+  const q = [line1.value, city.value, state.value, zip.value].map((v) => v.trim()).filter(Boolean).join(', ');
+  searchTimer = setTimeout(() => search(q), 300);
+}
+
+async function search(q: string) {
+  const seq = ++searchSeq;
+  const c = map?.getCenter();
+  try {
+    const { data } = await api.get('/geocode', { query: { q, ...(c ? { lat: c.lat, lon: c.lng } : {}) } });
+    if (seq !== searchSeq) return;
+    suggestions.value = data.items;
+    active.value = -1;
+  } catch { if (seq === searchSeq) suggestions.value = []; }
+}
+
+let reverseSeq = 0;
+async function reverse(lat: number, lon: number) {
+  const seq = ++reverseSeq;
+  try {
+    const { data } = await api.get('/geocode/reverse', { query: { lat, lon } });
+    if (seq !== reverseSeq || !data.item) return;
+    line1.value = data.item.line1; city.value = data.item.city; state.value = data.item.state; zip.value = data.item.zip;
+    hint.value = `Pinned near ${data.item.label}${data.item.exact ? '' : ' (street only: check the house number)'}. Click again to move it.`;
+  } catch { /* keep what was typed */ }
+}
+
+function putMarker(lat: number, lon: number) {
+  point.value = { type: 'Point', coordinates: [Number(lon.toFixed(6)), Number(lat.toFixed(6))] };
+  if (!map) return;
+  const at = L.latLng(lat, lon);
+  if (marker) { marker.setLatLng(at); return; }
+  marker = L.marker(at, { draggable: true }).addTo(map);
+  marker.on('dragend', () => { const p = marker!.getLatLng(); setPinByHand(p.lat, p.lng); });
+}
+
+function placePin(lat: number, lon: number, note: string) {
+  putMarker(lat, lon);
+  map?.setView(L.latLng(lat, lon), 17);
+  hint.value = note;
+}
+
+function setPinByHand(lat: number, lon: number) {
+  putMarker(lat, lon);
+  hint.value = `Pinned at ${lat.toFixed(5)}, ${lon.toFixed(5)}. Looking up the address…`;
+  void reverse(lat, lon);
+}
+
+function pick(s: Suggestion) {
+  line1.value = s.line1; city.value = s.city; state.value = s.state; zip.value = s.zip;
+  reverseSeq++; // a pick wins over a lookup still on its way
+  suggestions.value = [];
+  placePin(s.lat, s.lon, `Pinned at ${s.label}${s.exact ? '' : ' (street only: place the pin on the house)'}. Click the map to adjust.`);
+}
+
+function onStreetKey(e: KeyboardEvent) {
+  if (!suggestions.value.length) return;
+  if (e.key === 'ArrowDown') { e.preventDefault(); active.value = (active.value + 1) % suggestions.value.length; }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); active.value = (active.value - 1 + suggestions.value.length) % suggestions.value.length; }
+  else if (e.key === 'Enter' && active.value >= 0) { e.preventDefault(); pick(suggestions.value[active.value]!); }
+  else if (e.key === 'Escape') { e.stopPropagation(); suggestions.value = []; }
+}
+const closeSuggestions = () => setTimeout(() => { suggestions.value = []; }, 150);
 
 function initMap() {
   map?.remove();
@@ -55,17 +131,13 @@ function initMap() {
     else if (pts.length) m.setView(pts[0]!, 12);
     else m.setView([39.5, -98.35], 4);
   }, 30);
-  m.on('click', (e) => {
-    point.value = { type: 'Point', coordinates: [Number(e.latlng.lng.toFixed(6)), Number(e.latlng.lat.toFixed(6))] };
-    if (marker) marker.setLatLng(e.latlng); else marker = L.marker(e.latlng).addTo(m);
-    hint.value = `Pinned at ${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}. Click again to move it.`;
-  });
+  m.on('click', (e) => setPinByHand(e.latlng.lat, e.latlng.lng));
 }
 
 watch(() => props.open, async (open) => {
   if (!open) { map?.remove(); map = null; marker = null; return; }
-  title.value = ''; description.value = ''; line1.value = ''; city.value = ''; state.value = ''; priority.value = '';
-  point.value = null; hint.value = HINT; error.value = '';
+  title.value = ''; description.value = ''; line1.value = ''; city.value = ''; state.value = ''; zip.value = ''; priority.value = '';
+  point.value = null; hint.value = HINT; error.value = ''; suggestions.value = [];
   try {
     types.value = (await api.get('/job-types')).data.items.filter((t) => t.active) as JobTypeRow[];
   } catch (err) {
@@ -83,7 +155,7 @@ onBeforeUnmount(() => map?.remove());
 async function submit() {
   let customData: Record<string, unknown>;
   try { customData = collectValues(specs.value, raws.value); } catch (err) { error.value = (err as Error).message; return; }
-  const address = Object.fromEntries(Object.entries({ line1: line1.value, city: city.value, state: state.value }).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
+  const address = Object.fromEntries(Object.entries({ line1: line1.value, city: city.value, state: state.value, postcode: zip.value }).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
   busy.value = true;
   try {
     const { data: job } = await api.post('/jobs', {
@@ -117,9 +189,15 @@ async function submit() {
       <label>Title <input v-model="title" name="title" required maxlength="300" placeholder="e.g. Fiber cut at 5th &amp; Lamar"></label>
       <label>Notes <textarea v-model="description" name="description" rows="2" placeholder="What the caller said, access notes…" /></label>
       <div class="form-row">
-        <label>Street <input v-model="line1" name="line1"></label>
-        <label>City <input v-model="city" name="city"></label>
-        <label>State <input v-model="state" name="state" maxlength="20"></label>
+        <label class="addr-field">Street
+          <input v-model="line1" name="line1" autocomplete="off" placeholder="Start typing an address" role="combobox" :aria-expanded="suggestions.length > 0" aria-controls="addr-suggest" @input="onAddressInput" @keydown="onStreetKey" @blur="closeSuggestions">
+          <ul v-if="suggestions.length" id="addr-suggest" class="addr-suggest" role="listbox">
+            <li v-for="(s, i) in suggestions" :key="i" role="option" :class="{ active: i === active }" :aria-selected="i === active" @mousedown.prevent="pick(s)">{{ s.label }}</li>
+          </ul>
+        </label>
+        <label>City <input v-model="city" name="city" @input="onAddressInput"></label>
+        <label>State <input v-model="state" name="state" maxlength="20" @input="onAddressInput"></label>
+        <label>ZIP <input v-model="zip" name="zip" maxlength="10" inputmode="numeric" @input="onAddressInput"></label>
       </div>
       <div class="pick-map-wrap">
         <span id="pick-hint" class="muted small">{{ hint }}</span>

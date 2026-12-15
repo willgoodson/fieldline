@@ -4,6 +4,14 @@ Page: `/people/`. It needs the `admin:config` permission. Managing people also n
 
 The tabs are **People**, **Crews**, **Departments** and **Companies**. Each shows a count.
 
+How they fit together:
+
+- **Company:** who a person or crew works for, your own company or a contractor company. Contractor people and crews see only the jobs given to their company.
+- **Crew:** a team that gets booked on jobs. Field people join a crew and see the crew's jobs in the field app.
+- **Department:** a part of the office that owns workflow steps (scheduling, QA, billing). Department leads run their departments' jobs. Field people usually need no department.
+
+A contractor's technician is still a field technician: add them with **Works for** set to the contractor company and **What they do** set to **Field work**.
+
 ## Add a company
 
 Companies come first. Contractors must belong to a contractor company.
@@ -32,10 +40,12 @@ Departments own workflow stages and tasks.
 1. Open the **People** tab.
 2. Select **Add person…**.
 3. Enter the **Name**.
-4. Pick the **Role** and **Company**. See [Admin tasks](admin-tasks.md) for the roles.
-5. Tick the **Departments** the person works in.
-6. Optional: open **Permissions** to change what the role sets by default.
-7. Select **Add person**.
+4. Pick who they **Work for**: your company or a contractor company.
+5. Pick **What they do**. Contractor people can only do field work.
+6. For a **Department lead**, tick the departments they run. For in-house field work, departments are optional and limit which workflow steps they can do.
+7. Optional: open **Permissions (advanced)** to change what the role sets by default.
+8. Select **Add person**.
+9. For field work, open **Crews** and add the person to their crew.
 
 The **Sign-in details** dialog shows a Client ID and a secret once. Select **Copy both**, then **Close**. People normally sign in with a password or a code instead. See below.
 

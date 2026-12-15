@@ -5,6 +5,7 @@ import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue
 import { api } from '@/shared/api';
 import { useMe } from '@/shared/app';
 import NotesThread from '@/shared/components/NotesThread.vue';
+import TabBar, { type TabItem } from '@/shared/components/TabBar.vue';
 import type { Attachment, FormSubmission } from '@/shared/evidence';
 import { cap, humanize, relTime } from '@/shared/format';
 import type { JsonSchema } from '@/shared/fields';
@@ -27,7 +28,7 @@ import TasksSection from './sections/TasksSection.vue';
 import UsageSection from './sections/UsageSection.vue';
 import SlaChip from './SlaChip.vue';
 import { abilities, type Assignment, type FullJob, type Job, type JobEvent, type JobListItem, type UsageEntry } from './util';
-import WorkOrderPrint from './WorkOrderPrint.vue';
+import WorkOrderPrint, { type PrintNote } from './WorkOrderPrint.vue';
 
 const props = defineProps<{ id: string }>();
 const emit = defineEmits<{ back: [] }>();
@@ -98,12 +99,57 @@ watch(() => props.id, () => load(true), { immediate: true });
 const reload = () => load(false);
 onBeforeUnmount(() => { token++; });
 
+// The page shows one section at a time under the next steps; bookings and holds stay beside it.
+const tab = ref('overview');
+watch(() => props.id, () => { tab.value = 'overview'; });
+const tabs = computed<TabItem[]>(() => {
+  const d = data.value;
+  const n = (v: unknown[] | null | undefined) => (v && v.length ? String(v.length) : undefined);
+  const openTasks = d?.job.tasks.filter((t) => t.status === 'open' || t.status === 'in_progress');
+  return [
+    { key: 'overview', label: 'Overview' },
+    { key: 'tasks', label: 'Tasks', count: openTasks?.length ? `${openTasks.length} open` : undefined },
+    { key: 'notes', label: 'Notes' },
+    { key: 'files', label: 'Photos & forms', count: n([...(d?.attachments ?? []), ...(d?.forms ?? [])]) },
+    { key: 'usage', label: 'Time & materials', count: n(d?.usage) },
+    { key: 'links', label: 'Related', count: n([...(d?.children ?? []), ...(d?.parent ? [d.parent] : [])]) },
+    { key: 'history', label: 'History' },
+  ];
+});
+
 const can = computed(() => (data.value ? abilities(me, data.value.job) : null));
 const schema = computed(() => (data.value?.jt?.customFieldSchema ?? {}) as JsonSchema);
 const typeName = computed(() => data.value?.jt?.name ?? cap(humanize(data.value?.job.jobType)));
 const closed = computed(() => !!data.value && !['open', 'active'].includes(data.value.job.stage.category));
 
-const print = () => window.print();
+// Print takes a fresh copy of the job, its tasks and its notes, so the paper shows the job as it is right now.
+const printNotes = ref<PrintNote[]>([]);
+const printedAt = ref(new Date().toISOString());
+const printing = ref(false);
+async function loadNotes(id: string): Promise<PrintNote[]> {
+  const all: PrintNote[] = [];
+  let after: string | null = null;
+  for (let i = 0; i < 20; i++) {
+    const res: { data: { items: unknown[]; nextAfter: string | null } } = await api.get('/jobs/{id}/comments', { path: { id }, query: after ? { after } : {} });
+    const page: { items: unknown[]; nextAfter: string | null } = res.data;
+    all.push(...(page.items as PrintNote[]));
+    after = page.nextAfter ?? null;
+    if (!after) break;
+  }
+  return all;
+}
+async function print() {
+  printing.value = true;
+  try {
+    await load(false);
+    printNotes.value = await loadNotes(props.id);
+  } catch (err) {
+    toast(`Printing what is on screen: ${describeError(err)}`, 'warn');
+  } finally { printing.value = false; }
+  printedAt.value = new Date().toISOString();
+  await nextTick();
+  window.print();
+}
 
 async function copyLink() {
   const url = `${location.origin}/workorders/#job=${encodeURIComponent(props.id)}`;
@@ -141,7 +187,7 @@ async function copyLink() {
           </div>
           <div class="job-head-actions">
             <button type="button" @click="copyLink">Copy link</button>
-            <button type="button" @click="print">Print work order</button>
+            <button type="button" :disabled="printing" @click="print">{{ printing ? 'Preparing…' : 'Print work order' }}</button>
             <a class="button-link" :href="`/board/?job=${encodeURIComponent(data.job.id)}`">Open on the board</a>
           </div>
         </div>
@@ -150,25 +196,29 @@ async function copyLink() {
       <div class="job-grid">
         <div class="job-main">
           <StepsSection :job="data.job" :can="can" :schema="schema" @changed="reload" />
-          <section id="project-view" />
-          <JobSection :job="data.job" :can="can" @changed="reload" />
-          <DetailsSection :job="data.job" :jt="data.jt" :can="can" @changed="reload" />
-          <TasksSection :job="data.job" :can="can" @changed="reload" />
-          <EvidenceSection :job-id="data.job.id" :job-type="data.job.jobType" :attachments="data.attachments" :forms="data.forms" :can="can" :closed="data.job.stage.category === 'cancelled'" @changed="reload" />
-          <UsageSection :job-id="data.job.id" :usage="data.usage" :can="can" :closed="data.job.stage.category === 'cancelled'" @changed="reload" />
-          <section class="card-section notes-section" aria-label="Notes"><NotesThread :job-id="data.job.id" :me="me" /></section>
-          <HistorySection :events="data.history" />
+          <TabBar v-model="tab" :tabs="tabs" label="Job sections" />
+          <template v-if="tab === 'overview'">
+            <JobSection :job="data.job" :can="can" @changed="reload" />
+            <ContactSection :contact="data.job.siteContact" />
+            <DetailsSection :job="data.job" :jt="data.jt" :can="can" @changed="reload" />
+          </template>
+          <TasksSection v-else-if="tab === 'tasks'" :job="data.job" :can="can" @changed="reload" />
+          <EvidenceSection v-else-if="tab === 'files'" :job-id="data.job.id" :job-type="data.job.jobType" :attachments="data.attachments" :forms="data.forms" :can="can" :closed="data.job.stage.category === 'cancelled'" @changed="reload" />
+          <UsageSection v-else-if="tab === 'usage'" :job-id="data.job.id" :usage="data.usage" :can="can" :closed="data.job.stage.category === 'cancelled'" @changed="reload" />
+          <section v-else-if="tab === 'notes'" class="card-section notes-section" aria-label="Notes"><NotesThread :job-id="data.job.id" :me="me" /></section>
+          <template v-else-if="tab === 'links'">
+            <RelatedSection :job="data.job" :parent="data.parent" :children="data.children" :can="can" @changed="reload" />
+            <DependenciesSection :job="data.job" :can="can" />
+            <RefsSection :job="data.job" :can="can" @changed="reload" />
+          </template>
+          <HistorySection v-else-if="tab === 'history'" :events="data.history" />
         </div>
         <aside class="job-side">
-          <HoldsSection :job="data.job" :can="can" @changed="reload" />
           <BookingsSection :job-id="data.job.id" :assignments="data.assignments" :can="can" @changed="reload" />
-          <ContactSection :contact="data.job.siteContact" />
-          <RefsSection :job="data.job" :can="can" @changed="reload" />
-          <RelatedSection :job="data.job" :parent="data.parent" :children="data.children" :can="can" @changed="reload" />
-          <DependenciesSection :job="data.job" :can="can" />
+          <HoldsSection :job="data.job" :can="can" @changed="reload" />
         </aside>
       </div>
-      <WorkOrderPrint :job="data.job" :jt="data.jt" :assignments="data.assignments" />
+      <WorkOrderPrint :job="data.job" :jt="data.jt" :assignments="data.assignments" :notes="printNotes" :printed-at="printedAt" />
     </template>
   </main>
 </template>

@@ -97,6 +97,8 @@ type Conflict struct {
 type Result struct {
 	Assignment AssignmentView `json:"assignment"`
 	Conflicts  []Conflict     `json:"conflicts"`
+	// Transitioned names the workflow step the booking ran by itself (a transition marked onBooking), if any.
+	Transitioned string `json:"transitioned,omitempty"`
 }
 
 // findConflicts lists other active bookings of the same crew that overlap the window (double-booking is a warning,
@@ -166,6 +168,8 @@ type CreateAssignmentInput struct {
 	Notes            *string `json:"notes"`
 	// ReassignOrg allows booking a crew from a different org than the job is assigned to (reassigns the job).
 	ReassignOrg bool `json:"reassignOrg"`
+	// Advance runs the job's onBooking workflow step after booking (the pages always ask for it).
+	Advance bool `json:"advance"`
 }
 
 func moveJobToOrg(ctx context.Context, c Ctx, tx pgx.Tx, job *jobs.Row, orgID string) error {

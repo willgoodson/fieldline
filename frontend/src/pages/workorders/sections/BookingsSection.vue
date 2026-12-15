@@ -30,11 +30,9 @@ async function edit(a: Assignment) {
   const v = await askFields(`Change ${crewName(a.crewId)}'s booking`, [
     { name: 'windowStart', label: 'Starts', type: 'datetime', required: true },
     { name: 'windowEnd', label: 'Ends', type: 'datetime', required: true },
-    { name: 'notes', label: 'Notes for the crew', type: 'textarea', required: false },
-  ], { initial: { windowStart: a.windowStart, windowEnd: a.windowEnd, notes: a.notes ?? '' }, okLabel: 'Save booking' });
+  ], { initial: { windowStart: a.windowStart, windowEnd: a.windowEnd }, okLabel: 'Save booking' });
   if (!v) return;
-  const notes = typeof v.notes === 'string' && v.notes.trim() ? v.notes.trim() : null;
-  await patch(a, { windowStart: v.windowStart, windowEnd: v.windowEnd, notes }, 'Booking saved');
+  await patch(a, { windowStart: v.windowStart, windowEnd: v.windowEnd }, 'Booking saved');
 }
 
 async function cancel(a: Assignment) {

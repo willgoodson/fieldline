@@ -40,20 +40,24 @@ async function save() {
   <AppDialog id="crew-dialog" class="setup-dialog" open :title="c ? `Edit ${c.name}` : 'Add crew'" @close="emit('cancel')">
     <form id="crew-form" @submit.prevent="save">
       <label>Name <input v-model="form.name" name="name" required placeholder="e.g. Splice crew 3" @input="onName"></label>
-      <label>Key <input v-model="form.key" name="key" required pattern="^[a-z][a-z0-9_\-]*$" :readonly="!!c" @input="markKey"></label>
+      <p class="muted small">A crew is a team that gets booked on jobs together. After adding it, add its field people to it.</p>
       <div class="form-row">
-        <label>Company
+        <label>Company (yours or a contractor)
           <select v-model="form.orgId" name="orgId" required :disabled="!!c">
             <option v-for="o in orgs" :key="o.id" :value="o.id">{{ o.name }}</option>
           </select>
         </label>
-        <label>Department
+        <label>Usual department (optional)
           <select v-model="form.department" name="department">
             <option value="">— none —</option>
             <option v-for="d in departments" :key="d.key" :value="d.key">{{ d.name }}</option>
           </select>
         </label>
       </div>
+      <details>
+        <summary class="small">Advanced</summary>
+        <label>Key <input v-model="form.key" name="key" required pattern="^[a-z][a-z0-9_\-]*$" :readonly="!!c" @input="markKey"></label>
+      </details>
       <p id="crew-error" class="error" role="alert">{{ error }}</p>
       <menu>
         <button type="button" @click="emit('cancel')">Cancel</button>

@@ -782,6 +782,43 @@ func DescribeTransitions(ctx context.Context, c Ctx, jobID string) (*Transitions
 	return &Transitions{JobVersion: job.Version, Stage: job.Stage, Transitions: ts}, nil
 }
 
+// RunBookingTransition runs the first transition out of the job's stage that is marked onBooking and whose guards
+// pass. It reports the transition's name, or "" when none applied. Called after a crew is booked.
+func RunBookingTransition(ctx context.Context, c Ctx, jobID string) (string, error) {
+	job, err := FetchJob(ctx, c.DB, jobID, c.Principal)
+	if err != nil {
+		return "", err
+	}
+	wf, err := workflow.GetByID(ctx, c.DB, job.WorkflowID)
+	if err != nil {
+		return "", err
+	}
+	def, err := wf.Def()
+	if err != nil {
+		return "", err
+	}
+	gc, err := GuardContext(ctx, c.DB, job, c.Principal, job.CustomDataMap(), nil)
+	if err != nil {
+		return "", err
+	}
+	evals, err := workflow.AvailableTransitions(def, gc)
+	if err != nil {
+		return "", err
+	}
+	for _, e := range evals {
+		t, err := workflow.FindTransition(def, job.Stage, e.Key)
+		if err != nil || !t.OnBooking || !e.Allowed {
+			continue
+		}
+		v := job.Version
+		if _, err := TransitionJob(ctx, c, jobID, TransitionInput{Transition: e.Key}, &v); err != nil {
+			return "", err
+		}
+		return e.Name, nil
+	}
+	return "", nil
+}
+
 // TransitionJob moves a job through its workflow: guards are evaluated server-side, input is merged into custom
 // data first, then the stage changes and the transition's actions run.
 func TransitionJob(ctx context.Context, c Ctx, jobID string, req TransitionInput, expected *int) (*Row, error) {

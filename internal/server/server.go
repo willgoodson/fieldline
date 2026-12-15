@@ -13,6 +13,7 @@ import (
 	"github.com/willgoodson/fieldline/internal/comments"
 	"github.com/willgoodson/fieldline/internal/events"
 	"github.com/willgoodson/fieldline/internal/forms"
+	"github.com/willgoodson/fieldline/internal/geocode"
 	"github.com/willgoodson/fieldline/internal/httpx"
 	"github.com/willgoodson/fieldline/internal/integrations"
 	"github.com/willgoodson/fieldline/internal/jobs"
@@ -41,6 +42,7 @@ func Handler(a *app.App) (http.Handler, error) {
 	registerPlatform(rt, a)
 	authSvc.Register(rt)
 	setup.Register(rt, a)
+	geocode.Register(rt, a)
 	events.Register(rt, a)
 	jobs.Register(rt, a)
 	admin.Register(rt, a)

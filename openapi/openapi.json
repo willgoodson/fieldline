@@ -14811,7 +14811,7 @@
                                             "title": {
                                               "type": "string",
                                               "minLength": 1,
-                                              "description": "Prefixed to the parent title: \"<title> – <parent title>\""
+                                              "description": "Prefixed to the parent title: \"<title> \u2013 <parent title>\""
                                             },
                                             "dependsOn": {
                                               "type": "array",
@@ -14862,6 +14862,10 @@
                             },
                             "description": {
                               "type": "string"
+                            },
+                            "onBooking": {
+                              "type": "boolean",
+                              "description": "Run this transition by itself when a crew is booked on the job and its guards pass."
                             }
                           },
                           "additionalProperties": false
@@ -15091,7 +15095,7 @@
                                       "title": {
                                         "type": "string",
                                         "minLength": 1,
-                                        "description": "Prefixed to the parent title: \"<title> – <parent title>\""
+                                        "description": "Prefixed to the parent title: \"<title> \u2013 <parent title>\""
                                       },
                                       "dependsOn": {
                                         "type": "array",
@@ -18596,6 +18600,10 @@
                   },
                   "reassignOrg": {
                     "type": "boolean"
+                  },
+                  "advance": {
+                    "type": "boolean",
+                    "description": "After booking, run the job's workflow step marked onBooking if its checks pass (see `transitioned` in the response)."
                   }
                 }
               }
@@ -18729,6 +18737,10 @@
                         }
                       },
                       "description": "Overlapping bookings of the same crew (warning only)"
+                    },
+                    "transitioned": {
+                      "type": "string",
+                      "description": "The workflow step the booking ran by itself (a transition marked onBooking), if any."
                     }
                   }
                 }
@@ -19146,7 +19158,7 @@
         "tags": [
           "scheduling"
         ],
-        "description": "Crew members may only change `status` (scheduled → en_route → on_site → completed) and `notes`.",
+        "description": "Crew members may only change `status` (scheduled \u2192 en_route \u2192 on_site \u2192 completed) and `notes`.",
         "requestBody": {
           "required": true,
           "content": {
@@ -39611,6 +39623,193 @@
                     }
                   },
                   "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/geocode": {
+      "get": {
+        "summary": "Suggest addresses",
+        "tags": [
+          "geocode"
+        ],
+        "description": "Address suggestions for Create job, in the FIELDLINE_GEOCODE_COUNTRY country (default US). Asks the US Census geocoder (exact house numbers) and Photon (OpenStreetMap); `lat`/`lon` favor results near that point. The text is sent to those services. Needs `jobs:write`.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 300
+            }
+          },
+          {
+            "name": "lat",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "lon",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "label",
+                          "line1",
+                          "city",
+                          "state",
+                          "zip",
+                          "lat",
+                          "lon",
+                          "exact"
+                        ],
+                        "properties": {
+                          "label": {
+                            "type": "string"
+                          },
+                          "line1": {
+                            "type": "string"
+                          },
+                          "city": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string"
+                          },
+                          "zip": {
+                            "type": "string"
+                          },
+                          "lat": {
+                            "type": "number"
+                          },
+                          "lon": {
+                            "type": "number"
+                          },
+                          "exact": {
+                            "type": "boolean",
+                            "description": "The house number itself matched, not just the street."
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/geocode/reverse": {
+      "get": {
+        "summary": "Address at a point",
+        "tags": [
+          "geocode"
+        ],
+        "description": "The address nearest a point, from Photon (OpenStreetMap); `item` is null when nothing is near. Needs `jobs:write`.",
+        "parameters": [
+          {
+            "name": "lat",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "lon",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "item"
+                  ],
+                  "properties": {
+                    "item": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "label",
+                            "line1",
+                            "city",
+                            "state",
+                            "zip",
+                            "lat",
+                            "lon",
+                            "exact"
+                          ],
+                          "properties": {
+                            "label": {
+                              "type": "string"
+                            },
+                            "line1": {
+                              "type": "string"
+                            },
+                            "city": {
+                              "type": "string"
+                            },
+                            "state": {
+                              "type": "string"
+                            },
+                            "zip": {
+                              "type": "string"
+                            },
+                            "lat": {
+                              "type": "number"
+                            },
+                            "lon": {
+                              "type": "number"
+                            },
+                            "exact": {
+                              "type": "boolean",
+                              "description": "The house number itself matched, not just the street."
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
                 }
               }
             }

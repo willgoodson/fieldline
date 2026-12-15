@@ -6,8 +6,8 @@ export const DAY = 86_400_000;
 /** The job summary on a card: a queue job, or the job inside a schedule item (the contract leaves that one open). */
 export interface CardJob {
   id: string; number: string; title: string; priority: string;
-  stage: string | { name: string; slaDueAt?: string | null };
-  onHold?: boolean; jobType?: string;
+  stage: string | { name: string; slaDueAt?: string | null; department?: string | null };
+  onHold?: boolean; openHoldTypes?: string[]; jobType?: string;
   location?: { coordinates?: unknown } | null;
 }
 export type ScheduleItem = Omit<Answer<'/schedule', 'get'>['items'][number], 'job' | 'crew'> & { job: CardJob; crew: { name: string } };
@@ -67,5 +67,19 @@ export function centroid(geom: { coordinates?: unknown } | null | undefined): [n
 }
 
 export const cssVar = (n: string): string => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+/** The stage's department, when the card carries it. */
+export const stageDept = (job: CardJob): string | null => (typeof job.stage === 'object' ? job.stage.department ?? null : null);
+
+/** A workflow step that abandons the job (Cancel, false alarm): shown quietly, never as the main action. */
+export const isCancelStep = (t: { key: string; to?: string }): boolean => /cancel|void|abandon/i.test(`${t.key} ${t.to ?? ''}`);
+
+/** Saved board preferences (per browser). */
+export function pref(key: string, fallback: string): string {
+  try { return localStorage.getItem(`fieldline.board.${key}`) ?? fallback; } catch { return fallback; }
+}
+export function savePref(key: string, value: string): void {
+  try { localStorage.setItem(`fieldline.board.${key}`, value); } catch { /* private mode */ }
+}
 
 export const REVIEWERS = ['admin', 'dispatcher', 'department_lead'];

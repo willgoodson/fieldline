@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The last 15 events on the job. Event payloads differ per type and are not in the contract, hence the loose shape.
+// The last 30 events on the job, newest first. Event payloads differ per type and are not in the contract, hence the loose shape.
 import { computed } from 'vue';
 import type { Answer } from '@/shared/api';
 import { fmtDateTime, humanize } from '@/shared/format';
@@ -11,7 +11,7 @@ interface Data {
   hold?: { type?: string; reason?: string }; actor?: Named;
 }
 const props = defineProps<{ events: Ev[] }>();
-const recent = computed(() => props.events.slice(-15).reverse());
+const recent = computed(() => props.events.slice(-30).reverse());
 const nm = (x: string | Named | undefined) => (typeof x === 'object' ? x?.name : x) ?? '';
 
 function describe(e: Ev): string {
@@ -29,11 +29,11 @@ const who = (e: Ev) => ((e.data ?? {}) as Data).actor?.name ?? 'system';
 </script>
 
 <template>
-  <details class="section history">
-    <summary><h3 style="display: inline">History ({{ events.length }})</h3></summary>
-    <ul v-if="recent.length" class="list">
-      <li v-for="(e, i) in recent" :key="i"><span class="muted small">{{ fmtDateTime(e.time) }} · {{ who(e) }}: </span>{{ describe(e) }}</li>
-    </ul>
-    <p v-else class="empty">No history yet.</p>
-  </details>
+  <section class="section history">
+    <ol v-if="recent.length" class="timeline">
+      <li v-for="(e, i) in recent" :key="i"><span>{{ describe(e) }}</span><span class="muted small">{{ fmtDateTime(e.time) }} · {{ who(e) }}</span></li>
+    </ol>
+    <p v-else class="muted small">No history yet.</p>
+    <p v-if="events.length > recent.length" class="muted small">Showing the latest {{ recent.length }} of {{ events.length }}. The full job page has the rest.</p>
+  </section>
 </template>

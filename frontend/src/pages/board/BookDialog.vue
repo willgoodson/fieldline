@@ -1,15 +1,16 @@
 <script setup lang="ts">
 // Book a crew for a job: crew, day, start and length. A crew from another company asks before the job moves over.
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
+import { cap, humanize } from '@/shared/format';
 import { api } from '@/shared/api';
 import AppDialog from '@/shared/components/AppDialog.vue';
 import { describeError } from '@/shared/problem';
 import { toast } from '@/shared/toast';
 import { confirmOrgMove } from './orgMove';
-import type { CrewRow } from './util';
-import { ymd } from './util';
+import { fmtTime, sameDay, stageDept, ymd, type CardJob, type CrewRow, type ScheduleItem } from './util';
 
-const props = defineProps<{ open: boolean; job: { id: string; number: string; title: string } | null; crews: CrewRow[]; crewId?: string; day: Date }>();
+type BookJob = { id: string; number: string; title: string; stage?: CardJob['stage'] };
+const props = defineProps<{ open: boolean; job: BookJob | null; crews: CrewRow[]; items: ScheduleItem[]; crewId?: string; day: Date }>();
 const emit = defineEmits<{ close: []; booked: [job: { id: string; number: string }, start: Date, conflicts: { jobNumber: string }[] | undefined] }>();
 
 const crewId = ref('');
@@ -20,15 +21,56 @@ const notes = ref('');
 const error = ref('');
 const busy = ref(false);
 
+/** Crews in the job's department come first, as suggestions; the rest follow. */
+const dept = computed(() => (props.job?.stage ? stageDept(props.job as CardJob) : null));
+const suggested = computed(() => props.crews.filter((c) => dept.value && c.department === dept.value));
+const others = computed(() => props.crews.filter((c) => !suggested.value.includes(c)));
+
+/** What the picked crew already has that day, so a double booking is seen before it is made. */
+const dayItems = computed(() => {
+  if (!date.value) return [];
+  const [y, mo, d] = date.value.split('-').map(Number) as [number, number, number];
+  const day = new Date(y, mo - 1, d);
+  return props.items
+    .filter((i) => i.crewId === crewId.value && sameDay(new Date(i.windowStart), day) && i.job.id !== props.job?.id)
+    .sort((a, b) => a.windowStart.localeCompare(b.windowStart));
+});
+const dayText = computed(() => {
+  const list = dayItems.value;
+  if (!list.length) return 'Free all day.';
+  return `Already booked: ${list.map((i) => `${fmtTime(new Date(i.windowStart))}–${fmtTime(new Date(i.windowEnd))}`).join(', ')}.`;
+});
+const clash = computed(() => {
+  if (!date.value || !start.value) return false;
+  const [y, mo, d] = date.value.split('-').map(Number) as [number, number, number];
+  const [h, mi] = start.value.split(':').map(Number) as [number, number];
+  const from = new Date(y, mo - 1, d, h, mi).getTime();
+  const to = from + (Number(hours.value.replace(',', '.')) || 0) * 3_600_000;
+  return dayItems.value.some((i) => new Date(i.windowStart).getTime() < to && new Date(i.windowEnd).getTime() > from);
+});
+/** Start after the crew's last booking that day (8:00 on a free day). */
+function firstFreeStart(): string {
+  const last = dayItems.value.at(-1);
+  if (!last) return '08:00';
+  const end = new Date(last.windowEnd);
+  if (end.getHours() >= 18) return '08:00';
+  return `${String(end.getHours()).padStart(2, '0')}:${String(end.getMinutes()).padStart(2, '0')}`;
+}
+
 watch(() => props.open, (open) => {
   if (!open) return;
-  crewId.value = props.crewId ?? props.crews[0]?.id ?? '';
+  crewId.value = props.crewId ?? suggested.value[0]?.id ?? props.crews[0]?.id ?? '';
   date.value = ymd(props.day);
-  start.value = '08:00';
+  start.value = firstFreeStart();
   hours.value = '3';
   notes.value = '';
   error.value = '';
 });
+// Changing crew or day moves the start past what is already booked, unless it was changed by hand.
+let startTouched = false;
+watch(() => props.open, () => { startTouched = false; });
+const touchStart = () => { startTouched = true; };
+watch([crewId, date], () => { if (props.open && !startTouched) start.value = firstFreeStart(); });
 
 async function submit() {
   const job = props.job;
@@ -36,14 +78,15 @@ async function submit() {
   const [y, mo, d] = date.value.split('-').map(Number) as [number, number, number];
   const [h, mi] = start.value.split(':').map(Number) as [number, number];
   const from = new Date(y, mo - 1, d, h, mi);
-  const to = new Date(from.getTime() + Number(hours.value) * 3_600_000);
+  const hrs = Number(hours.value.replace(',', '.'));
+  const to = new Date(from.getTime() + hrs * 3_600_000);
   busy.value = true;
   try {
     const book = (reassignOrg?: boolean) => api.post('/jobs/{id}/assignments', {
       path: { id: job.id },
       body: {
         crewId: crewId.value, windowStart: from.toISOString(), windowEnd: to.toISOString(),
-        estimatedMinutes: Math.round(Number(hours.value) * 60), advance: true,
+        estimatedMinutes: Math.round(hrs * 60), advance: true,
         ...(reassignOrg ? { reassignOrg: true } : {}),
       },
       headers: { 'idempotency-key': crypto.randomUUID() },
@@ -78,18 +121,29 @@ async function submit() {
 <template>
   <AppDialog id="book-dialog" :open="open" title="Book crew" @close="emit('close')">
     <form id="book-form" @submit.prevent="submit">
-      <p id="book-job" class="muted">{{ job ? `${job.number} · ${job.title}` : '' }}</p>
-      <label>Crew <select v-model="crewId" name="crewId" required><option v-for="c in crews" :key="c.id" :value="c.id">{{ c.name }}</option></select></label>
+      <p v-if="job" id="book-job" class="book-job"><strong>{{ job.title }}</strong> <span class="muted">{{ job.number }}</span></p>
+      <p v-if="!crews.length" class="muted">There are no active crews yet. <a href="/people/#crews">Add crews in People</a>.</p>
+      <label>Crew
+        <select v-model="crewId" name="crewId" required>
+          <optgroup v-if="suggested.length" :label="`${cap(humanize(dept))} crews`"><option v-for="c in suggested" :key="c.id" :value="c.id">{{ c.name }}</option></optgroup>
+          <optgroup v-if="suggested.length" label="Other crews"><option v-for="c in others" :key="c.id" :value="c.id">{{ c.name }}</option></optgroup>
+          <template v-else><option v-for="c in crews" :key="c.id" :value="c.id">{{ c.name }}</option></template>
+        </select>
+      </label>
       <div class="form-row">
         <label>Date <input v-model="date" name="date" type="date" required></label>
-        <label>Start <input v-model="start" name="start" type="time" required></label>
-        <label>Hours <input v-model="hours" name="hours" type="number" min="0.5" max="24" step="0.5" required></label>
+        <label>Start <input v-model="start" name="start" type="time" required @input="touchStart"></label>
+        <label>Hours <input v-model="hours" name="hours" type="text" inputmode="decimal" pattern="([0-9]|1[0-9]|2[0-4])([.,][0-9]+)?" title="Hours, for example 2 or 1.5" required></label>
       </div>
-      <label>Note for the job <textarea v-model="notes" name="notes" rows="2" placeholder="Added to the job's notes, where the crew sees it" /></label>
+      <p id="book-day" class="day-note" :class="{ clash }" aria-live="polite">{{ clash ? 'Overlaps a booking this crew already has. You can still book it.' : dayText }}<template v-if="clash"> {{ dayText }}</template></p>
+      <details class="book-more" :open="!!notes">
+        <summary>Add a note for the crew</summary>
+        <label>Note <textarea v-model="notes" name="notes" rows="2" placeholder="Added to the job's notes, where the crew sees it" /></label>
+      </details>
       <p id="book-error" class="error" role="alert">{{ error }}</p>
       <menu>
         <button type="button" @click="emit('close')">Cancel</button>
-        <button id="book-submit" type="submit" class="primary" :disabled="busy">Book crew</button>
+        <button id="book-submit" type="submit" class="primary" :disabled="busy || !crewId">{{ busy ? 'Booking…' : 'Book crew' }}</button>
       </menu>
     </form>
   </AppDialog>

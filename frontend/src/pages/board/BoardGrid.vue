@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // The crew schedule: one row per crew, one column per day. Cards drop between cells to move a booking.
 import { computed, ref } from 'vue';
-import { addDays, fmtDay, sameDay, ymd, type CrewRow, type ScheduleItem } from './util';
+import { cap, humanize } from '@/shared/format';
+import { addDays, sameDay, ymd, type CrewRow, type ScheduleItem } from './util';
 import JobCard from './JobCard.vue';
 
 const props = defineProps<{ weekStart: Date; crews: CrewRow[]; items: ScheduleItem[]; q: string; selectedJobId: string | null }>();
@@ -23,33 +24,55 @@ function matches(job: { number: string; title: string }): boolean {
   const q = props.q.toLowerCase();
   return job.number.toLowerCase().includes(q) || job.title.toLowerCase().includes(q);
 }
-function itemsFor(crewId: string, d: Date): ScheduleItem[] {
-  return props.items
-    .filter((i) => i.crewId === crewId && sameDay(new Date(i.windowStart), d) && matches(i.job))
-    .sort((a, b) => a.windowStart.localeCompare(b.windowStart));
-}
+/** Bookings per crew and day, worked out once per change rather than once per cell per render. */
+const byCell = computed(() => {
+  const m = new Map<string, ScheduleItem[]>();
+  for (const i of props.items) {
+    if (!matches(i.job)) continue;
+    const k = `${i.crewId}-${ymd(new Date(i.windowStart))}`;
+    if (!m.has(k)) m.set(k, []);
+    m.get(k)!.push(i);
+  }
+  for (const list of m.values()) list.sort((a, b) => a.windowStart.localeCompare(b.windowStart));
+  return m;
+});
+const itemsFor = (crewId: string, d: Date): ScheduleItem[] => byCell.value.get(`${crewId}-${ymd(d)}`) ?? [];
+const weekCount = (crewId: string) => days.value.reduce((n, d) => n + itemsFor(crewId, d).length, 0);
 const isWeekend = (d: Date) => d.getDay() === 0 || d.getDay() === 6;
+const dayName = (d: Date) => d.toLocaleDateString([], { weekday: 'short' });
 </script>
 
 <template>
-  <div id="board" class="board" style="grid-template-columns: 200px repeat(7, minmax(120px, 1fr))">
-    <div class="head">Crew</div>
-    <div v-for="d in days" :key="ymd(d)" class="head" :class="{ today: sameDay(d, today) }">{{ fmtDay(d) }}</div>
-    <div v-if="!crews.length" class="empty-board" style="grid-column: 1 / -1"><span>No active crews yet. <a href="/people/#crews">Add crews in People</a>.</span></div>
+  <div id="board" class="board" style="grid-template-columns: 180px repeat(7, minmax(128px, 1fr))">
+    <div class="head corner">Crew</div>
+    <div v-for="d in days" :key="ymd(d)" class="head" :class="{ today: sameDay(d, today), weekend: isWeekend(d) }" :aria-current="sameDay(d, today) ? 'date' : undefined">
+      <span class="dow">{{ dayName(d) }}</span> <span class="dom">{{ d.getDate() }}</span>
+      <span v-if="sameDay(d, today)" class="today-tag">Today</span>
+    </div>
+    <div v-if="!crews.length" class="empty-board" style="grid-column: 1 / -1">
+      <span>No active crews yet. <a href="/people/#crews">Add crews in People</a>, then book jobs onto their days here.</span>
+    </div>
     <template v-for="crew in crews" :key="crew.id">
       <div class="crew">
-        {{ crew.name }}
-        <span v-if="crew.orgId !== utilityOrgId" class="badge">contractor</span>
-        <small>{{ [crew.department ?? 'any dept', `${crew.members.length} member${crew.members.length === 1 ? '' : 's'}`].join(' · ') }}</small>
+        <span class="crew-name">{{ crew.name }}</span>
+        <small>
+          {{ crew.department ? cap(humanize(crew.department)) : 'Any department' }}
+          <template v-if="crew.orgId !== utilityOrgId"> · <span class="badge">Contractor</span></template>
+        </small>
+        <small>{{ crew.members.length }} {{ crew.members.length === 1 ? 'person' : 'people' }} · {{ weekCount(crew.id) || 'no' }} booking{{ weekCount(crew.id) === 1 ? '' : 's' }}</small>
       </div>
       <div
-        v-for="d in days" :key="`${crew.id}-${ymd(d)}`" class="cell" :class="{ weekend: isWeekend(d), drop: dropKey === `${crew.id}-${ymd(d)}` }"
+        v-for="d in days" :key="`${crew.id}-${ymd(d)}`" class="cell"
+        :class="{ weekend: isWeekend(d), today: sameDay(d, today), drop: dropKey === `${crew.id}-${ymd(d)}` }"
         :data-crew-id="crew.id" :data-date="ymd(d)"
         @dragover.prevent="dropKey = `${crew.id}-${ymd(d)}`" @dragleave="dropKey = ''" @drop.prevent="dropKey = ''; emit('drop', $event, crew.id, d)"
       >
-        <JobCard v-for="i in itemsFor(crew.id, d)" :key="i.id" :job="i.job" :assignment="i" :selected="selectedJobId === i.job.id" @open="emit('open', $event)" />
+        <ul v-if="itemsFor(crew.id, d).length" class="cell-cards">
+          <JobCard v-for="i in itemsFor(crew.id, d)" :key="i.id" :job="i.job" :assignment="i" :selected="selectedJobId === i.job.id" @open="emit('open', $event)" />
+        </ul>
         <button
           v-if="itemsFor(crew.id, d).filter((i) => i.status === 'scheduled').length >= 2" type="button" class="route-btn"
+          :aria-label="`Plan route for ${crew.name}, ${d.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}`"
           title="Suggest an order for this day that cuts travel" @click="emit('route', crew, d)"
         >Plan route…</button>
       </div>

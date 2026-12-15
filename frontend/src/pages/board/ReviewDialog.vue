@@ -47,15 +47,16 @@ async function review(decision: 'approve' | 'reject') {
     <form id="review-form" @submit.prevent>
       <p class="muted small">Approved entries go to billing and contractor pay. Rejected ones go back to whoever entered them, with your note.</p>
       <div class="review-tools">
-        <label class="inline"><input id="review-all" v-model="all" type="checkbox" @change="toggleAll"> Select all</label>
+        <label class="inline"><input id="review-all" v-model="all" type="checkbox" :disabled="!rows.length" @change="toggleAll"> Select all</label>
+        <span class="muted small" aria-live="polite">{{ picked.length ? `${picked.length} selected` : '' }}</span>
         <span class="spacer" />
-        <button id="review-reject" type="button" class="small" @click="review('reject')">Reject selected…</button>
-        <button id="review-approve" type="button" class="small primary" @click="review('approve')">Approve selected</button>
+        <button id="review-reject" type="button" :disabled="!picked.length" @click="review('reject')">Reject{{ picked.length ? ` ${picked.length}` : '' }}…</button>
+        <button id="review-approve" type="button" class="primary" :disabled="!picked.length" @click="review('approve')">Approve{{ picked.length ? ` ${picked.length}` : ' selected' }}</button>
       </div>
       <div class="review-scroll"><table class="review-table">
         <thead><tr><th /><th>Job</th><th>Date</th><th>Item</th><th class="num">Qty</th><th>Who</th><th>Notes</th></tr></thead>
         <tbody id="review-rows">
-          <tr v-for="u in rows" :key="u.id">
+          <tr v-for="u in rows" :key="u.id" :class="{ picked: picked.includes(u.id) }">
             <td><input v-model="picked" type="checkbox" :value="u.id" :aria-label="`Select ${u.jobNumber} ${u.code}`"></td>
             <td><button type="button" class="link" @click="emit('open', u.jobId)">{{ u.jobNumber }}</button></td>
             <td>{{ u.workDate }}</td>
@@ -64,7 +65,7 @@ async function review(decision: 'approve' | 'reject') {
             <td>{{ u.worker ?? crewName(u.crewId) ?? '—' }}</td>
             <td>{{ u.notes ?? '' }}</td>
           </tr>
-          <tr v-if="!rows.length"><td colspan="7" class="empty">Nothing waiting for review.</td></tr>
+          <tr v-if="!rows.length"><td colspan="7" class="empty">All caught up: nothing is waiting for review.</td></tr>
         </tbody>
       </table></div>
       <menu><button type="button" @click="emit('close')">Close</button></menu>

@@ -15,7 +15,7 @@ import NewJobDialog from './NewJobDialog.vue';
 import { confirmOrgMove } from './orgMove';
 import ReviewDialog from './ReviewDialog.vue';
 import RouteDialog from './RouteDialog.vue';
-import { addDays, byUrgency, fmtDay, REVIEWERS, startOfWeek, type CardJob, type CrewRow, type FullJob, type QueueJob, type ScheduleItem, type UsageEntry } from './util';
+import { addDays, byUrgency, fmtDay, pref, REVIEWERS, savePref, slaInfo, startOfWeek, type CardJob, type CrewRow, type FullJob, type QueueJob, type ScheduleItem, type UsageEntry } from './util';
 
 const me = useMe();
 const canCreate = me.scopes.includes('jobs:write');
@@ -24,18 +24,37 @@ const canReview = REVIEWERS.includes(me.role);
 const weekStart = ref(startOfWeek(new Date()));
 const dept = ref('');
 const q = ref('');
-const urgent = ref(false);
+// The queue opens most-urgent first; "Newest first" is the API's order. Kept per browser.
+const sort = ref<'urgent' | 'newest'>(pref('sort', 'urgent') === 'newest' ? 'newest' : 'urgent');
+// Schedule or map: one at a time, so each gets the whole space. Kept per browser.
+const view = ref<'schedule' | 'map'>(pref('view', 'schedule') === 'map' ? 'map' : 'schedule');
+function setView(v: 'schedule' | 'map') { view.value = v; savePref('view', v); }
+function setSort(e: Event) { sort.value = (e.target as HTMLSelectElement).value as 'urgent' | 'newest'; savePref('sort', sort.value); }
+const searchBox = ref<HTMLInputElement | null>(null);
 const departments = ref<{ key: string; name: string }[]>([]);
 const crews = shallowRef<CrewRow[]>([]);
 const items = shallowRef<ScheduleItem[]>([]);
 const queue = shallowRef<QueueJob[]>([]);
 const queueMore = ref(false);
+/** False until the first load answers, so the queue says "Loading…" rather than "All caught up". */
+const loaded = ref(false);
 const review = shallowRef<UsageEntry[]>([]);
 const selectedJobId = ref<string | null>(new URLSearchParams(location.search).get('job'));
 const drawer = ref<InstanceType<typeof JobDrawer> | null>(null);
 
-const rangeLabel = computed(() => `${fmtDay(weekStart.value)} – ${fmtDay(addDays(weekStart.value, 6))}`);
-const queueShown = computed(() => (urgent.value ? [...queue.value].sort(byUrgency) : queue.value));
+const rangeLabel = computed(() => {
+  const a = weekStart.value, b = addDays(a, 6);
+  const md = (d: Date) => d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  return a.getMonth() === b.getMonth() ? `${md(a)} – ${b.getDate()}, ${b.getFullYear()}` : `${md(a)} – ${md(b)}, ${b.getFullYear()}`;
+});
+const isThisWeek = computed(() => weekStart.value.getTime() === startOfWeek(new Date()).getTime());
+const sorted = computed(() => (sort.value === 'urgent' ? [...queue.value].sort(byUrgency) : queue.value));
+/** Jobs a crew can take now, and the ones waiting on a hold (folded away under the list). */
+const ready = computed(() => sorted.value.filter((j) => !j.onHold));
+const held = computed(() => sorted.value.filter((j) => j.onHold));
+const overdue = computed(() => queue.value.filter((j) => (slaInfo(j)?.mins ?? 1) < 0).length);
+const showHeld = ref(pref('showHeld', '0') === '1');
+function toggleHeld(e: Event) { showHeld.value = (e.target as HTMLDetailsElement).open; savePref('showHeld', showHeld.value ? '1' : '0'); }
 const reviewCount = computed(() => (review.value.length >= 1000 ? '999+' : String(review.value.length)));
 
 // ---------------------------------------------------------------------------
@@ -54,8 +73,13 @@ async function load() {
   items.value = s.data.items as unknown as ScheduleItem[];
   queue.value = j.data.items as QueueJob[];
   queueMore.value = Boolean(j.data.nextCursor) || j.data.items.length >= 200;
+  loaded.value = true;
 }
-const reload = () => load().catch((err) => toast(describeError(err), 'err'));
+const loadError = ref('');
+const reload = () => load().then(() => { loadError.value = ''; }).catch((err) => {
+  // Before the first load the queue says why it is empty; after that the board keeps what it has and a toast says why.
+  if (!loaded.value) loadError.value = describeError(err); else toast(describeError(err), 'err');
+});
 
 async function refreshReviewCount() {
   if (!canReview) return;
@@ -89,6 +113,12 @@ function closeDrawer() {
 }
 function onKey(e: KeyboardEvent) {
   if (e.key === 'Escape' && selectedJobId.value && !document.querySelector('dialog[open]')) closeDrawer();
+  // "/" jumps to search from anywhere that isn't a text field.
+  const t = e.target as HTMLElement;
+  if (e.key === '/' && !e.metaKey && !e.ctrlKey && !t.closest('input, textarea, select, [contenteditable]') && !document.querySelector('dialog[open]')) {
+    e.preventDefault();
+    searchBox.value?.focus();
+  }
 }
 /** The drawer changed something: reload the board (the drawer reloads itself), and the T&M count. */
 function drawerChanged() {
@@ -147,7 +177,7 @@ async function onDrop(e: DragEvent, crewId: string, day: Date) {
 const book = ref<{ job: CardJob | FullJob; crewId?: string; day: Date } | null>(null);
 const bookOpen = ref(false);
 function openBooking(job: CardJob | FullJob, crewId: string | undefined, day: Date) {
-  book.value = { job, crewId: crewId ?? crews.value[0]?.id, day };
+  book.value = { job, crewId, day };
   bookOpen.value = true;
 }
 async function booked(job: { id: string; number: string }, start: Date, conflicts: { jobNumber: string }[] | undefined) {
@@ -190,6 +220,35 @@ function onSearch(e: Event) {
   const value = (e.target as HTMLInputElement).value.trim();
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => { q.value = value; void reload(); }, 250);
+}
+/** Enter in search: open the job when exactly one card matches (or the job number matches exactly). */
+async function onSearchEnter(e: Event) {
+  const value = (e.target as HTMLInputElement).value.trim().toLowerCase();
+  if (!value) return;
+  clearTimeout(searchTimer);
+  q.value = value;
+  await reload();
+  const hits = [...queue.value, ...items.value.filter((i) => `${i.job.number} ${i.job.title}`.toLowerCase().includes(value)).map((i) => i.job)];
+  const unique = [...new Map(hits.map((j) => [j.id, j])).values()];
+  const pick = (list: { id: string; number: string }[]) =>
+    list.find((j) => j.number.toLowerCase() === value || j.number.toLowerCase().endsWith(`-${value.padStart(6, '0')}`))
+    ?? (list.length === 1 ? list[0] : undefined);
+  let one = pick(unique);
+  if (!one && !unique.length) {
+    // Not on this week's board: look across every job (booked other weeks, finished, cancelled).
+    try {
+      const found = (await api.get('/jobs', { query: { q: value, limit: 5 } as never })).data.items;
+      one = pick(found);
+      if (!one) toast(found.length ? 'Several jobs match. Type more of the number or title.' : `No job matches “${value}”`, 'warn');
+    } catch (err) { toast(describeError(err), 'err'); }
+  }
+  if (one) openDrawer(one.id);
+}
+function clearSearch() {
+  if (searchBox.value) searchBox.value.value = '';
+  clearTimeout(searchTimer);
+  q.value = '';
+  void reload();
 }
 
 // ---------------------------------------------------------------------------
@@ -235,42 +294,83 @@ onBeforeUnmount(() => { alive = false; clearTimeout(searchTimer); document.remov
 
 <template>
   <div class="board-toolbar" role="toolbar" aria-label="Schedule controls">
-    <div class="nav">
-      <button id="prev" type="button" aria-label="Previous week" @click="shiftWeek(-7)">‹</button>
-      <button id="today" type="button" @click="today">Today</button>
-      <button id="next" type="button" aria-label="Next week" @click="shiftWeek(7)">›</button>
-      <span id="range-label" class="range-label">{{ rangeLabel }}</span>
+    <div class="nav week-nav">
+      <button id="prev" type="button" class="icon" aria-label="Previous week" title="Previous week" @click="shiftWeek(-7)">‹</button>
+      <button id="today" type="button" :disabled="isThisWeek" @click="today">Today</button>
+      <button id="next" type="button" class="icon" aria-label="Next week" title="Next week" @click="shiftWeek(7)">›</button>
+      <h2 id="range-label" class="range-label" aria-live="polite">{{ rangeLabel }}</h2>
     </div>
-    <label class="inline">Department
-      <select id="dept" v-model="dept" @change="reload"><option value="">All</option><option v-for="d in departments" :key="d.key" :value="d.key">{{ d.name }}</option></select>
+    <div class="search-wrap">
+      <input
+        id="search" ref="searchBox" type="search" placeholder="Find a job (# or title)" aria-label="Find a job by number or title"
+        aria-keyshortcuts="/" title="Press / to search. Enter opens the job." @input="onSearch" @keydown.enter.prevent="onSearchEnter" @keydown.esc="clearSearch"
+      >
+    </div>
+    <label class="inline dept">
+      <span class="visually-hidden">Department</span>
+      <select id="dept" v-model="dept" aria-label="Department" @change="reload">
+        <option value="">All departments</option><option v-for="d in departments" :key="d.key" :value="d.key">{{ d.name }}</option>
+      </select>
     </label>
-    <input id="search" type="search" placeholder="Search job # or title" aria-label="Search jobs" @input="onSearch">
     <span class="spacer" />
-    <a v-if="canReview && review.length" id="review-link" class="btn" href="#" @click.prevent="reviewOpen = true">T&amp;M to review <span id="review-count" class="count-badge">{{ reviewCount }}</span></a>
+    <div class="mode-toggle view-toggle" role="group" aria-label="View">
+      <button id="view-schedule" type="button" :aria-pressed="view === 'schedule'" @click="setView('schedule')">Schedule</button>
+      <button id="view-map" type="button" :aria-pressed="view === 'map'" @click="setView('map')">Map</button>
+    </div>
+    <button v-if="canReview && review.length" id="review-link" type="button" class="quiet" @click="reviewOpen = true">
+      T&amp;M to review <span id="review-count" class="count-badge">{{ reviewCount }}</span>
+    </button>
     <button v-if="canCreate" id="new-job" class="primary" type="button" @click="newJobOpen = true">Create job…</button>
   </div>
 
-  <main class="layout">
+  <main class="layout" :class="`view-${view}`">
     <aside class="queue" aria-labelledby="queue-title">
-      <h2 id="queue-title">Needs scheduling <span id="queue-count" class="count">({{ queue.length }}{{ queueMore ? '+' : '' }})</span></h2>
-      <label class="inline sort"><input id="sort-urgent" v-model="urgent" type="checkbox"> Sort by urgency</label>
+      <h2 id="queue-title">Needs scheduling <span id="queue-count" class="count">{{ queue.length }}{{ queueMore ? '+' : '' }}</span></h2>
+      <div class="queue-head">
+        <p class="queue-summary muted" aria-live="polite">
+          <template v-if="queue.length">
+            <span v-if="overdue" class="bad">{{ overdue }} overdue</span><template v-if="overdue && held.length"> · </template>
+            <span v-if="held.length">{{ held.length }} on hold</span>
+            <template v-if="!overdue && !held.length">None overdue</template>
+          </template>
+        </p>
+        <label class="sort">
+          <span class="visually-hidden">Sort</span>
+          <select id="queue-sort" :value="sort" aria-label="Sort the queue" @change="setSort">
+            <option value="urgent">Most urgent first</option>
+            <option value="newest">Newest first</option>
+          </select>
+        </label>
+      </div>
       <ul id="queue" class="cards">
-        <JobCard v-for="j in queueShown" :key="j.id" :job="j" :selected="selectedJobId === j.id" @open="openDrawer" @book="openBooking($event, crews[0]?.id, new Date())" />
-        <li v-if="!queue.length" class="empty">Nothing waiting for a crew.</li>
-        <li v-if="queueMore" class="muted">Showing {{ queue.length }} of more. Narrow the search to see the rest.</li>
+        <JobCard v-for="j in ready" :key="j.id" :job="j" :selected="selectedJobId === j.id" @open="openDrawer" @book="openBooking($event, undefined, new Date())" />
+        <li v-if="!loaded && loadError" class="error small" role="alert">Couldn't load the board: {{ loadError }} <button class="small" type="button" @click="refresh">Try again</button></li>
+        <li v-else-if="!loaded" class="loading muted small">Loading…</li>
+        <li v-else-if="!queue.length" class="empty-queue">
+          <strong>{{ q ? 'No matches' : 'All caught up' }}</strong>
+          <span class="muted">{{ q ? 'No job waiting for a crew matches your search.' : 'Every open job has a crew booked.' }}</span>
+        </li>
+        <li v-else-if="!ready.length" class="muted small">Every waiting job is on hold.</li>
       </ul>
+      <details v-if="held.length" class="held" :open="showHeld" @toggle="toggleHeld">
+        <summary>On hold <span class="count">{{ held.length }}</span></summary>
+        <ul class="cards">
+          <JobCard v-for="j in held" :key="j.id" :job="j" :selected="selectedJobId === j.id" @open="openDrawer" @book="openBooking($event, undefined, new Date())" />
+        </ul>
+      </details>
+      <p v-if="queueMore" class="muted small">Showing the first {{ queue.length }}. Search to narrow the list.</p>
     </aside>
 
-    <section class="board-wrap" aria-label="Crew schedule">
+    <section v-show="view === 'schedule'" class="board-wrap" aria-label="Crew schedule">
       <BoardGrid :week-start="weekStart" :crews="crews" :items="items" :q="q" :selected-job-id="selectedJobId" @open="openDrawer" @drop="onDrop" @route="openRoute" />
     </section>
 
-    <BoardMap :queue="queue" :items="items" :q="q" :selected-job-id="selectedJobId" @open="openDrawer" />
+    <BoardMap :queue="queue" :items="items" :q="q" :selected-job-id="selectedJobId" :active="view === 'map'" @open="openDrawer" />
   </main>
 
-  <JobDrawer v-if="selectedJobId" ref="drawer" :job-id="selectedJobId" :crews="crews" @close="closeDrawer" @changed="drawerChanged" @book="openBooking($event, crews[0]?.id, new Date())" />
+  <JobDrawer v-if="selectedJobId" ref="drawer" :job-id="selectedJobId" :crews="crews" @close="closeDrawer" @changed="drawerChanged" @book="openBooking($event, undefined, new Date())" />
 
-  <BookDialog :open="bookOpen" :job="book?.job ?? null" :crews="crews" :crew-id="book?.crewId" :day="book?.day ?? new Date()" @close="bookOpen = false" @booked="booked" />
+  <BookDialog :open="bookOpen" :job="book?.job ?? null" :crews="crews" :items="items" :crew-id="book?.crewId" :day="book?.day ?? new Date()" @close="bookOpen = false" @booked="booked" />
   <RouteDialog :open="routeOpen" :crew="route?.crew ?? null" :day="route?.day ?? new Date()" @close="routeOpen = false" @applied="routeOpen = false; reload()" />
   <NewJobDialog :open="newJobOpen" :queue="queue" :items="items" @close="newJobOpen = false" @created="created" />
   <ReviewDialog :open="reviewOpen" :rows="review" :crews="crews" @close="reviewOpen = false" @open="openFromReview" @reviewed="refreshReviewCount" />

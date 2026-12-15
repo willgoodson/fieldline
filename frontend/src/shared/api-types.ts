@@ -16661,7 +16661,7 @@ export interface paths {
         };
         /**
          * Address at a point
-         * @description The address nearest a point, from Photon (OpenStreetMap); `item` is null when nothing is near. Needs `jobs:write`.
+         * @description The address nearest a point, from Nominatim (OpenStreetMap). The point is sent to that service; `item` is null when nothing is near. Needs `jobs:write`.
          */
         get: {
             parameters: {

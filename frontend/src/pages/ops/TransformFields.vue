@@ -13,8 +13,9 @@ const chosen = computed(() => props.transforms.find((t) => t.key === key.value) 
 const text = computed(() => {
   const t = chosen.value;
   if (!t) return props.noneText;
-  return props.actsOn ? `${t.description} Acts on: ${t.eventTypes.join(', ')}. Other events are skipped, not sent.` : t.description;
+  return props.actsOn && t.eventTypes.length ? `${t.description} Acts on: ${t.eventTypes.join(', ')}. Other events are skipped, not sent.` : t.description;
 });
+const isTemplate = computed(() => key.value === 'template.v1');
 </script>
 
 <template>
@@ -25,7 +26,10 @@ const text = computed(() => {
         <option v-for="t in transforms" :key="t.key" :value="t.key">{{ t.name }} ({{ t.key }})</option>
       </select>
     </label>
-    <p class="muted small transform-desc">{{ text }}</p>
-    <label v-if="chosen">Transform config (JSON)<textarea v-model="config" name="transformConfig" rows="4" spellcheck="false" placeholder="{}" /></label>
+    <p v-if="!isTemplate" class="muted small transform-desc">{{ text }}</p>
+    <label v-if="chosen">{{ isTemplate ? 'Template (JSON)' : 'Transform config (JSON)' }}<textarea v-model="config" name="transformConfig" :rows="isTemplate ? 10 : 4" spellcheck="false" placeholder="{}" /></label>
+    <p v-if="isTemplate" class="muted small transform-desc">
+      Texts may use <code v-pre>{{ summary }}</code>, <code v-pre>{{ link }}</code>, <code v-pre>{{ job.number }}</code> and more, with filters like <code v-pre>| upper</code>. The Operations guide lists them all.
+    </p>
   </div>
 </template>

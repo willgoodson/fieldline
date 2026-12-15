@@ -58,6 +58,7 @@ Use the ID from another system, such as a BSS order number. Use the form `system
 
 - Find a job: `GET /jobs?externalRef=bss:SO-88231`
 - Create or update a job: `PUT /jobs/by-external-ref/{system}/{externalId}`
+- Create or update many jobs: `POST /jobs/import` with up to 200 `rows` (each with `system` and `externalId`). Add `"dryRun": true` to see what would happen first. Each row gets its own result: `created`, `updated`, `unchanged` or `failed` with the reason.
 
 ## Receive webhooks
 

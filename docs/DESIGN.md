@@ -24,7 +24,7 @@ For using the app, see the [user guide](wiki/README.md).
 - **Database**: PostgreSQL with PostGIS. Custom fields are JSONB, validated against the job type's JSON Schema. SQL migrations are in `migrations/`.
 - **API contract**: OpenAPI 3.1 in `openapi/openapi.json`. The server loads it to validate requests. It is served at `/openapi.json`, and the API browser is at `/docs/`.
 - **Files**: pluggable storage: local disk (default), S3-compatible or FTP/FTPS.
-- **Workers**: the outbox relay, webhook delivery, SLA breach detection and cleanup run in the server process. Integration replays are started by hand. `FIELDLINE_RUN_WORKERS=false` turns the workers off.
+- **Workers**: the outbox relay, webhook and email delivery, SLA breach detection and cleanup run in the server process. Integration replays are started by hand. `FIELDLINE_RUN_WORKERS=false` turns the workers off.
 - **Maps**: Leaflet with OpenStreetMap tiles. Address suggestions come from the server, which asks the US Census, Photon and Nominatim (see [Operations](wiki/operations.md#address-lookup)).
 - **Tests**: Vitest suites in `test/` start the built binary (`bin/fieldline`) and test its HTTP API as black-box checks. Run them with `npm test`.
 
@@ -88,6 +88,7 @@ Rules:
 - `Idempotency-Key` on POST.
 - `ETag` and `If-Match` for concurrency.
 - Upsert by outside ID: `PUT /jobs/by-external-ref/{system}/{externalId}`.
+- Bulk upsert (CSV import): `POST /jobs/import` takes up to 200 rows keyed by external ref. Each row is its own transaction, so a bad row fails alone; `dryRun` runs every row and rolls it back (without using job numbers). The column mapping and CSV parsing are in the browser, so the API stays format-free.
 
 **Events**
 
@@ -95,6 +96,7 @@ Rules:
 - Event writers take an advisory lock, so sequence order equals commit order. The change feed, `GET /events?after=`, never skips an event.
 - Webhooks are signed (Standard Webhooks), retried with backoff, and recorded with a redeliver option. Delivery is at least once and unordered. Receivers de-duplicate on `webhook-id`.
 - A transform builds a receiver's payload from the event at delivery time. Transforms only read.
+- `template.v1` is a transform made of data: a JSON body with `{{ expressions }}`, extra headers and, for email, a subject and text. Chat and automation presets (Slack, Teams, Google Chat, Discord, Zapier, Make, n8n, generic JSON) are rows in `internal/transforms/presets.json`, not code paths. `POST /webhooks/preview` renders one without sending it.
 
 **Inbound integrations**
 
@@ -111,6 +113,12 @@ Rules:
 
 - `send` and `notify` name a target by key. Admins set the target (URL, secret, transform) up in `/ops/`. Workflow authors never handle endpoints.
 - A target is a webhook subscription that receives only events addressed to its key.
+- A subscription or target whose URL is `mailto:` is delivered as email through the SMTP server set up in `/ops/` (one row, password sealed like storage credentials). The template gives the subject and text. Email shares the delivery log, retries and redelivery of webhooks; a sent email is recorded as status 250.
+
+**Calendar feeds**
+
+- A crew, a person or a department has one live read-only iCalendar link, `/calendar/<token>.ics`. The token is 32 random bytes; the database keeps its SHA-256 for lookup and a sealed copy so the link can be shown again. Rotating or turning it off stops the old link at once.
+- The feed is bookings (not cancelled) from 30 days back to 180 days ahead, one VEVENT per booking with UID `<assignment id>@fieldline`, times in UTC, RFC 5545 escaping and folding.
 
 **Warehouse export**
 

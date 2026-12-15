@@ -139,6 +139,10 @@ The bell shows unread alerts. Open it to read them. Select an alert to open its 
 
 An **URGENT** banner stays on screen until you open or dismiss it.
 
+## Add your bookings to your phone's calendar
+
+Open **Upcoming** and select **Subscribe in your calendar**. Select **Open in calendar app**, or **Copy link** and paste it into your calendar app. Your bookings then show beside the rest of your day. The calendar is read only: change bookings in Fieldline, not in the calendar. It needs signal to get the link.
+
 ## Work offline
 
 The app keeps the last jobs, steps and forms on the phone. With no signal:

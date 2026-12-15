@@ -10,6 +10,8 @@ import SecretDialog from './SecretDialog.vue';
 import { sendTest } from './sendTest';
 import TargetDialog from './TargetDialog.vue';
 import { publishedWorkflows, targetUsage, usesText, type Use } from './targetUsage';
+import { pretty } from './config';
+import type { Preset } from './PresetPicker.vue';
 import type { Transform } from './TransformFields.vue';
 
 export type Target = Answer<'/action-targets', 'get'>['items'][number];
@@ -18,11 +20,12 @@ const props = defineProps<{ active: boolean; refresh: number; canTest: boolean }
 
 const targets = ref<Target[]>([]);
 const transforms = ref<Transform[]>([]);
+const presets = ref<Preset[]>([]);
 const usage = ref(new Map<string, Use[]>());
 const loaded = ref(false);
 const dialog = ref<{ target: Partial<Target> | null } | null>(null);
 const secret = ref<{ name: string; key: string; secret: string } | null>(null);
-const results = reactive<Record<string, { text: string; cls: string; busy: boolean }>>({});
+const results = reactive<Record<string, { text: string; cls: string; busy: boolean; payload?: string }>>({});
 
 const missing = computed(() => {
   const known = new Set(targets.value.map((t) => t.key));
@@ -31,20 +34,22 @@ const missing = computed(() => {
 
 async function load() {
   try {
-    const [t, tf, wf] = await Promise.all([
+    const [t, tf, wf, ps] = await Promise.all([
       api.get('/action-targets').then((r) => r.data.items),
       api.get('/webhooks/transforms').then((r) => r.data.items).catch(() => []),
       publishedWorkflows(),
+      api.get('/webhooks/presets').then((r) => r.data.items).catch(() => []),
     ]);
     targets.value = t;
     transforms.value = tf;
+    presets.value = ps;
     usage.value = targetUsage(wf);
     loaded.value = true;
   } catch (err) { toast(describeError(err), 'err'); }
 }
 watch(() => [props.active, props.refresh], () => { if (props.active) void load(); }, { immediate: true });
 
-const transformName = (t: Target) => (t.transform ? (transforms.value.find((x) => x.key === t.transform)?.name ?? t.transform) : 'CloudEvents (no transform)');
+const transformName = (t: Target) => (!t.transform && t.url.startsWith('mailto:') ? 'Email with the default message' : t.transform ? (transforms.value.find((x) => x.key === t.transform)?.name ?? t.transform) : 'CloudEvents (no transform)');
 
 async function togglePause(t: Target) {
   try {
@@ -57,8 +62,8 @@ async function togglePause(t: Target) {
 async function test(t: Target) {
   results[t.key] = { text: 'Sending a test event…', cls: '', busy: true };
   try {
-    const out = await sendTest(t.subscriptionId);
-    results[t.key] = { text: out.text, cls: out.ok ? 'ok' : 'bad', busy: false };
+    const out = await sendTest(t.subscriptionId, t.url);
+    results[t.key] = { text: out.text, cls: out.ok ? 'ok' : 'bad', busy: false, payload: out.payload };
   } catch (err) {
     results[t.key] = { text: describeError(err), cls: 'bad', busy: false };
   }
@@ -77,7 +82,7 @@ async function remove(t: Target) {
 
 function saved(out: Answer<'/action-targets/{key}', 'put'>) {
   dialog.value = null;
-  if (out.secret) secret.value = { name: out.target.name, key: out.target.key, secret: out.secret };
+  if (out.secret && !out.target.url.startsWith('mailto:')) secret.value = { name: out.target.name, key: out.target.key, secret: out.secret };
   void load();
 }
 </script>
@@ -108,6 +113,7 @@ function saved(out: Answer<'/action-targets/{key}', 'put'>) {
               <code class="url">{{ t.url }}</code>
               <div class="muted small">{{ transformName(t) }}</div>
               <div class="small test-result" :class="results[t.key]?.cls">{{ results[t.key]?.text }}</div>
+              <details v-if="results[t.key]?.payload" class="small"><summary>What was sent</summary><pre class="json">{{ pretty(results[t.key]?.payload ?? '') }}</pre></details>
             </td>
             <td class="small">
               <ul v-if="usage.get(t.key)?.length" class="uses"><li v-for="u in usesText(usage.get(t.key) ?? [])" :key="u">{{ u }}</li></ul>
@@ -124,7 +130,7 @@ function saved(out: Answer<'/action-targets/{key}', 'put'>) {
       </table>
       <p v-else-if="loaded" class="empty">No targets yet. Add one, or set up a key a workflow already uses.</p>
     </div>
-    <TargetDialog v-if="dialog" :target="dialog.target" :transforms="transforms" @cancel="dialog = null" @saved="saved" />
+    <TargetDialog v-if="dialog" :target="dialog.target" :transforms="transforms" :presets="presets" @cancel="dialog = null" @saved="saved" />
     <SecretDialog
       v-if="secret" :title="`${secret.name} is set up`"
       :intro="`Workflows naming &quot;${secret.key}&quot; now deliver here. The receiver verifies each delivery with this secret (Standard Webhooks).`"

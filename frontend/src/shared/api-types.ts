@@ -3128,6 +3128,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         name: string;
+                        /** @description An http(s) URL, or mailto: with one or more comma-separated addresses to deliver by email (see /email/settings; transform template.v1 or none) */
                         url: string;
                         /** @description Exact event types or prefixes, e.g. ["job.*", "task.completed"]; ["*"] for everything */
                         eventTypes: string[];
@@ -3369,6 +3370,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         name?: string;
+                        /** @description An http(s) URL, or mailto: with one or more comma-separated addresses to deliver by email (see /email/settings; transform template.v1 or none) */
                         url?: string;
                         /** @description Exact event types or prefixes, e.g. ["job.*", "task.completed"]; ["*"] for everything */
                         eventTypes?: string[];
@@ -3722,7 +3724,7 @@ export interface paths {
         put?: never;
         /**
          * Send a test event to the subscription now
-         * @description Sends one `webhook.test` CloudEvent, signed like every delivery, straight to the subscription's URL (paused or not; transforms are not applied) and answers with the receiver's HTTP status and the time it took. The attempt is kept in the delivery history; it is not retried.
+         * @description Sends one `webhook.test` event, signed like every delivery, straight to the subscription's URL (paused or not) and answers with the receiver's HTTP status and the time it took. A subscription using the `template.v1` transform gets the test event rendered through its template (so a chat room shows a real message); otherwise it gets the CloudEvent (built-in transforms are not applied). `payload` is the body that was sent. The attempt is kept in the delivery history; it is not retried.
          */
         post: {
             parameters: {
@@ -3749,6 +3751,8 @@ export interface paths {
                             error?: string;
                             eventId: string;
                             deliveryId: string;
+                            /** @description The body that was sent */
+                            payload?: string;
                         };
                     };
                 };
@@ -14604,6 +14608,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         name: string;
+                        /** @description An http(s) URL, or mailto: with one or more comma-separated addresses to deliver by email (see /email/settings; transform template.v1 or none) */
                         url: string;
                         transform?: null | string;
                         transformConfig?: {
@@ -17084,6 +17089,1242 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ready-made templates for chat rooms, automation tools and email
+         * @description Presets are data: a URL hint and a `template.v1` config. Start a webhook subscription or an action target from one, then edit the template freely. Needs webhooks:manage or admin:config.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                key: string;
+                                name: string;
+                                /**
+                                 * @description chat: a chat room incoming webhook; automation: a workflow tool; email: a mailto: target
+                                 * @enum {string}
+                                 */
+                                category: "chat" | "automation" | "email";
+                                description: string;
+                                /** @description An example URL, shown as the placeholder */
+                                urlHint: string;
+                                /** @description What the receiver's URLs start with when that is fixed ("" when not) */
+                                urlPrefix: string;
+                                /** @description Suggested event types for a webhook subscription */
+                                eventTypes: string[];
+                                /** @description Always template.v1 */
+                                transform: string;
+                                transformConfig: {
+                                    [key: string]: unknown;
+                                };
+                            }[];
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Render a payload without sending it
+         * @description Renders what a subscription or action target with these settings would send, for the newest stored event it would get (or, when there is none yet, a made-up `sample` event on the newest job). Nothing is sent or stored. A template error comes back in `error`; a transform that skips the event answers `skipped: true`. Needs webhooks:manage or admin:config.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description The receiver URL; a mailto: URL previews an email (subject and text) */
+                        url?: string;
+                        eventTypes?: string[];
+                        targetKey?: null | string;
+                        transform?: null | string;
+                        transformConfig?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            eventId: string;
+                            eventType: string;
+                            /** @description No matching event is stored yet, so a made-up one was used */
+                            sample: boolean;
+                            /** @description The transform skips this event: nothing would be sent */
+                            skipped: boolean;
+                            contentType: string;
+                            /** @description Extra headers from the template (the signature headers are added on sending) */
+                            headers: {
+                                [key: string]: string;
+                            };
+                            /** @description The body exactly as it would be sent */
+                            payload: string;
+                            subject: null | string;
+                            error: null | string;
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/email/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The SMTP server email is sent through
+         * @description Subscriptions and action targets whose URL is `mailto:` are delivered as email through this server. The password is stored encrypted and never returned.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description false until an SMTP server is saved; the other fields are then defaults */
+                            configured: boolean;
+                            host: string;
+                            port: number;
+                            /** @enum {string} */
+                            tls: "none" | "starttls" | "tls";
+                            username: null | string;
+                            /** @description A password is stored (it is never returned) */
+                            passwordSet: boolean;
+                            from: string;
+                            fromName: null | string;
+                            updatedAt: null | string;
+                            updatedBy: null | string;
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        /**
+         * Set the SMTP server
+         * @description `password`: leave it out to keep the stored one, send null or "" to remove it. Without a username no password is kept. TLS: `starttls` (usually port 587), `tls` (implicit, usually 465) or `none` (only for a relay on a trusted network; the password is then refused except on localhost).
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        host: string;
+                        port: number;
+                        /** @enum {string} */
+                        tls: "none" | "starttls" | "tls";
+                        username?: null | string;
+                        password?: null | string;
+                        /** @description The sender address */
+                        from: string;
+                        fromName?: null | string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description false until an SMTP server is saved; the other fields are then defaults */
+                            configured: boolean;
+                            host: string;
+                            port: number;
+                            /** @enum {string} */
+                            tls: "none" | "starttls" | "tls";
+                            username: null | string;
+                            /** @description A password is stored (it is never returned) */
+                            passwordSet: boolean;
+                            from: string;
+                            fromName: null | string;
+                            updatedAt: null | string;
+                            updatedBy: null | string;
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
+        /**
+         * Remove the SMTP server
+         * @description Email deliveries then fail (and are retried) until a server is set up again.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Removed */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/email/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a test email
+         * @description Sends one short email to the address given, through the saved settings, and answers with what the server said.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        to: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                            latencyMs: number;
+                            error?: string;
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar-feeds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every live calendar link
+         * @description For admins to review who has links and when they were last read. The links themselves are left out (url and webcalUrl are empty).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                id: string;
+                                /** @enum {string} */
+                                scope: "crew" | "person" | "department";
+                                scopeId: string;
+                                /** @description The crew, person or department */
+                                name: string;
+                                /** @description The secret https link to the .ics file; anyone with it can read these bookings */
+                                url: string;
+                                /** @description The same link as webcal://, which opens the calendar app */
+                                webcalUrl: string;
+                                createdBy: string;
+                                /** Format: date-time */
+                                createdAt: string;
+                                lastUsedAt: null | string;
+                            }[];
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Get the calendar link of a crew, person or department
+         * @description Answers the live read-only iCalendar link, making one on first use (201). One link per crew, person or department is shared by everyone allowed to get it. A person: themselves, or anyone with admin:clients. A crew: its members, admins, dispatchers and leads of its department. A department: admins, dispatchers and its own people (not contractors). The feed holds bookings (not cancelled) from 30 days ago to 180 days ahead, in UTC.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        scope: "crew" | "person" | "department";
+                        /** @description Crew ID, person (client) ID or department key */
+                        scopeId: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            /** @enum {string} */
+                            scope: "crew" | "person" | "department";
+                            scopeId: string;
+                            /** @description The crew, person or department */
+                            name: string;
+                            /** @description The secret https link to the .ics file; anyone with it can read these bookings */
+                            url: string;
+                            /** @description The same link as webcal://, which opens the calendar app */
+                            webcalUrl: string;
+                            createdBy: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            lastUsedAt: null | string;
+                        };
+                    };
+                };
+                /** @description A new link */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            /** @enum {string} */
+                            scope: "crew" | "person" | "department";
+                            scopeId: string;
+                            /** @description The crew, person or department */
+                            name: string;
+                            /** @description The secret https link to the .ics file; anyone with it can read these bookings */
+                            url: string;
+                            /** @description The same link as webcal://, which opens the calendar app */
+                            webcalUrl: string;
+                            createdBy: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            lastUsedAt: null | string;
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar-feeds/{id}/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace a calendar link
+         * @description The old link stops working at once; everyone subscribed to it must subscribe to the new one.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The new link */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            /** @enum {string} */
+                            scope: "crew" | "person" | "department";
+                            scopeId: string;
+                            /** @description The crew, person or department */
+                            name: string;
+                            /** @description The secret https link to the .ics file; anyone with it can read these bookings */
+                            url: string;
+                            /** @description The same link as webcal://, which opens the calendar app */
+                            webcalUrl: string;
+                            createdBy: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            lastUsedAt: null | string;
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar-feeds/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Turn off a calendar link
+         * @description The link stops working at once. Asking for the link again makes a new one.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Turned off */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A calendar feed (iCalendar)
+         * @description Public: the secret token in the link is the only key. `file` is `<token>.ics`. Read-only RFC 5545 with one VEVENT per booking (UID `<assignment id>@fieldline`, times in UTC). An unknown or turned-off link answers 404.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    file: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The calendar */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/calendar": string;
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/jobs/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create or update jobs from rows (CSV import)
+         * @description Each row is a job keyed by an external ref (system + externalId), so importing the same rows again changes nothing. A new ref creates a job (jobType and title needed); a known ref updates that job with the fields the row has. Fields left out are kept; address parts and customData are merged into what the job has. Every row is applied on its own: a bad row fails alone and the results say why. With dryRun every row is checked the same way and rolled back, so the results show what an import would do. At most 200 rows per request; send bigger files in chunks. A finished job only fails if the row would change it.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @default false */
+                        dryRun?: boolean;
+                        rows: {
+                            /** @description External system of the ref that identifies the job, e.g. `crm` */
+                            system: string;
+                            /** @description The job's id in that system */
+                            externalId: string;
+                            /** @description Job type key. Needed to create a job; on an existing job it must match (or be left out) */
+                            jobType?: string;
+                            /** @description Needed to create a job */
+                            title?: string;
+                            description?: string;
+                            /** @description emergency, high, normal or low */
+                            priority?: string;
+                            /** @description Address parts, e.g. line1, city, postcode. Merged into the address of an existing job */
+                            address?: {
+                                [key: string]: unknown;
+                            };
+                            /** @description GeoJSON geometry in WGS84, [longitude, latitude] order */
+                            location?: {
+                                [key: string]: unknown;
+                            };
+                            /** @description Merged into the job's custom data. Text is converted to the number, boolean, array or object the job type's schema asks for */
+                            customData?: {
+                                [key: string]: unknown;
+                            };
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            dryRun: boolean;
+                            summary: {
+                                created: number;
+                                updated: number;
+                                unchanged: number;
+                                failed: number;
+                            };
+                            results: {
+                                /** @description Index of the row in the request */
+                                row: number;
+                                /** @enum {string} */
+                                status: "created" | "updated" | "unchanged" | "failed";
+                                jobId: null | string;
+                                number: null | string;
+                                error?: {
+                                    code: string;
+                                    title: string;
+                                    problems?: {
+                                        [key: string]: unknown;
+                                    }[];
+                                };
+                            }[];
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;

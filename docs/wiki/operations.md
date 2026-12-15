@@ -157,13 +157,15 @@ A webhook subscription pushes events to a URL.
 
 1. Open **Outbound webhooks**.
 2. Select **Add subscription…**.
-3. Enter a **Name** and a **URL**.
-4. In **Event types**, enter types separated by commas, such as `job.*, task.completed`. Or open **Pick from the list**. `*` matches everything.
-5. Under **Payload**, keep the CloudEvent default, or pick a transform. Transform config is JSON.
-6. Select **Add subscription**.
-7. Copy the signing secret. It is shown once.
+3. Optional: in **Start from a template**, pick a chat room (Slack, Microsoft Teams, Google Chat, Discord) or an automation tool (generic JSON, Zapier, Make, n8n). This fills in the name, suggested event types and a payload template. The URL box shows what the receiver's URL looks like.
+4. Enter a **Name** and a **URL**.
+5. In **Event types**, enter types separated by commas, such as `job.*, task.completed`. Or open **Pick from the list**. `*` matches everything.
+6. Under **Payload**, keep the CloudEvent default, or pick a transform. Transform config is JSON.
+7. Optional: select **Preview payload** to see what would be sent for the newest matching event. Nothing is sent.
+8. Select **Add subscription**.
+9. Copy the signing secret. It is shown once.
 
-On a subscription: **Send test event**, **Edit subscription…**, **Pause subscription**, **Resume subscription**, **Delete subscription…** and **Retry dead deliveries**. The card shows delivery health.
+On a subscription: **Send test event**, **Edit subscription…**, **Pause subscription**, **Resume subscription**, **Delete subscription…** and **Retry dead deliveries**. The card shows delivery health. After a test, **What was sent** shows the body.
 
 Deliveries are signed with Standard Webhooks headers and retried. Receivers should de-duplicate on `webhook-id`. See [API](api.md#receive-webhooks).
 
@@ -173,11 +175,65 @@ Workflows name a target by key in their **Send to…** and **Notify people** act
 
 1. Open **Action targets**.
 2. Select **Add target…**.
-3. Enter the **Key** that workflows use, a **Name** and the **URL**.
-4. Pick a **Payload** transform if the receiver needs one.
-5. Select **Add target**.
-6. Copy the signing secret.
+3. Optional: pick a chat room or automation tool in **Start from a template**.
+4. Enter the **Key** that workflows use, a **Name** and the **URL**.
+5. Pick a **Payload** transform if the receiver needs one. **Preview payload** shows a workflow notification rendered with it.
+6. Select **Add target**.
+7. Copy the signing secret.
 
 If a published workflow uses a key with no target, a warning lists it. Select **Set up target…** beside it. Until a target exists, those sends are only recorded in the job's history.
 
 On a target: **Edit target…**, **Pause target**, **Resume target**, **Send test event** and **Delete target…**.
+
+## Send email
+
+Fieldline sends plain-text email through an SMTP server you set up once. Email uses the same subscriptions, targets, retries and delivery history as webhooks.
+
+1. Open **Email**.
+2. Enter the **SMTP server**, **Port** and **Encryption** (STARTTLS on 587 or TLS on 465 for most providers), the **User name** and **Password** if the server needs them, and the **Send from** address.
+3. Select **Save settings**. The password is stored encrypted, like file storage credentials, and is never shown again.
+4. Enter your address under **Send a test email to** and select **Send test email**.
+
+To email people when something happens, give a webhook subscription or an action target a `mailto:` address instead of a URL. Separate several addresses with commas: `mailto:dispatch@example.com,noc@example.com`. Or pick **Email** in **Start from a template**.
+
+- A workflow's **Notify people** step that names an email target sends its message by email. A subscription emails every matching event.
+- The subject and body come from the template's `subject` and `text` (see [Write payload templates](#write-payload-templates)). Without a template the subject is `[Fieldline]` and the event's one-line summary, and the body adds the address and the job link.
+- Each email carries the event ID in `Message-ID` and `X-Fieldline-Event`.
+- A sent email shows as delivered with status 250. If the server refuses it or email is not set up, the delivery is retried like a webhook and can be retried by hand once it is dead.
+- **Send test event** on an email subscription or target sends the test event as an email.
+
+**Remove settings…** stops all email. Deliveries then wait and retry until a server is set up again.
+
+## Write payload templates
+
+The **Template: your own payload** transform (`template.v1`) builds the body from JSON in its config, not from code. Every preset is such a template, so you can change any part of it.
+
+```json
+{
+  "body": { "text": "*{{ summary }}*{{ link | prefix: \"\\n\" }}" },
+  "headers": { "X-Team": "dispatch" },
+  "baseUrl": "https://fieldline.example.com"
+}
+```
+
+- `body` is any JSON. Texts in it may hold `{{ expressions }}`. A text that is only one expression keeps the value's type: `"{{ job }}"` sends the whole job object.
+- `headers` adds HTTP headers. The signature headers (`webhook-id`, `webhook-timestamp`, `webhook-signature`) cannot be changed. A `Content-Type` header replaces `application/json`.
+- `baseUrl` is the address used for job links. Without it, `FIELDLINE_PUBLIC_URL` is used; with neither, `link` is empty.
+- `subject` and `text` are used when the URL is an email address (see [Send email](#send-email)).
+
+What a template can read:
+
+| Name | What it is |
+|---|---|
+| `summary` | One line about the event, such as `JOB-2026-000123 Drop install: Moved to Scheduled`. A workflow step's own message wins. |
+| `link` | The job's page, when a base URL is known. |
+| `address` | The job's address on one line. |
+| `job` | The job as `GET /jobs/{id}` shows it now: `job.number`, `job.title`, `job.stage.name`, `job.priority`, `job.customData.…`, and so on. Null for events without a job. |
+| `event` | `event.id`, `event.type`, `event.subject`, `event.time`, `event.sequence`. |
+| `data` | The event's own data. |
+| `actor` | Who made the change: `actor.name`, `actor.role`. |
+| `config` | The template config itself, for your own settings. |
+
+Filters follow a `|`: `default: "text"` (when empty), `upper`, `lower`, `json`, `truncate: 140`, `prefix: "text"` and `suffix: "text"` (added only when the value is not empty), and `date` (`2 Jan 2026 14:05 UTC`). For example `{{ link | prefix: "\n<" | suffix: "|Open job>" }}` writes a Slack link only when there is one.
+
+A template with a mistake (an unknown filter, a missing `}}`) is refused when saving. **Send test event** renders the `webhook.test` event through the template, so the chat room shows a real message.

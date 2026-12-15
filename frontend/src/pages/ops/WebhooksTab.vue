@@ -5,6 +5,7 @@ import { describeError } from '@/shared/problem';
 import { toast } from '@/shared/toast';
 import SecretDialog from './SecretDialog.vue';
 import SubscriptionCard from './SubscriptionCard.vue';
+import type { Preset } from './PresetPicker.vue';
 import type { Transform } from './TransformFields.vue';
 import WebhookDialog from './WebhookDialog.vue';
 
@@ -15,6 +16,7 @@ const props = defineProps<{ active: boolean; refresh: number; canConfig: boolean
 
 const subs = ref<Sub[]>([]);
 const transforms = ref<Transform[]>([]);
+const presets = ref<Preset[]>([]);
 const loaded = ref(false);
 const stamp = ref(0);
 const dialog = ref<{ sub: Sub | null } | null>(null);
@@ -37,13 +39,14 @@ watch(() => [props.active, props.refresh], () => { if (props.active) void load()
 async function add() {
   try {
     if (!transforms.value.length) transforms.value = (await api.get('/webhooks/transforms')).data.items;
+    if (!presets.value.length) presets.value = (await api.get('/webhooks/presets')).data.items;
     dialog.value = { sub: null };
   } catch (err) { toast(describeError(err), 'err'); }
 }
 
 function saved(created: Answer<'/webhooks', 'post'> | null) {
   dialog.value = null;
-  if (created?.secret) secret.value = { name: created.name, secret: created.secret };
+  if (created?.secret && !created.url.startsWith('mailto:')) secret.value = { name: created.name, secret: created.secret };
   void load();
 }
 </script>
@@ -63,7 +66,7 @@ function saved(created: Answer<'/webhooks', 'post'> | null) {
         <SubscriptionCard v-for="s in targets" :key="s.id" :sub="s" :transforms="transforms" :stamp="stamp" @changed="load" />
       </template>
     </div>
-    <WebhookDialog v-if="dialog" :sub="dialog.sub" :transforms="transforms" @cancel="dialog = null" @saved="saved" />
+    <WebhookDialog v-if="dialog" :sub="dialog.sub" :transforms="transforms" :presets="presets" @cancel="dialog = null" @saved="saved" />
     <SecretDialog
       v-if="secret" :title="`${secret.name} is set up`" intro="The receiver verifies each delivery with this secret (Standard Webhooks: webhook-id, webhook-timestamp, webhook-signature headers)."
       :items="[{ label: 'Signing secret', value: secret.secret, copyLabel: 'Copy secret' }]" @done="secret = null"

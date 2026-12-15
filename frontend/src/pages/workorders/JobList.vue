@@ -5,6 +5,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { api } from '@/shared/api';
 import { useMe } from '@/shared/app';
+import { toCsv } from '@/shared/csv';
 import { addressText, fmtWindow, humanize, relTime } from '@/shared/format';
 import { describeError } from '@/shared/problem';
 import { crews, departmentName, departments, jobTypeName, jobTypes, loadReference, stages } from '@/shared/reference';
@@ -13,6 +14,7 @@ import { CATEGORIES, defaultFilters, parseSearch, SELECT_KEYS, toQuery, toSearch
 import PriorityChip from './PriorityChip.vue';
 import SlaChip from './SlaChip.vue';
 import NewJobDialog from '../board/NewJobDialog.vue';
+import ImportJobsDialog from './ImportJobsDialog.vue';
 import { slaInfo, type JobListItem } from './util';
 
 const props = defineProps<{ active: boolean }>();
@@ -20,6 +22,9 @@ const props = defineProps<{ active: boolean }>();
 const me = useMe();
 const canCreate = me.scopes.includes('jobs:write') && me.role !== 'read_only';
 const newJobOpen = ref(false);
+// Import is for the office: people in the field only edit the jobs they are on.
+const canImport = canCreate && !['technician', 'contractor'].includes(me.role);
+const importOpen = ref(false);
 function created(id: string) {
   newJobOpen.value = false;
   void load();
@@ -107,12 +112,6 @@ async function load({ more = false } = {}) {
 // CSV export
 // ---------------------------------------------------------------------------
 
-function csvCell(v: unknown): string {
-  let s = v == null ? '' : String(v);
-  if (/^[=+@\t\r]/.test(s)) s = `'${s}`; // keep spreadsheets from running it as a formula
-  return /[",\n\r]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
-}
-
 async function exportCsv() {
   exporting.value = true;
   const all: JobListItem[] = [];
@@ -127,16 +126,33 @@ async function exportCsv() {
     } while (next && all.length < EXPORT_MAX);
     const rows = all.slice(0, EXPORT_MAX);
     const types = new Map(jobTypes.value.map((t) => [t.key, t.name]));
+    // The columns after Link are there so the file imports back (Import…): the type key, description, the point,
+    // and one column per address part and custom field that any of the jobs has.
+    const keysOf = (pick: (j: JobListItem) => unknown) => [...new Set(rows.flatMap((j) => {
+      const o = pick(j);
+      return o && typeof o === 'object' && !Array.isArray(o) ? Object.keys(o) : [];
+    }))];
+    const addressKeys = keysOf((j) => j.address);
+    const customKeys = keysOf((j) => j.customData).sort();
+    const cellOf = (v: unknown) => (v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+    const point = (j: JobListItem) => {
+      const g = j.location as { type?: string; coordinates?: unknown[] } | null;
+      return g?.type === 'Point' && Array.isArray(g.coordinates) ? g.coordinates as number[] : null;
+    };
     const head = ['Number', 'Title', 'Type', 'Stage', 'Department', 'Status', 'Priority', 'SLA due', 'Overdue', 'On hold', 'Hold types',
-      'Next booking crew', 'Next booking start', 'Next booking end', 'Address', 'External refs', 'Created', 'Updated', 'Link'];
+      'Next booking crew', 'Next booking start', 'Next booking end', 'Address', 'External refs', 'Created', 'Updated', 'Link',
+      'Type key', 'Description', 'Latitude', 'Longitude', ...addressKeys.map((k) => `address.${k}`), ...customKeys.map((k) => `customData.${k}`)];
     const lines = [head, ...rows.map((j) => [
       j.number, j.title, types.get(j.jobType) ?? j.jobType, j.stage.name, j.stage.department ?? '', j.stage.category, j.priority,
       j.stage.slaDueAt ?? '', slaInfo(j)?.cls === 'overdue' ? 'yes' : 'no', j.onHold ? 'yes' : 'no', j.openHoldTypes.join(' '),
       j.nextBooking?.crewName ?? '', j.nextBooking?.windowStart ?? '', j.nextBooking?.windowEnd ?? '', addressText(j.address),
       j.externalRefs.map((r) => `${r.system}:${r.externalId}`).join(' '), j.createdAt, j.updatedAt,
       `${location.origin}/workorders/#job=${j.id}`,
-    ])].map((r) => r.map(csvCell).join(','));
-    const blob = new Blob([`﻿${lines.join('\r\n')}\r\n`], { type: 'text/csv;charset=utf-8' });
+      j.jobType, j.description ?? '', point(j)?.[1] ?? '', point(j)?.[0] ?? '',
+      ...addressKeys.map((k) => cellOf((j.address as Record<string, unknown> | null)?.[k])),
+      ...customKeys.map((k) => cellOf((j.customData as Record<string, unknown> | null)?.[k])),
+    ])];
+    const blob = new Blob([toCsv(lines)], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `jobs-${new Date().toISOString().slice(0, 10)}.csv`;
@@ -281,7 +297,10 @@ onBeforeUnmount(() => { window.removeEventListener('popstate', onPopState); clea
     <div class="list-meta">
       <!-- With no jobs the table's empty state says it on screen; the status line still announces it to screen readers. -->
       <p id="list-status" class="muted small" :class="{ 'visually-hidden': !items.length && EMPTY_TEXTS.includes(status) }" role="status" aria-live="polite">{{ status }}</p>
-      <button v-if="items.length" id="export-csv" type="button" class="link-button small" :disabled="exporting" @click="exportCsv">{{ exporting ? 'Exporting…' : 'Export CSV' }}</button>
+      <span class="list-tools">
+        <button v-if="canImport" id="import-csv" type="button" class="link-button small" @click="importOpen = true">Import…</button>
+        <button v-if="items.length" id="export-csv" type="button" class="link-button small" :disabled="exporting" @click="exportCsv">{{ exporting ? 'Exporting…' : 'Export CSV' }}</button>
+      </span>
     </div>
     <div class="table-wrap">
       <table id="jobs-table" class="jobs-table">
@@ -321,6 +340,7 @@ onBeforeUnmount(() => { window.removeEventListener('popstate', onPopState); clea
       </table>
     </div>
     <NewJobDialog :open="newJobOpen" :queue="[]" :items="[]" @close="newJobOpen = false" @created="created" />
+    <ImportJobsDialog v-if="importOpen" @close="importOpen = false" @imported="load()" />
     <p class="more-row"><button v-if="cursor" id="load-more" type="button" :disabled="loading" @click="load({ more: true })">Load more</button></p>
   </main>
 </template>

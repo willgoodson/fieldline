@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// One inbound integration: where the sender posts, its message log, its mapping and a test bench for messages.
+// One inbound integration: where the sender posts (or which URL Fieldline checks, with the last and next check), its
+// message log, its mapping and a test bench for messages.
 import { computed, nextTick, provide, ref, watch } from 'vue';
 import { api } from '@/shared/api';
 import { copyText } from '@/shared/clipboard';
@@ -7,8 +8,11 @@ import MoreMenu from '@/shared/components/MoreMenu.vue';
 import ProblemAlert from '@/shared/components/ProblemAlert.vue';
 import TabBar from '@/shared/components/TabBar.vue';
 import { confirmDialog } from '@/shared/dialogs';
+import { fmtDateTime, relTime } from '@/shared/format';
+import { describeError } from '@/shared/problem';
 import { toast } from '@/shared/toast';
 import DryRunPanel from './integrations/DryRunPanel.vue';
+import PollPreview from './integrations/PollPreview.vue';
 import MappingEditor from './integrations/MappingEditor.vue';
 import MessageLog from './integrations/MessageLog.vue';
 import { PROBLEMS, toMapping, type ConfigProblem, type MappingConfig, type OpSpec, type Preset } from './integrations/mapping';
@@ -50,6 +54,41 @@ const tabs = computed(() => [
   { key: 'test', label: 'Test a message' },
 ]);
 const inboundUrl = computed(() => location.origin + props.integ.inboundUrl);
+const polling = computed(() => props.integ.mode === 'poll' && !!props.integ.poll);
+
+// Pull mode: the last and next check, and "Check now".
+type Counts = NonNullable<NonNullable<Integration['pollStatus']>['counts']>;
+const status = computed(() => props.integ.pollStatus ?? null);
+const checking = ref(false);
+const every = (m: number) => (m === 1 ? 'every minute' : m % 60 === 0 ? `every ${m / 60 === 1 ? 'hour' : `${m / 60} hours`}` : `every ${m} minutes`);
+function countsText(c: Counts): string {
+  const done = ([['processed', c.processed], ['ignored', c.ignored], ['failed', c.failed]] as const).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`);
+  let text = `${c.fetched} item${c.fetched === 1 ? '' : 's'}, ${c.new} new`;
+  if (done.length) text += ` (${done.join(', ')})`;
+  return text;
+}
+function nextText(): string {
+  const s = status.value;
+  if (!props.integ.active) return 'Paused while the integration is inactive';
+  if (s?.running || checking.value) return 'Checking now…';
+  if (!s?.nextAt) return '—';
+  const mins = Math.round((Date.parse(s.nextAt) - Date.now()) / 60_000);
+  const when = mins <= 0 ? 'within a minute' : mins < 60 ? `in ${mins} min` : fmtDateTime(s.nextAt);
+  return s.failures > 1 ? `${when}, waiting longer after ${s.failures} failed checks` : when;
+}
+async function checkNow() {
+  checking.value = true;
+  try {
+    const out = (await api.post('/integrations/{key}/poll-now', { path: { key: props.integ.key } })).data;
+    if (out.status === 'ok') toast(`Checked: ${countsText(out.counts)}.`);
+    else toast('The check failed. See the reason above.', 'err');
+    emit('changed');
+  } catch (err) {
+    toast(describeError(err), 'err');
+  } finally {
+    checking.value = false;
+  }
+}
 
 async function copyInbound() {
   if (await copyText(inboundUrl.value)) toast('Inbound URL copied.');
@@ -109,19 +148,38 @@ function testMessage(payload: unknown) {
     <div class="block-head">
       <h2>{{ integ.name }}<span v-if="!integ.active" class="pill off">inactive</span></h2>
       <span class="controls small">
-        <button type="button" class="small" @click="emit('edit')">Rename…</button>
+        <button type="button" class="small" @click="emit('edit')">Edit…</button>
         <MoreMenu :label="`More for ${integ.name}`">
-          <button type="button" role="menuitem" @click="emit('rotate')">Rotate secret…</button>
+          <button v-if="!polling" type="button" role="menuitem" @click="emit('rotate')">Rotate secret…</button>
           <button type="button" role="menuitem" @click="emit('toggle')">{{ integ.active ? 'Deactivate integration…' : 'Activate integration' }}</button>
           <button type="button" role="menuitem" class="danger" @click="emit('remove')">Delete integration…</button>
         </MoreMenu>
       </span>
     </div>
-    <p class="small about">
+    <p v-if="polling && integ.poll" class="small about">
+      Fieldline checks <code class="about-url">{{ integ.poll.url }}</code> {{ every(integ.poll.intervalMinutes) }}
+      <span v-if="preset" class="muted"> · started from the {{ preset.name }} template</span>
+    </p>
+    <p v-else class="small about">
       Senders post signed messages to <code>{{ inboundUrl }}</code>
       <button class="small" type="button" @click="copyInbound">Copy inbound URL</button>
       <span v-if="preset" class="muted"> · started from the {{ preset.name }} template</span>
     </p>
+
+    <section v-if="polling" class="poll-status" :class="status?.status ?? ''" aria-label="URL checks">
+      <div class="poll-status-head">
+        <dl class="poll-facts">
+          <div>
+            <dt>Last check</dt>
+            <dd v-if="status?.lastAt"><time :datetime="status.lastAt" :title="fmtDateTime(status.lastAt)">{{ relTime(status.lastAt) }}</time>{{ status.status === 'failed' ? ', failed' : status.counts ? `: ${countsText(status.counts)}` : '' }}</dd>
+            <dd v-else>Not checked yet</dd>
+          </div>
+          <div><dt>Next check</dt><dd>{{ nextText() }}</dd></div>
+        </dl>
+        <button type="button" class="small" :disabled="checking || !integ.active" @click="checkNow">{{ checking ? 'Checking…' : 'Check now' }}</button>
+      </div>
+      <p v-if="status?.error" class="poll-error small" role="status">{{ status.status === 'failed' && !status.counts?.fetched ? 'Why it failed: ' : '' }}{{ status.error }}</p>
+    </section>
 
     <TabBar v-model="tab" :tabs="tabs" label="Integration sections" />
 
@@ -141,6 +199,7 @@ function testMessage(payload: unknown) {
       </div>
     </div>
 
+    <PollPreview v-if="polling" v-show="tab === 'test'" :integ-key="integ.key" :draft="dirty ? draft : null" @use="testMessage" />
     <DryRunPanel
       v-show="tab === 'test'" :integ-key="integ.key" :draft="dirty ? draft : null" :sample="sample" :messages="draft.messages"
       @problems="problems = $event"

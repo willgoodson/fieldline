@@ -30,6 +30,7 @@ import (
 	"github.com/willgoodson/fieldline/internal/auth"
 	"github.com/willgoodson/fieldline/internal/config"
 	"github.com/willgoodson/fieldline/internal/db"
+	"github.com/willgoodson/fieldline/internal/integrations"
 	"github.com/willgoodson/fieldline/internal/seed"
 	"github.com/willgoodson/fieldline/internal/server"
 	"github.com/willgoodson/fieldline/internal/storage"
@@ -135,7 +136,7 @@ func serve(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	// Outbox relay, webhook delivery, SLA breach tick and idempotency purge (FIELDLINE_RUN_WORKERS=false turns them off).
+	// Outbox relay, webhook delivery, SLA breach tick, idempotency purge and integration polling (FIELDLINE_RUN_WORKERS=false turns them off).
 	// Uploads started but never finished are removed after a day, with any file already written.
 	purgeUploads := func(ctx context.Context) error {
 		n, err := attachments.PurgeStalePending(ctx, pool, store, 24)
@@ -147,7 +148,10 @@ func serve(ctx context.Context) error {
 	workersCtx, stopWorkers := context.WithCancel(ctx)
 	waitWorkers := func() {}
 	if cfg.RunWorkers {
-		waitWorkers = workers.Start(workersCtx, pool, log, webhooks.DefaultWorkerOptions(), purgeUploads)
+		waitDelivery := workers.Start(workersCtx, pool, log, webhooks.DefaultWorkerOptions(), purgeUploads)
+		// Inbound integrations that check a URL instead of receiving messages.
+		waitPolling := workers.StartPolling(workersCtx, pool, integrations.SealKey(cfg.TokenSecret), log)
+		waitWorkers = func() { waitDelivery(); waitPolling() }
 	}
 	defer func() { stopWorkers(); waitWorkers() }()
 

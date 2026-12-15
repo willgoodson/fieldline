@@ -32,13 +32,26 @@ type integrationRow struct {
 	Active        bool
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	// Pull mode (poll.go).
+	Mode           string
+	Poll           json.RawMessage
+	PollAuthSealed *string
+	PollNextAt     *time.Time
+	PollLeaseUntil *time.Time
+	PollLastAt     *time.Time
+	PollLastStatus *string
+	PollLastError  *string
+	PollLastCounts json.RawMessage
+	PollFailures   int
 }
 
-const integrationColumns = "key, adapter, name, client_id, inbound_secret, config, active, created_at, updated_at"
+const integrationColumns = "key, adapter, name, client_id, inbound_secret, config, active, created_at, updated_at, " +
+	"mode, poll, poll_auth_sealed, poll_next_at, poll_lease_until, poll_last_at, poll_last_status, poll_last_error, poll_last_counts, poll_failures"
 
 func scanIntegration(row pgx.Row, extra ...any) (*integrationRow, error) {
 	var r integrationRow
-	if err := row.Scan(append([]any{&r.Key, &r.Adapter, &r.Name, &r.ClientID, &r.InboundSecret, &r.Config, &r.Active, &r.CreatedAt, &r.UpdatedAt}, extra...)...); err != nil {
+	if err := row.Scan(append([]any{&r.Key, &r.Adapter, &r.Name, &r.ClientID, &r.InboundSecret, &r.Config, &r.Active, &r.CreatedAt, &r.UpdatedAt,
+		&r.Mode, &r.Poll, &r.PollAuthSealed, &r.PollNextAt, &r.PollLeaseUntil, &r.PollLastAt, &r.PollLastStatus, &r.PollLastError, &r.PollLastCounts, &r.PollFailures}, extra...)...); err != nil {
 		return nil, err
 	}
 	return &r, nil
@@ -63,6 +76,11 @@ type IntegrationView struct {
 	UpdatedAt     string          `json:"updatedAt"`
 	Last24h       *counts         `json:"last24h,omitempty"`
 	LastMessageAt json.RawMessage `json:"lastMessageAt,omitempty"`
+	// Mode is push (receives signed messages) or poll (checks a URL). Poll is the URL check's settings, kept when
+	// switched back to push; PollStatus its last and next check, for polling integrations only.
+	Mode       string          `json:"mode"`
+	Poll       *PollView       `json:"poll"`
+	PollStatus *PollStatusView `json:"pollStatus"`
 }
 
 func integrationView(r *integrationRow) IntegrationView {
@@ -70,8 +88,16 @@ func integrationView(r *integrationRow) IntegrationView {
 	if len(cfg) == 0 {
 		cfg = json.RawMessage("{}")
 	}
-	return IntegrationView{Key: r.Key, Adapter: r.Adapter, Name: r.Name, ClientID: r.ClientID, Config: cfg, Active: r.Active,
-		InboundURL: "/integrations/" + r.Key + "/inbound", CreatedAt: httpx.ISOTime(r.CreatedAt), UpdatedAt: httpx.ISOTime(r.UpdatedAt)}
+	v := IntegrationView{Key: r.Key, Adapter: r.Adapter, Name: r.Name, ClientID: r.ClientID, Config: cfg, Active: r.Active,
+		InboundURL: "/integrations/" + r.Key + "/inbound", CreatedAt: httpx.ISOTime(r.CreatedAt), UpdatedAt: httpx.ISOTime(r.UpdatedAt),
+		Mode: r.Mode, Poll: pollView(r.pollSettings())}
+	if v.Mode == "" {
+		v.Mode = ModePush
+	}
+	if v.Mode == ModePoll {
+		v.PollStatus = pollStatusView(r)
+	}
+	return v
 }
 
 type messageRow struct {
@@ -395,7 +421,7 @@ func Replay(ctx context.Context, pool *pgxpool.Pool, key, id, requestID string) 
 // List lists integrations with their last 24 hours of traffic.
 func List(ctx context.Context, q db.Querier) ([]IntegrationView, error) {
 	rows, err := q.Query(ctx,
-		`SELECT i.key, i.adapter, i.name, i.client_id, i.inbound_secret, i.config, i.active, i.created_at, i.updated_at,
+		`SELECT `+qualified("i", integrationColumns)+`,
             count(m.*) FILTER (WHERE m.status = 'processed')::int AS processed,
             count(m.*) FILTER (WHERE m.status = 'ignored')::int AS ignored,
             count(m.*) FILTER (WHERE m.status = 'failed')::int AS failed,
@@ -424,6 +450,15 @@ func List(ctx context.Context, q db.Querier) ([]IntegrationView, error) {
 		out = append(out, v)
 	}
 	return out, rows.Err()
+}
+
+// qualified prefixes each column of a list with a table alias.
+func qualified(alias, columns string) string {
+	parts := strings.Split(columns, ", ")
+	for i, p := range parts {
+		parts[i] = alias + "." + p
+	}
+	return strings.Join(parts, ", ")
 }
 
 // MessageFilter is the GET /integrations/{key}/messages query.
@@ -485,6 +520,10 @@ type PutInput struct {
 	Name    string          `json:"name"`
 	Config  json.RawMessage `json:"config"`
 	Active  *bool           `json:"active"`
+	// Mode is push or poll; left out keeps the stored mode (push for a new integration). Poll is the URL check's
+	// settings, required to switch to poll unless already stored; left out keeps them.
+	Mode *string    `json:"mode"`
+	Poll *PollInput `json:"poll"`
 }
 
 // PutResult is the answer to PUT /integrations/{key}.
@@ -537,7 +576,7 @@ func resolveConfig(in PutInput, creating bool) (json.RawMessage, error) {
 
 // Put creates an integration (with its own service API client and inbound secret, returned once) or updates one.
 // The config is validated first; problems come back with their paths.
-func Put(ctx context.Context, pool *pgxpool.Pool, key string, in PutInput) (*PutResult, error) {
+func Put(ctx context.Context, pool *pgxpool.Pool, sealKey []byte, key string, in PutInput) (*PutResult, error) {
 	if _, err := resolveConfig(in, true); err != nil {
 		return nil, err
 	}
@@ -555,6 +594,28 @@ func Put(ctx context.Context, pool *pgxpool.Pool, key string, in PutInput) (*Put
 				return nil, invalidConfig(problems)
 			}
 		}
+		// The mode and the URL check's settings.
+		mode := ModePush
+		var stored *pollSettings
+		var storedSealed *string
+		if existing != nil {
+			mode, stored, storedSealed = existing.Mode, existing.pollSettings(), existing.PollAuthSealed
+		}
+		before := mode
+		if in.Mode != nil {
+			mode = *in.Mode
+		}
+		var settings *pollSettings
+		var sealed sealedChange
+		if in.Poll != nil {
+			var problems []Problem
+			if settings, sealed, problems = resolvePoll(in.Poll, stored, storedSealed, sealKey); problems != nil {
+				return nil, invalidPoll(problems)
+			}
+		} else if mode == ModePoll && stored == nil {
+			return nil, invalidPoll([]Problem{{"/poll/url", "Enter the URL to check."}})
+		}
+		reset := in.Poll != nil || (mode == ModePoll && before != ModePoll) || (in.Active != nil && *in.Active && existing != nil && !existing.Active)
 		if existing != nil {
 			if existing.Adapter != GenericAdapter {
 				return nil, httpx.Conflict("adapter_fixed", fmt.Sprintf("integration '%s' uses the '%s' adapter; create a new integration to change it", key, existing.Adapter))
@@ -574,6 +635,9 @@ func Put(ctx context.Context, pool *pgxpool.Pool, key string, in PutInput) (*Put
 					return nil, err
 				}
 			}
+			if r, err = savePoll(ctx, tx, key, mode, settings, sealed, reset); err != nil {
+				return nil, err
+			}
 			return &PutResult{Created: false, Integration: integrationView(r)}, nil
 		}
 		created, err := auth.CreateClient(ctx, tx, auth.NewClient{
@@ -590,6 +654,9 @@ func Put(ctx context.Context, pool *pgxpool.Pool, key string, in PutInput) (*Put
 			`INSERT INTO integrations (key, adapter, name, client_id, inbound_secret, config, active) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING `+integrationColumns,
 			key, GenericAdapter, in.Name, created.Client.ID, secret, string(config), active))
 		if err != nil {
+			return nil, err
+		}
+		if r, err = savePoll(ctx, tx, key, mode, settings, sealed, true); err != nil {
 			return nil, err
 		}
 		return &PutResult{Created: true, Integration: integrationView(r), InboundSecret: &secret}, nil

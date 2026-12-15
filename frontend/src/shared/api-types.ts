@@ -13559,6 +13559,56 @@ export interface paths {
                                     failed: number;
                                 };
                                 lastMessageAt?: null | string;
+                                /**
+                                 * @description push: receives signed messages at inboundUrl; poll: checks a URL
+                                 * @enum {string}
+                                 */
+                                mode: "push" | "poll";
+                                poll: null | {
+                                    url: string;
+                                    intervalMinutes: number;
+                                    /** @enum {string} */
+                                    format: "json" | "csv";
+                                    /** @description JSON: where the list of items is, as a path (`data.orders`) or an expression over `response`; empty when the answer is the list */
+                                    itemsPath: string;
+                                    /** @description Expression over `item` giving each item's message id; an id already in the log is skipped */
+                                    messageId: string;
+                                    /** @description The message type of every item (when typeExpr is empty) */
+                                    type: string;
+                                    /** @description Expression over `item` giving its message type */
+                                    typeExpr: string;
+                                    /** @description Extra request headers (not secret; use auth for credentials) */
+                                    headers: {
+                                        [key: string]: string;
+                                    };
+                                    auth: null | {
+                                        /** @enum {string} */
+                                        kind: "bearer" | "basic";
+                                        username?: string;
+                                        /** @description Always `********`: the secret is never returned */
+                                        token?: string;
+                                        /** @description Always `********`: the secret is never returned */
+                                        password?: string;
+                                    };
+                                };
+                                pollStatus: null | {
+                                    lastAt: null | string;
+                                    status: null | ("ok" | "failed");
+                                    error: null | string;
+                                    nextAt: null | string;
+                                    /** @description Failed checks in a row; each doubles the wait (up to 6 hours) */
+                                    failures: number;
+                                    counts: null | {
+                                        fetched: number;
+                                        new: number;
+                                        seen: number;
+                                        processed: number;
+                                        ignored: number;
+                                        failed: number;
+                                        skipped: number;
+                                    };
+                                    running: boolean;
+                                };
                             }[];
                         };
                     };
@@ -13619,7 +13669,7 @@ export interface paths {
         get?: never;
         /**
          * Create or update an integration
-         * @description Creating one also creates its service API client and returns the inbound signing secret once. `adapter` is `generic` (the configurable mapping; `config` is the whole mapping) or a template key (`bss`, `onecall`, `gis`): a new integration then starts from that template, and a `config` without `messages` is read as settings laid over the template's own, as before. Stored integrations use `generic`. The config is checked on save: a config with problems answers 422 `invalid_config` with `details.problems` ([{ path, message }]).
+         * @description Creating one also creates its service API client and returns the inbound signing secret once. `adapter` is `generic` (the configurable mapping; `config` is the whole mapping) or a template key (`bss`, `onecall`, `gis`): a new integration then starts from that template, and a `config` without `messages` is read as settings laid over the template's own, as before. Stored integrations use `generic`. The config is checked on save: a config with problems answers 422 `invalid_config` with `details.problems` ([{ path, message }]). `mode: poll` makes it check a URL instead (`poll` settings; required unless already stored); a problem with them answers 422 `invalid_poll` with `details.problems`.
          */
         put: {
             parameters: {
@@ -13640,6 +13690,37 @@ export interface paths {
                             [key: string]: unknown;
                         };
                         active?: boolean;
+                        /**
+                         * @description push (the default for a new integration): it receives signed messages; poll: Fieldline checks `poll.url`. Left out keeps the stored mode.
+                         * @enum {string}
+                         */
+                        mode?: "push" | "poll";
+                        /** @description The URL check's settings. `auth` left out keeps the stored credential; null removes it; a token or password of `********` keeps the stored secret. */
+                        poll?: {
+                            url: string;
+                            /** @default 5 */
+                            intervalMinutes?: number;
+                            /**
+                             * @default json
+                             * @enum {string}
+                             */
+                            format?: "json" | "csv";
+                            itemsPath?: string;
+                            messageId: string;
+                            type?: string;
+                            typeExpr?: string;
+                            /** @description Extra request headers (not secret; use auth for credentials) */
+                            headers?: {
+                                [key: string]: string;
+                            };
+                            auth?: null | {
+                                /** @enum {string} */
+                                kind: "none" | "bearer" | "basic";
+                                token?: string;
+                                username?: string;
+                                password?: string;
+                            };
+                        };
                     };
                 };
             };
@@ -13671,6 +13752,56 @@ export interface paths {
                                     failed: number;
                                 };
                                 lastMessageAt?: null | string;
+                                /**
+                                 * @description push: receives signed messages at inboundUrl; poll: checks a URL
+                                 * @enum {string}
+                                 */
+                                mode: "push" | "poll";
+                                poll: null | {
+                                    url: string;
+                                    intervalMinutes: number;
+                                    /** @enum {string} */
+                                    format: "json" | "csv";
+                                    /** @description JSON: where the list of items is, as a path (`data.orders`) or an expression over `response`; empty when the answer is the list */
+                                    itemsPath: string;
+                                    /** @description Expression over `item` giving each item's message id; an id already in the log is skipped */
+                                    messageId: string;
+                                    /** @description The message type of every item (when typeExpr is empty) */
+                                    type: string;
+                                    /** @description Expression over `item` giving its message type */
+                                    typeExpr: string;
+                                    /** @description Extra request headers (not secret; use auth for credentials) */
+                                    headers: {
+                                        [key: string]: string;
+                                    };
+                                    auth: null | {
+                                        /** @enum {string} */
+                                        kind: "bearer" | "basic";
+                                        username?: string;
+                                        /** @description Always `********`: the secret is never returned */
+                                        token?: string;
+                                        /** @description Always `********`: the secret is never returned */
+                                        password?: string;
+                                    };
+                                };
+                                pollStatus: null | {
+                                    lastAt: null | string;
+                                    status: null | ("ok" | "failed");
+                                    error: null | string;
+                                    nextAt: null | string;
+                                    /** @description Failed checks in a row; each doubles the wait (up to 6 hours) */
+                                    failures: number;
+                                    counts: null | {
+                                        fetched: number;
+                                        new: number;
+                                        seen: number;
+                                        processed: number;
+                                        ignored: number;
+                                        failed: number;
+                                        skipped: number;
+                                    };
+                                    running: boolean;
+                                };
                             };
                             inboundSecret: null | string;
                         };
@@ -13703,6 +13834,56 @@ export interface paths {
                                     failed: number;
                                 };
                                 lastMessageAt?: null | string;
+                                /**
+                                 * @description push: receives signed messages at inboundUrl; poll: checks a URL
+                                 * @enum {string}
+                                 */
+                                mode: "push" | "poll";
+                                poll: null | {
+                                    url: string;
+                                    intervalMinutes: number;
+                                    /** @enum {string} */
+                                    format: "json" | "csv";
+                                    /** @description JSON: where the list of items is, as a path (`data.orders`) or an expression over `response`; empty when the answer is the list */
+                                    itemsPath: string;
+                                    /** @description Expression over `item` giving each item's message id; an id already in the log is skipped */
+                                    messageId: string;
+                                    /** @description The message type of every item (when typeExpr is empty) */
+                                    type: string;
+                                    /** @description Expression over `item` giving its message type */
+                                    typeExpr: string;
+                                    /** @description Extra request headers (not secret; use auth for credentials) */
+                                    headers: {
+                                        [key: string]: string;
+                                    };
+                                    auth: null | {
+                                        /** @enum {string} */
+                                        kind: "bearer" | "basic";
+                                        username?: string;
+                                        /** @description Always `********`: the secret is never returned */
+                                        token?: string;
+                                        /** @description Always `********`: the secret is never returned */
+                                        password?: string;
+                                    };
+                                };
+                                pollStatus: null | {
+                                    lastAt: null | string;
+                                    status: null | ("ok" | "failed");
+                                    error: null | string;
+                                    nextAt: null | string;
+                                    /** @description Failed checks in a row; each doubles the wait (up to 6 hours) */
+                                    failures: number;
+                                    counts: null | {
+                                        fetched: number;
+                                        new: number;
+                                        seen: number;
+                                        processed: number;
+                                        ignored: number;
+                                        failed: number;
+                                        skipped: number;
+                                    };
+                                    running: boolean;
+                                };
                             };
                             inboundSecret: null | string;
                         };
@@ -14388,6 +14569,373 @@ export interface paths {
                 };
                 /** @description RFC 9457 problem details */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/integrations/{key}/poll-now": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a polling integration's URL now
+         * @description Fetches the URL, runs each new item through the mapping (logged like a received message) and records the check. 409 `not_polling` for an integration that receives messages, `integration_inactive`, or `poll_running` while a check is in progress. A failed fetch answers 200 with `status: failed` and a readable `error`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            status: "ok" | "failed";
+                            error: null | string;
+                            counts: {
+                                fetched: number;
+                                new: number;
+                                seen: number;
+                                processed: number;
+                                ignored: number;
+                                failed: number;
+                                skipped: number;
+                            };
+                            /** @description The messages this check logged (at most 50) */
+                            messages: {
+                                id: string;
+                                integration: string;
+                                /** @description The sender's webhook-id */
+                                messageId: string;
+                                type: null | string;
+                                /** @enum {string} */
+                                status: "processed" | "ignored" | "failed";
+                                attempts: number;
+                                jobId: null | string;
+                                result: null | {
+                                    [key: string]: unknown;
+                                };
+                                error: null | {
+                                    [key: string]: unknown;
+                                };
+                                payload: unknown;
+                                receivedAt: string;
+                                processedAt: string;
+                                /** @description Number of the job the message touched */
+                                jobNumber: null | string;
+                                /** @description The external id (or job number) the mapping reads from the message, for the log */
+                                reference: null | string;
+                            }[];
+                            nextAt: string;
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/integrations/{key}/poll-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fetch a polling integration's URL once and show what each item would do
+         * @description Nothing is saved, changed or logged. `poll` tests draft settings (a credential of `********` uses the stored one), `config` a draft mapping. Up to 20 items come back; each new one with a dry run. A failed fetch answers 200 with a readable `error`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description The URL check's settings. `auth` left out keeps the stored credential; null removes it; a token or password of `********` keeps the stored secret. */
+                        poll?: {
+                            url: string;
+                            /** @default 5 */
+                            intervalMinutes?: number;
+                            /**
+                             * @default json
+                             * @enum {string}
+                             */
+                            format?: "json" | "csv";
+                            itemsPath?: string;
+                            messageId: string;
+                            type?: string;
+                            typeExpr?: string;
+                            /** @description Extra request headers (not secret; use auth for credentials) */
+                            headers?: {
+                                [key: string]: string;
+                            };
+                            auth?: null | {
+                                /** @enum {string} */
+                                kind: "none" | "bearer" | "basic";
+                                token?: string;
+                                username?: string;
+                                password?: string;
+                            };
+                        };
+                        /** @description Test this mapping instead of the saved one */
+                        config?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: null | string;
+                            fetched: number;
+                            new: number;
+                            seen: number;
+                            items: {
+                                index: number;
+                                messageId: null | string;
+                                type: null | string;
+                                /** @description Its message id is already in the log, so a check would skip it */
+                                seen: boolean;
+                                data: {
+                                    [key: string]: unknown;
+                                };
+                                error: null | string;
+                                dryRun: null | {
+                                    type: null | string;
+                                    /** @description A message type in the config handles it */
+                                    matched: boolean;
+                                    /**
+                                     * @description What the message would be logged as
+                                     * @enum {string}
+                                     */
+                                    status: "processed" | "ignored" | "failed";
+                                    jobId: null | string;
+                                    result: null | {
+                                        [key: string]: unknown;
+                                    };
+                                    error: null | {
+                                        [key: string]: unknown;
+                                    };
+                                    /** @description The message type's named values (`let`) */
+                                    values: {
+                                        [key: string]: unknown;
+                                    };
+                                    operations: {
+                                        step: number;
+                                        op: string;
+                                        label: string;
+                                        /** @enum {string} */
+                                        status: "run" | "skipped" | "stopped" | "refused" | "failed";
+                                        summary: string;
+                                        /** @description The values the step evaluated */
+                                        values?: {
+                                            [key: string]: unknown;
+                                        };
+                                    }[];
+                                };
+                            }[];
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };

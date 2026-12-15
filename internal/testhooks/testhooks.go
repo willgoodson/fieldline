@@ -4,6 +4,7 @@
 //	POST /_test/relay                 relayOnce(batchSize)        → {"count": n}
 //	POST /_test/deliver               deliverOnce(options)        → {"count": n}
 //	POST /_test/sla/notify-breaches   notifyBreaches(limit)       → {"count": n}
+//	POST /_test/integrations/poll-due one tick of the polling loop  → {"count": n}
 package testhooks
 
 import (
@@ -12,6 +13,7 @@ import (
 
 	"github.com/willgoodson/fieldline/internal/app"
 	"github.com/willgoodson/fieldline/internal/httpx"
+	"github.com/willgoodson/fieldline/internal/integrations"
 	"github.com/willgoodson/fieldline/internal/reports"
 	"github.com/willgoodson/fieldline/internal/webhooks"
 )
@@ -78,6 +80,11 @@ func Register(rt *httpx.Router, a *app.App) {
 			in.Limit = 100
 		}
 		n, err := reports.NotifyBreaches(r.Context(), a.Pool, in.Limit)
+		return count(w, n, err)
+	})
+
+	rt.Post("/_test/integrations/poll-due", func(w http.ResponseWriter, r *http.Request) error {
+		n, err := integrations.PollDue(r.Context(), a.Pool, integrations.SealKey(a.Config.TokenSecret), a.Log, 20)
 		return count(w, n, err)
 	})
 }

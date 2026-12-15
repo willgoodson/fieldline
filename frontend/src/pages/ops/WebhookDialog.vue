@@ -84,7 +84,7 @@ async function save() {
       <p v-if="!sub" class="muted small">Fieldline will POST matching events to this URL, signed with a secret shown once after saving.</p>
       <PresetPicker v-if="!sub" :presets="presets" @pick="usePreset" />
       <label>Name <input v-model="form.name" name="name" required placeholder="e.g. Billing system"></label>
-      <label>URL <input v-model="form.url" name="url" type="url" required :placeholder="preset?.urlHint ?? 'https://receiver.example.com/hooks/fieldline'" aria-describedby="url-hint"></label>
+      <label>URL, or mailto: addresses for email <input v-model="form.url" name="url" type="url" required :placeholder="preset?.urlHint ?? 'https://receiver.example.com/hooks/fieldline'" aria-describedby="url-hint"></label>
       <p v-if="preset" id="url-hint" class="muted small transform-desc">{{ urlWarning || preset.description }}</p>
       <EventPicker v-model="form.events" />
       <TransformFields

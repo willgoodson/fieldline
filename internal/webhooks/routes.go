@@ -12,6 +12,7 @@ import (
 
 	"github.com/willgoodson/fieldline/internal/app"
 	"github.com/willgoodson/fieldline/internal/db"
+	"github.com/willgoodson/fieldline/internal/email"
 	"github.com/willgoodson/fieldline/internal/events"
 	"github.com/willgoodson/fieldline/internal/httpx"
 	"github.com/willgoodson/fieldline/internal/ids"
@@ -166,10 +167,10 @@ func Register(rt *httpx.Router, a *app.App) {
 		if err := httpx.Bind(r, &in); err != nil {
 			return err
 		}
-		if err := CheckURL(in.URL); err != nil {
+		if err := CheckTransform(in.Transform); err != nil {
 			return err
 		}
-		if err := CheckTransform(in.Transform); err != nil {
+		if err := CheckDestination(in.URL, in.Transform); err != nil {
 			return err
 		}
 		if err := CheckTransformConfig(in.Transform, in.TransformConfig); err != nil {
@@ -250,11 +251,6 @@ func Register(rt *httpx.Router, a *app.App) {
 			return err
 		}
 		body := httpx.BodyMap(r)
-		if in.URL != nil && *in.URL != "" {
-			if err := CheckURL(*in.URL); err != nil {
-				return err
-			}
-		}
 		if err := CheckTransform(in.Transform); err != nil {
 			return err
 		}
@@ -262,6 +258,13 @@ func Register(rt *httpx.Router, a *app.App) {
 		effective, effectiveCfg := cur.Transform, cur.TransformConfig
 		if hasTransform {
 			effective = in.Transform
+		}
+		effectiveURL := cur.URL
+		if in.URL != nil && *in.URL != "" {
+			effectiveURL = *in.URL
+		}
+		if err := CheckDestination(effectiveURL, effective); err != nil {
+			return err
 		}
 		if in.TransformConfig != nil {
 			effectiveCfg = in.TransformConfig
@@ -398,19 +401,25 @@ func Register(rt *httpx.Router, a *app.App) {
 		// A template renders the test event, so a chat room shows the real message; built-in transforms skip
 		// webhook.test, so their receivers get the CloudEvent.
 		var rendered *transforms.Rendered
-		if s.Transform != nil && *s.Transform == transforms.TemplateKey {
-			cfg := map[string]any{}
-			_ = json.Unmarshal(s.TransformConfig, &cfg)
-			if cfg == nil {
-				cfg = map[string]any{}
-			}
-			if rendered, err = transforms.Render(r.Context(), pool, *s.Transform, ev, cfg); err != nil {
-				return httpx.BadRequest("invalid_template", err.Error())
-			}
-		}
 		var body string
 		var res PostResult
 		started := time.Now()
+		cfgMap := map[string]any{}
+		_ = json.Unmarshal(s.TransformConfig, &cfgMap)
+		if cfgMap == nil {
+			cfgMap = map[string]any{}
+		}
+		if email.IsMailto(s.URL) {
+			res, rendered = SendEmail(r.Context(), pool, s.URL, s.Transform, ev, cfgMap, 15*time.Second)
+			if rendered != nil {
+				body = "Subject: " + rendered.Subject + "\n\n" + rendered.Text
+			}
+			rendered = nil
+		} else if s.Transform != nil && *s.Transform == transforms.TemplateKey {
+			if rendered, err = transforms.Render(r.Context(), pool, *s.Transform, ev, cfgMap); err != nil {
+				return httpx.BadRequest("invalid_template", err.Error())
+			}
+		}
 		if rendered != nil {
 			b, err := transforms.Marshal(rendered.Body)
 			if err != nil {
@@ -420,7 +429,7 @@ func Register(rt *httpx.Router, a *app.App) {
 			if res, err = SendRendered(r.Context(), s.URL, s.Secret, ev.ID, rendered, 10*time.Second); err != nil {
 				return err
 			}
-		} else {
+		} else if !email.IsMailto(s.URL) {
 			if body, err = CloudEventJSON(ev); err != nil {
 				return err
 			}

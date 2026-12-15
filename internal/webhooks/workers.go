@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/willgoodson/fieldline/internal/db"
+	"github.com/willgoodson/fieldline/internal/email"
 	"github.com/willgoodson/fieldline/internal/events"
 	"github.com/willgoodson/fieldline/internal/httpx"
 	"github.com/willgoodson/fieldline/internal/ids"
@@ -311,7 +312,10 @@ func DeliverOnce(ctx context.Context, pool *db.Pool, opts WorkerOptions, log *sl
 func deliver(ctx context.Context, pool *db.Pool, opts WorkerOptions, log *slog.Logger, d claimed) error {
 	var status *int
 	var errMsg *string
-	if d.transform != nil && *d.transform != "" {
+	if email.IsMailto(d.url) {
+		res, _ := SendEmail(ctx, pool, d.url, d.transform, d.event, d.config, opts.RequestTimeout)
+		status, errMsg = res.Status, res.Error
+	} else if d.transform != nil && *d.transform != "" {
 		rendered, err := transforms.Render(ctx, pool, *d.transform, d.event, d.config)
 		if err != nil {
 			m := "transform failed: " + err.Error()

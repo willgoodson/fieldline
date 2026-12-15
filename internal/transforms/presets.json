@@ -165,5 +165,18 @@
         "data": "{{ data }}"
       }
     }
+  },
+  {
+    "key": "email",
+    "name": "Email",
+    "category": "email",
+    "description": "Plain-text email through the SMTP server set up in Operations > Email. Put one or more addresses after mailto:, separated by commas.",
+    "urlHint": "mailto:dispatch@example.com,noc@example.com",
+    "urlPrefix": "mailto:",
+    "eventTypes": ["job.sla_breached"],
+    "transformConfig": {
+      "subject": "[Fieldline] {{ summary | truncate: 120 }}",
+      "text": "{{ summary }}\n\nJob: {{ job.number }} {{ job.title }}\nStage: {{ job.stage.name | default: \"-\" }}\nPriority: {{ job.priority | default: \"-\" }}{{ address | prefix: \"\nAddress: \" }}{{ link | prefix: \"\n\nOpen the job: \" }}\n\nSent by Fieldline for {{ event.type }} at {{ event.time | date }}."
+    }
   }
 ]

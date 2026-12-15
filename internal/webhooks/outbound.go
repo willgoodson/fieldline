@@ -9,6 +9,7 @@ import (
 
 	"github.com/willgoodson/fieldline/internal/app"
 	"github.com/willgoodson/fieldline/internal/db"
+	"github.com/willgoodson/fieldline/internal/email"
 	"github.com/willgoodson/fieldline/internal/events"
 	"github.com/willgoodson/fieldline/internal/httpx"
 	"github.com/willgoodson/fieldline/internal/transforms"
@@ -31,6 +32,52 @@ func SendRendered(ctx context.Context, url, secret, webhookID string, r *transfo
 		headers[k] = v
 	}
 	return PostSignedWith(ctx, url, secret, webhookID, string(b), contentType, headers, timeout), nil
+}
+
+// renderEmail renders an event for a mailto: subscription: its template, or the default subject and text.
+func renderEmail(ctx context.Context, q db.Querier, transform *string, e events.Row, config map[string]any) (*transforms.Rendered, error) {
+	if transform != nil && *transform != "" && *transform != transforms.TemplateKey {
+		return nil, fmt.Errorf("email needs the template.v1 transform or none, not %s", *transform)
+	}
+	return transforms.RenderTemplate(config, transforms.Context(ctx, q, e, config))
+}
+
+// SendEmail delivers an event to a mailto: subscription through the SMTP server set up in /ops/. A sent email is
+// recorded with status 250 (SMTP's OK); a failure is an error message, retried like an HTTP failure.
+func SendEmail(ctx context.Context, q db.Querier, url string, transform *string, e events.Row, config map[string]any, timeout time.Duration) (PostResult, *transforms.Rendered) {
+	fail := func(m string) PostResult { return PostResult{Error: &m} }
+	to, err := email.ParseRecipients(url)
+	if err != nil {
+		return fail(err.Error()), nil
+	}
+	r, err := renderEmail(ctx, q, transform, e, config)
+	if err != nil {
+		return fail("transform failed: " + err.Error()), nil
+	}
+	s, err := email.Load(ctx, q)
+	if err != nil {
+		return fail(err.Error()), r
+	}
+	if err := email.Send(ctx, s, email.Message{To: to, Subject: r.Subject, Text: r.Text, ID: e.ID}, timeout); err != nil {
+		return fail(err.Error()), r
+	}
+	ok := 250
+	return PostResult{Status: &ok}, r
+}
+
+// CheckDestination validates a URL with the transform it is used with: an http(s) URL, or a mailto: list of
+// addresses with the template transform or none.
+func CheckDestination(raw string, transform *string) error {
+	if email.IsMailto(raw) {
+		if _, err := email.ParseRecipients(raw); err != nil {
+			return httpx.BadRequest("invalid_url", err.Error())
+		}
+		if transform != nil && *transform != "" && *transform != transforms.TemplateKey {
+			return httpx.BadRequest("invalid_transform", "email (mailto:) takes the template.v1 transform or none")
+		}
+		return nil
+	}
+	return CheckURL(raw)
 }
 
 // CheckTransformConfig validates a template's config when the transform is the template, so a broken template is
@@ -166,6 +213,16 @@ func registerOutbound(rt *httpx.Router, a *app.App) {
 			cfg = map[string]any{}
 		}
 		out := previewView{EventID: e.ID, EventType: e.Type, Sample: sample, Headers: map[string]string{}}
+		if email.IsMailto(in.URL) {
+			r, err := renderEmail(r.Context(), pool, in.Transform, e, cfg)
+			if err != nil {
+				m := "transform failed: " + err.Error()
+				out.Error = &m
+				return httpx.JSON(w, http.StatusOK, out)
+			}
+			out.ContentType, out.Payload, out.Subject = "text/plain; charset=utf-8", r.Text, &r.Subject
+			return httpx.JSON(w, http.StatusOK, out)
+		}
 		if in.Transform == nil || *in.Transform == "" {
 			out.ContentType = "application/cloudevents+json"
 			if out.Payload, err = CloudEventJSON(e); err != nil {

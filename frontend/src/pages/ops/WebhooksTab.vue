@@ -46,7 +46,7 @@ async function add() {
 
 function saved(created: Answer<'/webhooks', 'post'> | null) {
   dialog.value = null;
-  if (created?.secret) secret.value = { name: created.name, secret: created.secret };
+  if (created?.secret && !created.url.startsWith('mailto:')) secret.value = { name: created.name, secret: created.secret };
   void load();
 }
 </script>

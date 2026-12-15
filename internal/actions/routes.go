@@ -82,11 +82,11 @@ func Register(rt *httpx.Router, a *app.App) {
 		if err := httpx.Bind(r, &b); err != nil {
 			return err
 		}
-		if err := webhooks.CheckURL(b.URL); err != nil {
-			return err
-		}
 		if b.Transform != nil && *b.Transform != "" && transforms.Get(*b.Transform) == nil {
 			return httpx.BadRequest("unknown_transform", fmt.Sprintf("unknown transform '%s'; known: %s", *b.Transform, transforms.KnownList()))
+		}
+		if err := webhooks.CheckDestination(b.URL, b.Transform); err != nil {
+			return err
 		}
 		if err := webhooks.CheckTransformConfig(b.Transform, b.TransformConfig); err != nil {
 			return err

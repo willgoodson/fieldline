@@ -47,6 +47,7 @@ pre.json { background: var(--subtle); border: 1px solid var(--line); border-radi
 
 /* Setting things up: dialogs, secrets shown once, test sends */
 .ops-form { display: grid; gap: var(--stack); }
+.ops-form label > input:not([type=checkbox]):not([type=radio]), .ops-form label > select { width: 100%; min-width: 0; }
 .ops-form textarea { font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical; }
 .ops-form input[readonly] { background: var(--subtle); color: var(--muted); }
 .copy-row { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; gap: 8px; align-items: center; }

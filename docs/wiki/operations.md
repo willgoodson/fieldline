@@ -199,6 +199,25 @@ If a published workflow uses a key with no target, a warning lists it. Select **
 
 On a target: **Edit target…**, **Pause target**, **Resume target**, **Send test event** and **Delete target…**.
 
+## Send email
+
+Fieldline sends plain-text email through an SMTP server you set up once. Email uses the same subscriptions, targets, retries and delivery history as webhooks.
+
+1. Open **Email**.
+2. Enter the **SMTP server**, **Port** and **Encryption** (STARTTLS on 587 or TLS on 465 for most providers), the **User name** and **Password** if the server needs them, and the **Send from** address.
+3. Select **Save settings**. The password is stored encrypted, like file storage credentials, and is never shown again.
+4. Enter your address under **Send a test email to** and select **Send test email**.
+
+To email people when something happens, give a webhook subscription or an action target a `mailto:` address instead of a URL. Separate several addresses with commas: `mailto:dispatch@example.com,noc@example.com`. Or pick **Email** in **Start from a template**.
+
+- A workflow's **Notify people** step that names an email target sends its message by email. A subscription emails every matching event.
+- The subject and body come from the template's `subject` and `text` (see [Write payload templates](#write-payload-templates)). Without a template the subject is `[Fieldline]` and the event's one-line summary, and the body adds the address and the job link.
+- Each email carries the event ID in `Message-ID` and `X-Fieldline-Event`.
+- A sent email shows as delivered with status 250. If the server refuses it or email is not set up, the delivery is retried like a webhook and can be retried by hand once it is dead.
+- **Send test event** on an email subscription or target sends the test event as an email.
+
+**Remove settings…** stops all email. Deliveries then wait and retry until a server is set up again.
+
 ## Write payload templates
 
 The **Template: your own payload** transform (`template.v1`) builds the body from JSON in its config, not from code. Every preset is such a template, so you can change any part of it.

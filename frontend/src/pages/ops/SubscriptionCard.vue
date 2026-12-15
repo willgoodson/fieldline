@@ -65,7 +65,7 @@ async function test() {
   testing.value = true;
   result.value = { text: 'Sending a test event…', cls: '' };
   try {
-    const r = await sendTest(props.sub.id);
+    const r = await sendTest(props.sub.id, props.sub.url);
     result.value = { text: r.text, cls: r.ok ? 'ok' : 'bad', payload: r.payload };
   } catch (err) {
     result.value = { text: describeError(err), cls: 'bad' };
@@ -73,7 +73,7 @@ async function test() {
   testing.value = false;
 }
 
-const transformName = () => (props.sub.transform ? (props.transforms.find((t) => t.key === props.sub.transform)?.name ?? props.sub.transform) : 'CloudEvents');
+const transformName = () => (!props.sub.transform && props.sub.url.startsWith('mailto:') ? 'Email with the default message' : props.sub.transform ? (props.transforms.find((t) => t.key === props.sub.transform)?.name ?? props.sub.transform) : 'CloudEvents');
 </script>
 
 <template>

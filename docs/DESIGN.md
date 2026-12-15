@@ -24,7 +24,7 @@ For using the app, see the [user guide](wiki/README.md).
 - **Database**: PostgreSQL with PostGIS. Custom fields are JSONB, validated against the job type's JSON Schema. SQL migrations are in `migrations/`.
 - **API contract**: OpenAPI 3.1 in `openapi/openapi.json`. The server loads it to validate requests. It is served at `/openapi.json`, and the API browser is at `/docs/`.
 - **Files**: pluggable storage: local disk (default), S3-compatible or FTP/FTPS.
-- **Workers**: the outbox relay, webhook delivery, SLA breach detection and cleanup run in the server process. Integration replays are started by hand. `FIELDLINE_RUN_WORKERS=false` turns the workers off.
+- **Workers**: the outbox relay, webhook and email delivery, SLA breach detection and cleanup run in the server process. Integration replays are started by hand. `FIELDLINE_RUN_WORKERS=false` turns the workers off.
 - **Maps**: Leaflet with OpenStreetMap tiles. Address suggestions come from the server, which asks the US Census, Photon and Nominatim (see [Operations](wiki/operations.md#address-lookup)).
 - **Tests**: Vitest suites in `test/` start the built binary (`bin/fieldline`) and test its HTTP API as black-box checks. Run them with `npm test`.
 
@@ -107,6 +107,7 @@ Rules:
 
 - `send` and `notify` name a target by key. Admins set the target (URL, secret, transform) up in `/ops/`. Workflow authors never handle endpoints.
 - A target is a webhook subscription that receives only events addressed to its key.
+- A subscription or target whose URL is `mailto:` is delivered as email through the SMTP server set up in `/ops/` (one row, password sealed like storage credentials). The template gives the subject and text. Email shares the delivery log, retries and redelivery of webhooks; a sent email is recorded as status 250.
 
 **Warehouse export**
 

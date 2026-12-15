@@ -11,6 +11,7 @@ import (
 	"github.com/willgoodson/fieldline/internal/attachments"
 	"github.com/willgoodson/fieldline/internal/auth"
 	"github.com/willgoodson/fieldline/internal/comments"
+	"github.com/willgoodson/fieldline/internal/email"
 	"github.com/willgoodson/fieldline/internal/events"
 	"github.com/willgoodson/fieldline/internal/forms"
 	"github.com/willgoodson/fieldline/internal/geocode"
@@ -57,6 +58,7 @@ func Handler(a *app.App) (http.Handler, error) {
 	webhooks.Register(rt, a)
 	integrations.Register(rt, a)
 	actions.Register(rt, a)
+	email.Register(rt, a)
 	reports.Register(rt, a)
 	testhooks.Register(rt, a)
 

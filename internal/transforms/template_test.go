@@ -11,9 +11,9 @@ var vars = map[string]any{
 	"link":    "",
 	"job": map[string]any{
 		"number": "WO-000001", "title": "Drop install", "priority": "high",
-		"stage":  map[string]any{"name": "Scheduled"},
-		"tags":   []any{"a", "b"},
-		"count":  float64(3),
+		"stage": map[string]any{"name": "Scheduled"},
+		"tags":  []any{"a", "b"},
+		"count": float64(3),
 	},
 }
 

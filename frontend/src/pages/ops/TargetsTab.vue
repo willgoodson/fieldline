@@ -49,7 +49,7 @@ async function load() {
 }
 watch(() => [props.active, props.refresh], () => { if (props.active) void load(); }, { immediate: true });
 
-const transformName = (t: Target) => (t.transform ? (transforms.value.find((x) => x.key === t.transform)?.name ?? t.transform) : 'CloudEvents (no transform)');
+const transformName = (t: Target) => (!t.transform && t.url.startsWith('mailto:') ? 'Email with the default message' : t.transform ? (transforms.value.find((x) => x.key === t.transform)?.name ?? t.transform) : 'CloudEvents (no transform)');
 
 async function togglePause(t: Target) {
   try {
@@ -62,7 +62,7 @@ async function togglePause(t: Target) {
 async function test(t: Target) {
   results[t.key] = { text: 'Sending a test event…', cls: '', busy: true };
   try {
-    const out = await sendTest(t.subscriptionId);
+    const out = await sendTest(t.subscriptionId, t.url);
     results[t.key] = { text: out.text, cls: out.ok ? 'ok' : 'bad', busy: false, payload: out.payload };
   } catch (err) {
     results[t.key] = { text: describeError(err), cls: 'bad', busy: false };
@@ -82,7 +82,7 @@ async function remove(t: Target) {
 
 function saved(out: Answer<'/action-targets/{key}', 'put'>) {
   dialog.value = null;
-  if (out.secret) secret.value = { name: out.target.name, key: out.target.key, secret: out.secret };
+  if (out.secret && !out.target.url.startsWith('mailto:')) secret.value = { name: out.target.name, key: out.target.key, secret: out.secret };
   void load();
 }
 </script>

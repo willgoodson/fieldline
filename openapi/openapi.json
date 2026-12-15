@@ -2382,14 +2382,17 @@
                               ],
                               "properties": {
                                 "guard": {
-                                  "type": "string"
+                                  "type": "string",
+                                  "description": "Which check failed: a guard type (requiredFields, fieldIn, tasksComplete, …) or an access check (scope, role, org, department)."
                                 },
                                 "message": {
-                                  "type": "string"
+                                  "type": "string",
+                                  "description": "Plain-language reason. Departments, custom fields and their options are named by their labels, not keys."
                                 },
                                 "details": {
                                   "type": "object",
-                                  "additionalProperties": true
+                                  "additionalProperties": true,
+                                  "description": "Structured reason for clients that word it themselves: missing (field paths) for requiredFields/requiredInput; field, values and value for fieldIn; department and departmentName for department; scope for scope; role and roles for role; counts for tasksComplete, attachments and the usage guards."
                                 }
                               }
                             }
@@ -5128,14 +5131,17 @@
                               ],
                               "properties": {
                                 "guard": {
-                                  "type": "string"
+                                  "type": "string",
+                                  "description": "Which check failed: a guard type (requiredFields, fieldIn, tasksComplete, …) or an access check (scope, role, org, department)."
                                 },
                                 "message": {
-                                  "type": "string"
+                                  "type": "string",
+                                  "description": "Plain-language reason. Departments, custom fields and their options are named by their labels, not keys."
                                 },
                                 "details": {
                                   "type": "object",
-                                  "additionalProperties": true
+                                  "additionalProperties": true,
+                                  "description": "Structured reason for clients that word it themselves: missing (field paths) for requiredFields/requiredInput; field, values and value for fieldIn; department and departmentName for department; scope for scope; role and roles for role; counts for tasksComplete, attachments and the usage guards."
                                 }
                               }
                             }
@@ -19158,7 +19164,7 @@
         "tags": [
           "scheduling"
         ],
-        "description": "Crew members may only change `status` (scheduled \u2192 en_route \u2192 on_site \u2192 completed) and `notes`.",
+        "description": "Crew members may only change `status` (scheduled → en_route → on_site → completed) and `notes`.",
         "requestBody": {
           "required": true,
           "content": {

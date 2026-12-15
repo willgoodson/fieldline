@@ -118,6 +118,16 @@ const tabs = computed<TabItem[]>(() => {
 });
 
 const can = computed(() => (data.value ? abilities(me, data.value.job) : null));
+/** One plain line when this person can look but not change: whose job it is, or that they are read-only. */
+const accessNote = computed(() => {
+  if (!data.value || !can.value || closed.value) return '';
+  if (me.role === 'read_only') return 'You have read-only access. You can view this job but not change it.';
+  if (!can.value.ownJob) {
+    const owner = departmentName(data.value.job.stage.department) || cap(humanize(data.value.job.stage.department));
+    return `Owned by ${owner}. You can view it and add notes, but not change it.`;
+  }
+  return '';
+});
 const schema = computed(() => (data.value?.jt?.customFieldSchema ?? {}) as JsonSchema);
 const typeName = computed(() => data.value?.jt?.name ?? cap(humanize(data.value?.job.jobType)));
 const closed = computed(() => !!data.value && !['open', 'active'].includes(data.value.job.stage.category));
@@ -194,6 +204,7 @@ async function copyLink() {
               <span v-if="data.job.onHold" class="chip hold">On hold: {{ data.job.openHoldTypes.map(humanize).join(', ') }}</span>
               <span v-if="closed" class="chip">{{ cap(data.job.stage.category) }} {{ data.job.closedAt ? relTime(data.job.closedAt) : '' }}</span>
             </div>
+            <p v-if="accessNote" class="access-note">{{ accessNote }}</p>
           </div>
         </div>
       </header>
@@ -226,3 +237,17 @@ async function copyLink() {
     </template>
   </main>
 </template>
+
+<style>
+main.job-view .access-note { margin: var(--space-2) 0 0; color: var(--ink-2); }
+/* Small controls on the job page: at least 32px tall with a mouse, 44px on touch screens. */
+main.job-view .crumbs > a, main.job-view .card-section summary, main.job-view .card-section p.small > a,
+main.job-view button.small, main.job-view button.link-button {
+  min-height: 32px; display: inline-flex; align-items: center;
+}
+main.job-view .card-section summary { display: list-item; line-height: 32px; }
+@media (pointer: coarse) {
+  main.job-view .crumbs > a, main.job-view .card-section p.small > a, main.job-view button.small, main.job-view button.link-button { min-height: var(--tap-min); }
+  main.job-view .card-section summary { line-height: var(--tap-min); }
+}
+</style>

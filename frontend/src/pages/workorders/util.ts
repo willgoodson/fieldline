@@ -1,6 +1,6 @@
 // Helpers shared by the job list and the job page.
 import type { Answer } from '@/shared/api';
-import type { Me } from '@/shared/app';
+import { hasScope, ownsDepartment, type Me } from '@/shared/app';
 
 export type Job = Answer<'/jobs/{id}', 'get'>;
 /** A job fetched with ?include=tasks,holds,transitions. */
@@ -23,22 +23,25 @@ export function slaInfo(job: { stage: { slaDueAt: string | null; category: strin
   return { due, mins, text: mins < 240 ? `Due in ${span}` : `${span} left`, cls: mins < 240 ? 'soon' : 'ok' };
 }
 
-/** What the signed-in person may do, as far as the page can tell (the API has the last word). */
+/** What the signed-in person may do, as far as the page can tell (the API has the last word). A department lead can look
+ * at any job but changes only those whose stage is in one of their departments (`ownJob`). */
 export function abilities(me: Me, job?: Pick<Job, 'stage'>) {
-  const writes = me.scopes.includes('jobs:write') && me.role !== 'read_only';
-  const ownDept = me.role !== 'department_lead' || !me.departments?.length || !job?.stage?.department || me.departments.includes(job.stage.department);
+  const writes = hasScope(me, 'jobs:write');
+  const ownJob = ownsDepartment(me, job?.stage?.department);
   const open = job ? ['open', 'active'].includes(job.stage.category) : true;
+  const office = !['technician', 'contractor'].includes(me.role);
   return {
-    editJob: writes && ownDept && open && !['technician', 'contractor'].includes(me.role),
-    editDetails: writes && ownDept && open,
-    holds: writes && ownDept && open,
+    ownJob,
+    editJob: writes && ownJob && open && office,
+    editDetails: writes && ownJob && open,
+    holds: writes && ownJob && open,
     tasks: writes,
     taskDept: (dept: string) => writes && (!['technician', 'contractor', 'department_lead'].includes(me.role) || !me.departments?.length || me.departments.includes(dept)),
-    transition: me.scopes.includes('jobs:transition') && me.role !== 'read_only',
-    recordUsage: me.scopes.includes('jobs:write') && me.role !== 'read_only',
-    planDependencies: writes && ['admin', 'dispatcher', 'department_lead', 'service'].includes(me.role),
-    book: writes && !['technician', 'contractor'].includes(me.role),
-    linkRecords: writes && !['technician', 'contractor'].includes(me.role),
+    transition: hasScope(me, 'jobs:transition') && ownJob,
+    recordUsage: writes,
+    planDependencies: writes && ownJob && ['admin', 'dispatcher', 'department_lead', 'service'].includes(me.role),
+    book: writes && ownJob && office,
+    linkRecords: writes && ownJob && office,
     reviewUsage: ['admin', 'dispatcher', 'department_lead'].includes(me.role),
   };
 }

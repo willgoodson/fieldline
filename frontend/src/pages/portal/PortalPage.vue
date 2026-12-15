@@ -5,12 +5,13 @@
 // (the manifest and service worker the build adds next to it).
 import type { Me } from '@/shared/app';
 import AppShell from '@/shared/components/AppShell.vue';
+import { allowPage } from '@/shared/nav';
 import PortalMain from './PortalMain.vue';
 import * as offline from './offline';
 import { alertsOpen, state } from './store';
 
 // Technicians and contractors work here; so can internal staff (to see what a tech sees). Anyone who can read jobs may sign in.
-const allow = (me: Me) => (me.scopes?.includes('jobs:read') ? null : 'This login cannot read jobs, so the field app has nothing to show.');
+const allow = allowPage('portal');
 const offlineMe = () => offline.cachedValue<Me>('me');
 
 </script>
@@ -18,7 +19,7 @@ const offlineMe = () => offline.cachedValue<Me>('me');
 <template>
   <AppShell
     title="Field app" current="portal" :allow="allow" :offline-me="offlineMe"
-    login-intro="Enter the sign-in code from your office, or your client ID and secret."
+    login-intro="Sign in, or use the sign-in code from your office."
   >
     <template #actions>
       <span v-if="state.crewNote" id="crews" class="muted">{{ state.crewNote }}</span>

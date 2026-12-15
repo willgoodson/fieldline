@@ -77,6 +77,7 @@ const activeCount = computed(() => {
   return n;
 });
 const plural = (n: number) => `${n} job${n === 1 ? '' : 's'}`;
+const EMPTY_TEXTS = ['No jobs match these filters.', 'No open or active jobs.'];
 const summary = () => (items.value.length ? `Showing ${plural(items.value.length)}${cursor.value ? ' (more available)' : ''}.` : location.search ? 'No jobs match these filters.' : 'No open or active jobs.');
 
 async function load({ more = false } = {}) {
@@ -278,7 +279,8 @@ onBeforeUnmount(() => { window.removeEventListener('popstate', onPopState); clea
     </form>
 
     <div class="list-meta">
-      <p id="list-status" class="muted small" role="status" aria-live="polite">{{ status }}</p>
+      <!-- With no jobs the table's empty state says it on screen; the status line still announces it to screen readers. -->
+      <p id="list-status" class="muted small" :class="{ 'visually-hidden': !items.length && EMPTY_TEXTS.includes(status) }" role="status" aria-live="polite">{{ status }}</p>
       <button v-if="items.length" id="export-csv" type="button" class="link-button small" :disabled="exporting" @click="exportCsv">{{ exporting ? 'Exporting…' : 'Export CSV' }}</button>
     </div>
     <div class="table-wrap">

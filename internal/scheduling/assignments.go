@@ -201,6 +201,12 @@ func CreateAssignment(ctx context.Context, c Ctx, jobID string, in CreateAssignm
 		if err != nil {
 			return nil, err
 		}
+		// A department lead books crews only for jobs in their own departments.
+		if c.Principal.Role == "department_lead" {
+			if err := jobs.AssertMayChangeJob(ctx, tx, c.Principal, job, "book crews"); err != nil {
+				return nil, err
+			}
+		}
 		if workflow.IsTerminal(job.StageCategory) {
 			return nil, httpx.Conflict("job_closed", "job is "+job.StageCategory)
 		}
@@ -302,8 +308,15 @@ func UpdateAssignmentTx(ctx context.Context, c Ctx, tx pgx.Tx, id string, patch 
 		}
 		return nil, nil, err
 	}
-	if _, err := jobs.FetchJob(ctx, tx, current.JobID, p); err != nil {
+	job, err := jobs.FetchJob(ctx, tx, current.JobID, p)
+	if err != nil {
 		return nil, nil, err
+	}
+	// A department lead re-plans or cancels bookings only on jobs in their own departments.
+	if p.Role == "department_lead" {
+		if err := jobs.AssertMayChangeJob(ctx, tx, p, job, "change bookings"); err != nil {
+			return nil, nil, err
+		}
 	}
 	if expected != nil && *expected != current.Version {
 		return nil, nil, httpx.PreconditionFailed(fmt.Sprintf("assignment is at version %d, request expected %d", current.Version, *expected),

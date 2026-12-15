@@ -74,3 +74,5 @@ Page access:
 | **Workflows**, **People** | `admin:config` |
 | **Operations** | Any of `reports:read`, `integrations:manage`, `webhooks:manage`, `admin:config` |
 | **Field app** | `jobs:read` |
+
+The top bar links only to the pages a person can use. If someone opens a page their role can't use (from a bookmark or a shared link), they stay signed in and see **Not available for your role**, with one sentence about who the page is for and a link to their own home page. The sign-in form appears only when nobody is signed in.

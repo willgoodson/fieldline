@@ -22,6 +22,10 @@ const isCancel = (t: Step) => /cancel|abandon|void/i.test(t.key);
 const forward = computed(() => props.job.transitions.filter((t) => runnable(t) && !isCancel(t)).sort((a, b) => Number(b.allowed) - Number(a.allowed)));
 const ending = computed(() => props.job.transitions.filter((t) => runnable(t) && isCancel(t)));
 const waiting = computed(() => props.job.transitions.filter((t) => !runnable(t)));
+/** Checks about who is asking rather than about the job. A step blocked by one of these is simply not this person's to take. */
+const ACCESS_GUARDS = ['scope', 'role', 'org', 'department'];
+const notMine = (t: Step) => !props.can.transition || t.allowed || t.failures.some((f) => ACCESS_GUARDS.includes(f.guard));
+const why = (t: Step) => (notMine(t) ? 'Not available to you' : t.failures.map((f) => failureText(f, props.schema)).join('; '));
 
 async function run(t: Step) {
   let input: Record<string, unknown> | undefined;
@@ -52,11 +56,10 @@ const failedText = (err: unknown) => ((err as { status?: number }).status === 41
           :title="needs(t) ? t.failures.map((f) => failureText(f, schema)).join('; ') : undefined" @click="run(t)"
         >{{ needs(t) ? `${t.name}…` : t.name }}</button>
       </div>
-      <p v-else-if="!can.transition" class="muted">You can see this job's steps but not move it on.</p>
       <ul v-if="waiting.length" class="steps-waiting">
         <li v-for="t in waiting" :key="t.key">
           <strong>{{ t.name }}</strong>
-          <span class="muted">{{ t.allowed ? 'Not available to you' : t.failures.map((f) => failureText(f, schema)).join('; ') }}</span>
+          <span class="muted">{{ why(t) }}</span>
         </li>
       </ul>
       <p v-if="ending.length" class="step-ending">

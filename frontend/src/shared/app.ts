@@ -16,3 +16,24 @@ export function useMe(): Me {
 
 /** The roles that only work in the field (no office pages). */
 export const FIELD_ROLES = ['technician', 'contractor'];
+
+/** The permissions a sign-in can hold (GET /scopes). */
+export type Scope = 'jobs:read' | 'jobs:write' | 'jobs:transition' | 'events:read' | 'webhooks:manage' | 'admin:config' | 'admin:clients' | 'reports:read' | 'integrations:manage';
+
+/** Whether this person holds a permission. Read-only people never write, whatever their scopes say. */
+export function hasScope(me: Pick<Me, 'role' | 'scopes'>, scope: Scope): boolean {
+  if (me.role === 'read_only' && scope !== 'jobs:read' && scope !== 'events:read' && scope !== 'reports:read') return false;
+  return me.scopes.includes(scope);
+}
+
+/** `can('jobs:write')` for the signed-in person; call it in a component's setup under <AppShell>. */
+export function useCan(): (scope: Scope) => boolean {
+  const me = useMe();
+  return (scope) => hasScope(me, scope);
+}
+
+/** Whether a department lead (or anyone limited to departments) may change work owned by `department`. */
+export function ownsDepartment(me: Pick<Me, 'role' | 'departments'>, department: string | null | undefined): boolean {
+  if (me.role !== 'department_lead' || !me.departments?.length || !department) return true;
+  return me.departments.includes(department);
+}

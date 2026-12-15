@@ -661,8 +661,11 @@ export interface paths {
                                 to: string;
                                 allowed: boolean;
                                 failures: {
+                                    /** @description Which check failed: a guard type (requiredFields, fieldIn, tasksComplete, …) or an access check (scope, role, org, department). */
                                     guard: string;
+                                    /** @description Plain-language reason. Departments, custom fields and their options are named by their labels, not keys. */
                                     message: string;
+                                    /** @description Structured reason for clients that word it themselves: missing (field paths) for requiredFields/requiredInput; field, values and value for fieldIn; department and departmentName for department; scope for scope; role and roles for role; counts for tasksComplete, attachments and the usage guards. */
                                     details?: {
                                         [key: string]: unknown;
                                     };
@@ -1521,8 +1524,11 @@ export interface paths {
                                 to: string;
                                 allowed: boolean;
                                 failures: {
+                                    /** @description Which check failed: a guard type (requiredFields, fieldIn, tasksComplete, …) or an access check (scope, role, org, department). */
                                     guard: string;
+                                    /** @description Plain-language reason. Departments, custom fields and their options are named by their labels, not keys. */
                                     message: string;
+                                    /** @description Structured reason for clients that word it themselves: missing (field paths) for requiredFields/requiredInput; field, values and value for fieldIn; department and departmentName for department; scope for scope; role and roles for role; counts for tasksComplete, attachments and the usage guards. */
                                     details?: {
                                         [key: string]: unknown;
                                     };

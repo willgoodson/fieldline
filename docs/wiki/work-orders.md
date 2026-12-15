@@ -26,6 +26,8 @@ The list shows 50 jobs. Select **Load more** for the next page.
 
 Select **Export CSV** (above the list) to download the current search. It exports the first 5000 jobs.
 
+Dates and times in the CSV are ISO 8601 in UTC (for example `2026-12-15T16:30:00Z`), so spreadsheets and other systems read them the same way everywhere. They are not in your local time zone: convert them if you need local times.
+
 Select a job number or row to open the job. **Create job…** works the same as on the board. See [Dispatch](dispatch.md).
 
 ## The job page
@@ -52,6 +54,11 @@ Below them the job's sections are on tabs:
 
 What you can do depends on your role. Read-only users see everything and change nothing.
 
+When you can look at a job but not change it, one line under the job's title says why:
+
+- **You have read-only access. You can view this job but not change it.**
+- **Owned by Scheduling & Dispatch. You can view it and add notes, but not change it.** A department lead sees this on a job whose current stage belongs to another department. **Edit job**, **Edit details**, **Put on hold…**, the steps, and **Change…** and **Cancel…** on bookings are then not shown. Tasks of the lead's own departments on that job can still be worked.
+
 ## Move a job on
 
 **Next step** shows the workflow steps out of the current stage as buttons. The first ready one is the main button. A step that cancels the job is a red link under the others.
@@ -60,7 +67,7 @@ What you can do depends on your role. Read-only users see everything and change 
 2. If it asks for input, fill in the dialog. The values are saved on the job.
 3. Confirm with the step's name.
 
-Steps that can't be taken yet are listed under the buttons with what is missing, for example a form, photos or open tasks. **Not available to you** means your role can't take that step.
+Steps that can't be taken yet are listed under the buttons with what is missing, for example a form, photos, open tasks or **Install method must be Aerial or Existing conduit**. Fields, options and departments are named as they appear on screen. **Not available to you** means the step isn't yours to take: your role can't take it, the job's current stage belongs to another department, or you have read-only access.
 
 ## Edit the job
 

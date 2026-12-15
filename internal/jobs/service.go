@@ -86,7 +86,9 @@ func AssertMayChangeJob(ctx context.Context, tx db.Querier, p *httpx.Principal, 
 		}
 	}
 	if p.Role == "department_lead" && len(p.Departments) > 0 && job.Department != nil && *job.Department != "" && !containsStr(p.Departments, *job.Department) {
-		return httpx.Forbidden(fmt.Sprintf("this job is with department '%s', not yours", *job.Department))
+		name := *job.Department
+		_ = tx.QueryRow(ctx, "SELECT name FROM departments WHERE key = $1", *job.Department).Scan(&name)
+		return httpx.Forbidden(fmt.Sprintf("This job is with %s, not your department. You can view it but not change it.", name))
 	}
 	return nil
 }
@@ -663,6 +665,11 @@ func GuardContext(ctx context.Context, q db.Querier, job *Row, p *httpx.Principa
 	if gc.Input == nil {
 		gc.Input = map[string]any{}
 	}
+	labels, err := guardLabels(ctx, q, job.JobType)
+	if err != nil {
+		return nil, err
+	}
+	gc.Labels = labels
 	holds, err := ListHolds(ctx, q, job.ID, true)
 	if err != nil {
 		return nil, err
@@ -748,6 +755,34 @@ func GuardContext(ctx context.Context, q db.Querier, job *Row, p *httpx.Principa
 		return nil, err
 	}
 	return gc, nil
+}
+
+// guardLabels gathers the names the guard reasons use: department names and the job type's field titles.
+func guardLabels(ctx context.Context, q db.Querier, jobType string) (*workflow.Labels, error) {
+	l := &workflow.Labels{Departments: map[string]string{}}
+	rows, err := q.Query(ctx, "SELECT key, name FROM departments")
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var k, n string
+		if err := rows.Scan(&k, &n); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		l.Departments[k] = n
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var schema []byte
+	err = q.QueryRow(ctx, "SELECT custom_field_schema FROM job_types WHERE key = $1", jobType).Scan(&schema)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, err
+	}
+	workflow.FieldLabelsFromSchema(schema, l)
+	return l, nil
 }
 
 // Transitions is the body of GET /jobs/{id}/transitions.
@@ -977,7 +1012,9 @@ func assertTaskAccess(ctx context.Context, tx pgx.Tx, p *httpx.Principal, job *R
 	switch p.Role {
 	case "technician", "contractor", "department_lead":
 		if len(p.Departments) > 0 && !containsStr(p.Departments, department) {
-			return httpx.Forbidden(fmt.Sprintf("task belongs to department '%s'", department))
+			name := department
+			_ = tx.QueryRow(ctx, "SELECT name FROM departments WHERE key = $1", department).Scan(&name)
+			return httpx.Forbidden(fmt.Sprintf("This task belongs to %s, not your department.", name))
 		}
 	}
 	if p.Role != "technician" {

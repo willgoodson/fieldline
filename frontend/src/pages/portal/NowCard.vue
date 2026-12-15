@@ -15,10 +15,10 @@ async function go() {
 const progress = computed(() => {
   const ps = props.step.phases;
   if (ps.length < 2) return null;
-  const i = ps.findIndex((p) => p.now);
+  // The step number only moves when work is done, so it counts finished phases.
   const done = ps.filter((p) => p.done).length;
-  const at = i >= 0 ? i + 1 : Math.min(done + 1, ps.length);
-  const then = ps.slice(at).find((p) => !p.done)?.label;
+  const at = Math.min(done + 1, ps.length);
+  const then = ps.slice(Math.max(ps.findIndex((p) => p.now), -1) + 1).find((p) => !p.done)?.label;
   return { text: `Step ${at} of ${ps.length}`, then: then ? `then ${then}` : 'last step' };
 });
 </script>

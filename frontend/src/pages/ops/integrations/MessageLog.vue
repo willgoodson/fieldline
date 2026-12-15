@@ -47,8 +47,22 @@ function toggleRow(id: string) {
   open.value = next;
 }
 
+type Failure = { message?: string; code?: string; details?: { step?: number } } | null;
+/** A stored error in words: the step it happened in, then the message without Markdown backticks. */
+const errorText = (e: unknown): string => {
+  const f = e as Failure;
+  const msg = (f?.message ?? 'Failed').replace(/`/g, '');
+  const step = f?.details?.step;
+  return step && !/^Message '.*', step \d/.test(msg) ? `Step ${step}: ${msg}` : msg;
+};
+/** Replaying runs the same mapping on the same data: it only helps once the mapping or the job has changed. */
+const replayHint = (m: Message): string => (new Date(props.integ.updatedAt) > new Date(m.processedAt)
+  ? 'The mapping changed since this ran, so replaying may now work.'
+  : 'Replaying will fail again until the mapping or the job changes.');
+const rowName = (m: Message) => `${m.type ?? 'message'}${m.jobNumber || m.reference ? ` for ${m.jobNumber ?? m.reference}` : ''} received ${fmtDateTime(m.receivedAt)}`;
+
 const summarize = (m: Message): string => {
-  if (m.status === 'failed') return (m.error as { message?: string } | null)?.message ?? 'failed';
+  if (m.status === 'failed') return errorText(m.error);
   const r = (m.result ?? {}) as Record<string, unknown>;
   if (m.status === 'ignored') return (r.reason as string | undefined) ?? 'ignored';
   const parts = [humanize(r.action ?? 'processed')];
@@ -65,7 +79,7 @@ const json = (v: unknown) => JSON.stringify(v, null, 2);
 async function replay(m: Message) {
   try {
     const out = (await api.post('/integrations/{key}/messages/{id}/replay', { path: { key: props.integ.key, id: m.id } })).data;
-    toast(out.status === 'failed' ? `Still failing: ${(out.error as { message?: string } | null)?.message}` : `Replayed: ${summarize(out)}`, out.status === 'failed' ? 'err' : '');
+    toast(out.status === 'failed' ? `Still failing. ${errorText(out.error)}` : `Replayed: ${summarize(out)}`, out.status === 'failed' ? 'err' : '');
     emit('changed');
   } catch (err) { toast(describeError(err), 'err'); }
 }
@@ -99,34 +113,57 @@ async function replayAllFailed() {
   <div class="message-log">
     <div class="block-head">
       <label class="inline">Show
-        <select v-model="filter" aria-label="Show messages">
+        <select v-model="filter">
           <option value="">All messages</option><option value="failed">Failed</option><option value="processed">Processed</option><option value="ignored">Ignored</option>
         </select>
       </label>
       <button v-if="integ.last24h?.failed || filter === 'failed'" class="small" type="button" @click="replayAllFailed">Replay all failed…</button>
     </div>
     <div v-if="items.length" class="table-wrap">
-      <table class="grid">
-        <thead><tr><th>Received</th><th>Type</th><th>Status</th><th>Outcome</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+      <table class="grid stack-table msg-table">
+        <thead><tr><th>Received</th><th>Type</th><th>About</th><th>Status</th><th>Outcome</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
         <tbody>
           <template v-for="m in items" :key="m.id">
-            <tr class="clickable" :aria-expanded="open.has(m.id)" @click="toggleRow(m.id)">
-              <td>{{ fmtDateTime(m.receivedAt) }}</td>
-              <td><code>{{ m.type ?? '—' }}</code></td>
-              <td><span class="pill" :class="m.status">{{ m.status }}</span></td>
-              <td class="outcome" :class="m.status">{{ summarize(m) }}</td>
-              <td class="num"><button v-if="m.status === 'failed'" type="button" class="small" @click.stop="replay(m)">Replay message</button></td>
-            </tr>
-            <tr v-if="open.has(m.id)" class="msg-row">
-              <td class="expand" colspan="5">
-                <div class="block-head">
-                  <span class="small muted">Sender's message id {{ m.messageId }} · {{ m.attempts }} attempt{{ m.attempts === 1 ? '' : 's' }} · last run {{ fmtDateTime(m.processedAt) }}</span>
-                  <button type="button" class="small" @click="emit('test', m.payload)">Test this message…</button>
-                </div>
-                <pre v-if="m.error" class="json">{{ json(m.error) }}</pre>
-                <pre v-if="m.result" class="json">{{ json(m.result) }}</pre>
-                <pre class="json">{{ json(m.payload) }}</pre>
+            <tr class="msg-main" :class="{ open: open.has(m.id) }">
+              <td class="when">{{ fmtDateTime(m.receivedAt) }}</td>
+              <td data-label="Type"><code>{{ m.type ?? '—' }}</code></td>
+              <td data-label="About" :class="{ blank: !m.jobNumber && !m.reference }">
+                <a v-if="m.jobId && m.jobNumber" :href="`/workorders/#job=${encodeURIComponent(m.jobId)}`">{{ m.jobNumber }}</a>
+                <span v-if="m.reference && m.reference !== m.jobNumber">{{ m.jobNumber ? ' · ' : '' }}{{ m.reference }}</span>
+                <span v-if="!m.jobNumber && !m.reference" class="muted">—</span>
               </td>
+              <td class="status"><span class="pill" :class="m.status">{{ m.status }}</span></td>
+              <td data-label="Outcome" class="outcome" :class="m.status">
+                {{ summarize(m) }}
+                <span v-if="m.status === 'failed'" :id="`hint-${m.id}`" class="muted small block">{{ replayHint(m) }}</span>
+              </td>
+              <td class="row-actions">
+                <button
+                  type="button" class="small" :aria-expanded="open.has(m.id)" :aria-controls="`detail-${m.id}`"
+                  :aria-label="`${open.has(m.id) ? 'Hide' : 'View'} ${rowName(m)}`" @click="toggleRow(m.id)"
+                >{{ open.has(m.id) ? 'Hide' : 'View' }}</button>
+                <button
+                  v-if="m.status === 'failed'" type="button" class="small" :aria-label="`Replay ${rowName(m)}`" :aria-describedby="`hint-${m.id}`"
+                  @click="replay(m)"
+                >Replay</button>
+              </td>
+            </tr>
+            <tr v-if="open.has(m.id)" :id="`detail-${m.id}`" class="msg-row">
+              <td class="expand" colspan="6"><div class="expand-body">
+                <p v-if="m.status === 'failed'" class="msg-error" role="note"><strong>Why it failed:</strong> {{ errorText(m.error) }}</p>
+                <p class="small muted">
+                  Sender's message id <code>{{ m.messageId }}</code> · {{ m.attempts }} attempt{{ m.attempts === 1 ? '' : 's' }} · last run {{ fmtDateTime(m.processedAt) }}
+                </p>
+                <div class="btn-row">
+                  <button type="button" class="small" :aria-label="`Test ${rowName(m)} against the mapping`" @click="emit('test', m.payload)">Test this message…</button>
+                </div>
+                <details class="small">
+                  <summary>Details (raw JSON)</summary>
+                  <template v-if="m.error"><h4 class="raw-head">Error</h4><pre class="json">{{ json(m.error) }}</pre></template>
+                  <template v-if="m.result"><h4 class="raw-head">Result</h4><pre class="json">{{ json(m.result) }}</pre></template>
+                  <h4 class="raw-head">Message as received</h4><pre class="json">{{ json(m.payload) }}</pre>
+                </details>
+              </div></td>
             </tr>
           </template>
         </tbody>

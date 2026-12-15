@@ -165,7 +165,9 @@ const slaUrgent = computed(() => (sla.value && sla.value.cls !== 'sla' ? sla.val
 const subtitle = computed(() => {
   const j = data.value?.job;
   if (!j) return '';
-  return [j.number, humanize(j.jobType), j.stage.name, sla.value && !slaUrgent.value ? sla.value.text : null].filter(Boolean).join(' · ');
+  // The stage is the office's workflow; the crew's own visit (on my way, on site) is shown next to it so a check-in is seen here.
+  const visit = { en_route: 'You are on your way', on_site: 'You are on site' }[myBooking(data.value?.asg ?? [], new Set(state.myCrews.map((c) => c.id)))?.status ?? ''];
+  return [j.number, humanize(j.jobType), j.stage.name, visit, sla.value && !slaUrgent.value ? sla.value.text : null].filter(Boolean).join(' · ');
 });
 /** Dispatch's note on my crew's booking ("customer home after 8:30"): worth seeing before tapping On my way. */
 const bookingNote = computed(() => {

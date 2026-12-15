@@ -24,7 +24,16 @@ Only emergency and high priority, overdue or nearly due SLAs, and holds are colo
 
 The list shows 50 jobs. Select **Load more** for the next page.
 
-Select **Export CSV** (above the list) to download the current search. It exports the first 5000 jobs. The columns after **Link** (type key, description, latitude and longitude, one `address.…` column per address part and one `customData.…` column per job detail) are there so the file imports back.
+Select **Export CSV** (above the list) to download the current search. It exports the first 5000 jobs.
+
+The columns, in order:
+
+- Display columns: Number, Title, Type, Stage, Department, Status, Priority, SLA due, Overdue, On hold, Hold types, Next booking crew, Next booking start, Next booking end, Address (the whole address as one line), External refs (`system:id`, space separated), Created, Updated and Link.
+- Round-trip columns, which are there so the file imports back: **Type key**, **Description**, **Latitude**, **Longitude**, then one `address.<part>` column per address part any job has, then one `customData.<key>` column per job detail.
+
+Address parts use the names the job address uses: `line1`, `line2`, `city`, `state`, `postcode` and `country`. A job saved with `zip`, `postalCode` or `region` is exported as `postcode` or `state`, so each part has one column. Import reads both spellings.
+
+To change jobs in a spreadsheet and import them back, keep the **External refs** column. Rows are matched by external ref, and a job without one is left out (see [Link external records](#link-external-records)).
 
 ## Import jobs from a spreadsheet
 
@@ -32,8 +41,8 @@ Use **Import…** (above the list) to create or update many jobs from a CSV file
 
 1. Select **Import…** and choose the CSV file. Commas, semicolons and tabs all work.
 2. Enter the **External system**, a short lower-case name for where the IDs come from, such as `crm`.
-3. Check where each column goes. Columns with familiar headers are matched for you; choose **Leave out** for the rest. A column can go to the external ID, job type (key or name), title, description, priority, latitude and longitude, an address part, or one of the job details of the job types.
-4. Select **Check rows**. Every row is checked as if it were imported, and nothing is saved yet. Each row says **New job**, **Update**, **No change** or what is wrong with it.
+3. Check where each column goes. Columns with familiar headers are matched for you; choose **Leave out** for the rest. The **Goes to** menu is grouped: **Job** (job type, title, description, priority), **Address**, **Location** (latitude, longitude), **External ref** (external ID, or an External refs column) and **Custom data** (the job details of the job types). Columns named `zip`, `postalCode` or `region` go to `postcode` or `state`.
+4. Select **Check rows**. Every row is checked as if it were imported, and nothing is saved yet. Each row says **New job**, **Update**, **No change** or what is wrong with it, such as `Latitude "abc" is not a number.` or `Unknown job type "splicing".` followed by the valid job type keys and names. The table scrolls inside the dialog with its header fixed.
 5. Select **Import N jobs**. Rows with problems are left out; fix them in the file and import it again.
 
 Things to know:

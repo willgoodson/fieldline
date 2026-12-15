@@ -55,8 +55,10 @@ pre.json { background: var(--subtle); border: 1px solid var(--line); border-radi
 .secret-warning { background: var(--warn-bg); color: var(--warn-ink); border: 1px solid var(--warn-line); border-radius: var(--radius-sm); padding: 8px 10px; margin: 0; font-size: var(--text-md); }
 .event-picker { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 6px 10px; background: var(--panel-raised); }
 .event-picker summary { cursor: pointer; font-size: 12px; color: var(--accent); }
-.event-all { margin: 8px 0 4px; }
-.event-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; max-height: 300px; overflow: auto; align-items: start; padding-top: 2px; }
+.event-tools { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: center; margin: var(--space-2) 0; }
+.event-tools input[type=search] { flex: 1 1 220px; min-width: 0; }
+.event-key { font-size: var(--text-xs); color: var(--muted); }
+.event-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 8px; max-height: 300px; overflow: auto; align-items: start; padding-top: 2px; }
 .event-groups fieldset { border: 1px solid var(--line); border-radius: var(--radius-sm); margin: 0; padding: 4px 8px 6px; display: grid; gap: 2px; align-content: start; min-width: 0; }
 .event-groups legend { padding: 0 4px; }
 label.check { color: var(--ink); font-size: 12px; gap: 6px; }
@@ -84,3 +86,43 @@ table.grid.targets td .url, .sub-card .url { word-break: break-all; }
 
 /* Inline form errors (under the field, replacing the browser bubble) */
 .field-error { color: var(--danger-ink); font-size: var(--text-sm); }
+
+/* Tables on a phone. A wrap keeps a wide table scrolling inside itself (position: relative also keeps the
+   visually-hidden header text inside the wrap, so it cannot widen the page). Below 760px a .stack-table becomes one
+   card per row: each cell with a data-label shows that label before its value. */
+.ops .table-wrap { position: relative; }
+@media (max-width: 760px) {
+  .ops .table-wrap:has(> .stack-table) { background: none; border: 0; border-radius: 0; overflow: visible; }
+  table.grid.stack-table { min-width: 0; display: block; }
+  .stack-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); }
+  .stack-table tbody { display: grid; gap: var(--space-2); }
+  .stack-table tr { display: grid; gap: var(--space-1); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+  table.grid.stack-table td { display: block; padding: 0; border: 0; text-align: left; min-width: 0; overflow-wrap: anywhere; }
+  table.grid.stack-table td[data-label] { display: grid; grid-template-columns: minmax(88px, 38%) minmax(0, 1fr); gap: var(--space-2); align-items: baseline; }
+  .stack-table td[data-label]::before { content: attr(data-label); color: var(--muted); font-size: var(--text-sm); }
+  .stack-table td:empty, .stack-table td.blank { display: none; }
+  table.grid.stack-table .row-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); text-align: left; }
+  table.grid.stack-table .row-actions button { margin: 0; min-height: var(--tap-min); }
+  .stack-table .rate { justify-content: flex-start; }
+}
+
+/* A wide dialog never gets wider than the screen, and nothing in it pushes it sideways. */
+dialog.ops-dialog { max-width: calc(100vw - 24px); overflow-x: hidden; }
+dialog.ops-dialog :where(form, fieldset, label, .form-row, pre, .copy-row) { min-width: 0; max-width: 100%; }
+@media (max-width: 600px) {
+  dialog.ops-dialog { padding: var(--space-4); }
+}
+
+/* Inline field errors (novalidate forms): the error replaces the hint under the field, so nothing shifts. */
+.ops-form .field-hint { color: var(--muted); font-size: var(--text-sm); }
+.ops-form [aria-invalid="true"] { border-color: var(--danger-line); }
+.error-summary { background: var(--danger-bg); color: var(--danger-ink); border: 1px solid var(--danger-line); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); margin: 0; }
+.error-summary:empty { display: none; }
+
+/* A test send's outcome sits under the card's buttons, apart from Delete, with what was sent behind a disclosure. */
+.test-box { margin-top: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--subtle); border-left: 4px solid var(--line); }
+.test-box.ok { border-left-color: var(--ok); }
+.test-box.bad { border-left-color: var(--danger-line); }
+.test-box p { margin: 0; overflow-wrap: anywhere; }
+.sub-actions .sub-delete { margin-left: auto; }
+.dead-list .outcome { overflow-wrap: anywhere; }

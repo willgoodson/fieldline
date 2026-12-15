@@ -143,10 +143,9 @@ async function setActive(integ: Integration, active: boolean) {
           </li>
         </ul>
       </div>
-      <div id="integration-detail" class="detail">
-        <p v-if="!current" class="empty">{{ loaded ? 'Nothing to show yet.' : 'Pick an integration.' }}</p>
+      <div v-if="current" id="integration-detail" class="detail">
         <IntegrationDetail
-          v-else :integ="current" :ops="ops" :field-types="fieldTypes" :presets="presets" :stamp="stamp"
+          :integ="current" :ops="ops" :field-types="fieldTypes" :presets="presets" :stamp="stamp"
           @edit="dialog = { integ: current }" @rotate="rotate(current)" @toggle="setActive(current, !current.active)" @remove="remove(current)" @changed="load"
           @dirty="dirty = $event"
         />

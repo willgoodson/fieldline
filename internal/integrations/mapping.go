@@ -34,6 +34,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/willgoodson/fieldline/internal/transforms"
@@ -317,7 +318,7 @@ func compileConfig(raw json.RawMessage) (*compiled, []Problem) {
 		if cm == nil {
 			continue
 		}
-		if seen[cm.Type] {
+		if cm.Type != "" && seen[cm.Type] {
 			c.add(fmt.Sprintf("/messages/%d/type", i), "message type '%s' is defined twice", cm.Type)
 		}
 		seen[cm.Type] = true
@@ -342,10 +343,19 @@ func (c *compiler) message(path string, raw json.RawMessage) *cMessage {
 		}
 	}
 	if json.Unmarshal(m["type"], &cm.Type) != nil || strings.TrimSpace(cm.Type) == "" {
-		c.add(path+"/type", "give the message type, the `type` the sender puts in its messages")
-		cm.Type = "?"
+		c.add(path+"/type", "give the message type: the type the sender puts in its messages")
+		cm.Type = ""
 	}
 	where := fmt.Sprintf("Message '%s'", cm.Type)
+	if cm.Type == "" {
+		// No type yet: name it by its place, the way the editor lists it.
+		n := strings.TrimPrefix(path, "/messages/")
+		if i, err := strconv.Atoi(n); err == nil {
+			where = fmt.Sprintf("Message type %d", i+1)
+		} else {
+			where = "A message type"
+		}
+	}
 	if d, ok := m["description"]; ok && json.Unmarshal(d, &cm.Description) != nil {
 		c.add(path+"/description", "%s: description must be text", where)
 	}
@@ -444,7 +454,7 @@ func (c *compiler) exprMap(path, where string, raw json.RawMessage, allowed []st
 func (c *compiler) step(path, where string, index int, raw json.RawMessage, names []string, hasJob bool) *cStep {
 	m, keys, ok := objectKeys(raw)
 	if !ok {
-		c.add(path, "%s: must be an object with an `op`", where)
+		c.add(path, "%s: must be an object with an op", where)
 		return nil
 	}
 	var op string
@@ -469,7 +479,7 @@ func (c *compiler) step(path, where string, index int, raw json.RawMessage, name
 	}
 	if a, ok := m["as"]; ok && string(a) != "null" {
 		if json.Unmarshal(a, &cs.as) != nil || !nameRe.MatchString(cs.as) {
-			c.add(path+"/as", "%s: `as` needs a name of letters, digits and _", where)
+			c.add(path+"/as", "%s: 'as' needs a name of letters, digits and _", where)
 			cs.as = ""
 		} else if slices.Contains(names, cs.as) {
 			c.add(path+"/as", "%s: the name '%s' is already used", where, cs.as)

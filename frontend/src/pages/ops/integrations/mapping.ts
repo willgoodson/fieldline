@@ -36,7 +36,7 @@ export function toMapping(raw: unknown): MappingConfig {
 export const PROBLEMS: InjectionKey<Ref<ConfigProblem[]>> = Symbol('mapping problems');
 
 export function problemsAt(all: ConfigProblem[], path: string): string[] {
-  return all.filter((p) => p.path === path).map((p) => p.message.replace(/^.*?: (?=[^:]*$)/, ''));
+  return all.filter((p) => p.path === path).map((p) => p.message.replace(/^.*?: (?=[^:]*$)/, '').replace(/`/g, ''));
 }
 
 /** Plain names for step settings; unknown ones fall back to the key. */

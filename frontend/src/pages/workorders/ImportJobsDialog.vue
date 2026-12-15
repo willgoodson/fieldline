@@ -7,7 +7,7 @@ import AppDialog from '@/shared/components/AppDialog.vue';
 import { parseCsvText } from '@/shared/csv';
 import { describeError } from '@/shared/problem';
 import { jobTypes } from '@/shared/reference';
-import { ADDRESS_PARTS, customKeys, FIELD_TARGETS, guessTargets, planRows, type ImportRow, type PlannedRow, type Target } from './importJobs';
+import { ADDRESS_PARTS, customKeys, TARGET_GROUPS, guessTargets, planRows, type ImportRow, type PlannedRow, type Target } from './importJobs';
 
 const emit = defineEmits<{ close: []; imported: [] }>();
 
@@ -167,9 +167,14 @@ async function runImport() {
               <td>
                 <select v-model="targets[c]" :aria-label="`Where ${h || `column ${c + 1}`} goes`">
                   <option value="">Leave out</option>
-                  <option v-for="o in FIELD_TARGETS" :key="o.value" :value="o.value">{{ o.label }}</option>
-                  <optgroup label="Address"><option v-for="p in addressOptions" :key="p" :value="`address.${p}`">Address: {{ p }}</option></optgroup>
-                  <optgroup v-if="customOptions.length || extraCustom.length" label="Job details">
+                  <optgroup v-for="g in TARGET_GROUPS.slice(0, 1)" :key="g.label" :label="g.label">
+                    <option v-for="o in g.options" :key="o.value" :value="o.value">{{ o.label }}</option>
+                  </optgroup>
+                  <optgroup label="Address"><option v-for="p in addressOptions" :key="p" :value="`address.${p}`">{{ p }}</option></optgroup>
+                  <optgroup v-for="g in TARGET_GROUPS.slice(1)" :key="g.label" :label="g.label">
+                    <option v-for="o in g.options" :key="o.value" :value="o.value">{{ o.label }}</option>
+                  </optgroup>
+                  <optgroup v-if="customOptions.length || extraCustom.length" label="Custom data">
                     <option v-for="k in [...customOptions, ...extraCustom]" :key="k" :value="`customData.${k}`">{{ k }}</option>
                   </optgroup>
                 </select>
@@ -236,7 +241,10 @@ async function runImport() {
 
 <style scoped>
 .import-scroll { overflow: auto; max-height: min(50vh, 420px); border: 1px solid var(--line); border-radius: var(--radius); }
-.import-scroll table.grid { min-width: 480px; }
+.import-scroll table.grid { min-width: 480px; width: 100%; }
+.import-scroll thead th { position: sticky; top: 0; z-index: 1; background: var(--panel-raised); box-shadow: 0 1px 0 var(--line); }
+#import-rows td.code { white-space: nowrap; overflow-wrap: normal; }
+#import-rows td:nth-child(3) { overflow-wrap: anywhere; min-width: 8em; }
 .import-scroll select { width: 100%; min-width: 160px; }
 .example { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; overflow-wrap: anywhere; }

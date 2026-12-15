@@ -55,6 +55,61 @@ type engine struct {
 	// Type is the message type as read from the envelope; Values the `let` values, for the dry run.
 	Type   *string
 	Values map[string]any
+	// names caches plain names of job types, departments and stages for step summaries.
+	names map[string]string
+}
+
+// nameOf is the plain name of a job type or department key for step summaries; the key itself when it has none.
+func (e *engine) nameOf(table, key string) string {
+	if key == "" {
+		return key
+	}
+	if e.names == nil {
+		e.names = map[string]string{}
+	}
+	k := table + ":" + key
+	if n, ok := e.names[k]; ok {
+		return n
+	}
+	name := key
+	var n string
+	switch table {
+	case "job_types", "departments":
+		if e.c.DB != nil && e.c.DB.QueryRow(e.ctx, "SELECT name FROM "+table+" WHERE key = $1", key).Scan(&n) == nil && n != "" {
+			name = n
+		}
+	}
+	e.names[k] = name
+	return name
+}
+
+// stageName is the plain name of a stage of the current job's workflow; the key when it has none.
+func (e *engine) stageName(key string) string {
+	if e.job == nil || key == "" {
+		return key
+	}
+	if key == e.job.Stage && e.job.StageName != "" {
+		return e.job.StageName
+	}
+	if e.names == nil {
+		e.names = map[string]string{}
+	}
+	k := "stage:" + e.job.WorkflowID + ":" + key
+	if n, ok := e.names[k]; ok {
+		return n
+	}
+	name := key
+	if wf, err := workflow.GetByID(e.ctx, e.c.DB, e.job.WorkflowID); err == nil {
+		if def, err := wf.Def(); err == nil {
+			for _, st := range def.Stages {
+				if st.Key == key && st.Name != "" {
+					name = st.Name
+				}
+			}
+		}
+	}
+	e.names[k] = name
+	return name
 }
 
 // stop ends a message early with an outcome (an ignore, or a finished branch).
@@ -738,7 +793,7 @@ func (r *stepRun) upsertJob() (map[string]any, error) {
 			e.setJob(nil)
 			e.newJob = true
 			e.env["job"] = map[string]any{"id": nil, "number": nil, "jobType": jobType, "title": in.Title, "stage": nil, "customData": in.CustomData, "openHoldTypes": []any{}}
-			e.report(r, "run", fmt.Sprintf("Create a %s job \"%s\" linked to %s %s", jobType, in.Title, system, ext))
+			e.report(r, "run", fmt.Sprintf("Create a %s job \"%s\" linked to %s %s", e.nameOf("job_types", jobType), in.Title, system, ext))
 			return map[string]any{"created": true, "jobId": nil, "number": nil}, nil
 		}
 		if workflow.IsTerminal(row.StageCategory) && len(order) > 0 {
@@ -746,7 +801,7 @@ func (r *stepRun) upsertJob() (map[string]any, error) {
 			return closed()
 		}
 		if row.JobType != jobType {
-			e.report(r, "failed", fmt.Sprintf("The linked job %s is a %s, not a %s", row.Number, row.JobType, jobType))
+			e.report(r, "failed", fmt.Sprintf("The linked job %s is a %s job, not a %s job", row.Number, e.nameOf("job_types", row.JobType), e.nameOf("job_types", jobType)))
 			return nil, withStep(httpx.Conflict("job_type_mismatch", fmt.Sprintf("linked job is a '%s', not '%s'", row.JobType, jobType), map[string]any{"jobId": row.ID}), r)
 		}
 		e.setJob(row)
@@ -896,7 +951,7 @@ func (r *stepRun) runTransition(key string, input map[string]any, comment *strin
 			}
 			if t.Allowed {
 				out["ok"], out["to"] = true, t.To
-				e.report(r, "run", fmt.Sprintf("Run '%s' on %s: %s → %s", key, e.job.Number, e.job.Stage, t.To))
+				e.report(r, "run", fmt.Sprintf("Run '%s' on %s: %s → %s", transitionName(t.Name, key), e.job.Number, e.stageName(e.job.Stage), e.stageName(t.To)))
 				return out, nil
 			}
 			msgs := make([]string, len(t.Failures))
@@ -907,7 +962,7 @@ func (r *stepRun) runTransition(key string, input map[string]any, comment *strin
 			out["ok"], out["code"], out["error"] = false, ref.code, ref.message
 			return out, r.refused(ref)
 		}
-		ref := &refusal{code: "invalid_transition", message: fmt.Sprintf("'%s' does not start from stage '%s'", key, e.job.Stage)}
+		ref := &refusal{code: "invalid_transition", message: fmt.Sprintf("'%s' does not start from the stage %s", key, e.stageName(e.job.Stage))}
 		out["ok"], out["code"], out["error"] = false, ref.code, ref.message
 		return out, r.refused(ref)
 	}
@@ -924,10 +979,10 @@ func (r *stepRun) runTransition(key string, input map[string]any, comment *strin
 		out["ok"], out["code"], out["error"] = false, ref.code, ref.message
 		return out, r.refused(ref)
 	}
-	from := e.job.Stage
+	from := e.stageName(e.job.Stage)
 	e.setJob(row)
 	out["ok"], out["to"] = true, row.Stage
-	e.report(r, "run", fmt.Sprintf("Ran '%s' on %s: %s → %s", key, row.Number, from, row.Stage))
+	e.report(r, "run", fmt.Sprintf("Ran '%s' on %s: %s → %s", key, row.Number, from, e.stageName(row.Stage)))
 	return out, nil
 }
 
@@ -952,7 +1007,7 @@ func (r *stepRun) cancel() (map[string]any, error) {
 		}
 		if key == "" {
 			return map[string]any{"ok": false, "code": "no_cancel_transition"}, r.refused(&refusal{code: "no_cancel_transition",
-				message: fmt.Sprintf("the workflow has no transition from '%s' to a cancelled stage", e.job.Stage)})
+				message: fmt.Sprintf("the workflow has no transition from the stage %s to a cancelled stage", e.stageName(e.job.Stage))})
 		}
 		r.values["transition"] = key
 	}
@@ -1172,7 +1227,7 @@ func (r *stepRun) createTask() (map[string]any, error) {
 			return map[string]any{"created": false}, nil
 		}
 	}
-	summary := fmt.Sprintf("Create a %s task on %s: %s", dept, e.jobLabel(), title)
+	summary := fmt.Sprintf("Create a %s task on %s: %s", e.nameOf("departments", dept), e.jobLabel(), title)
 	if !e.dry {
 		if _, err := jobs.CreateTask(e.ctx, e.c, e.job.ID, jobs.CreateTaskInput{Department: dept, Title: title, Description: desc}); err != nil {
 			return nil, withStep(err, r)
@@ -1207,4 +1262,12 @@ func (r *stepRun) completeTasks() (map[string]any, error) {
 		e.report(r, "run", fmt.Sprintf("Complete %d open task(s) called %s", len(ids), title))
 	}
 	return map[string]any{"completed": len(ids), "taskIds": ids}, nil
+}
+
+// transitionName is a transition's name, or its key when it has none.
+func transitionName(name, key string) string {
+	if name != "" {
+		return name
+	}
+	return key
 }

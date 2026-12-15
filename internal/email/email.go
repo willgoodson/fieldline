@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/willgoodson/fieldline/internal/db"
@@ -198,7 +199,7 @@ func Send(ctx context.Context, s *Settings, m Message, timeout time.Duration) er
 		conn, err = dialer.DialContext(ctx, "tcp", addr)
 	}
 	if err != nil {
-		return fmt.Errorf("smtp: cannot connect to %s: %w", addr, err)
+		return fmt.Errorf("smtp: cannot connect to %s: %s", addr, dialCause(err))
 	}
 	if dl, ok := ctx.Deadline(); ok {
 		_ = conn.SetDeadline(dl)
@@ -244,4 +245,23 @@ func Send(ctx context.Context, s *Settings, m Message, timeout time.Duration) er
 		return fmt.Errorf("smtp: message refused: %w", err)
 	}
 	return c.Quit()
+}
+
+// dialCause says in words why the mail server could not be reached.
+func dialCause(err error) string {
+	var dns *net.DNSError
+	var ne net.Error
+	switch {
+	case errors.As(err, &dns):
+		return "DNS lookup failed for " + dns.Name
+	case errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()):
+		return "timed out"
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return "connection refused (nothing is listening on that port)"
+	case errors.Is(err, syscall.EHOSTUNREACH), errors.Is(err, syscall.ENETUNREACH):
+		return "network unreachable"
+	case strings.Contains(err.Error(), "tls:") || strings.Contains(err.Error(), "x509:"):
+		return "TLS error: " + err.Error()
+	}
+	return err.Error()
 }

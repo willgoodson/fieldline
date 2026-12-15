@@ -1,12 +1,13 @@
 <script setup lang="ts">
 // Email: the SMTP server that mailto: webhooks and action targets send through, with a test email.
 // The password is never sent to the browser; a stored one is kept unless a new one is typed.
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, reactive, ref, useId, watch } from 'vue';
 import { api, type Answer } from '@/shared/api';
 import { confirmDialog } from '@/shared/dialogs';
 import { fmtDateTime } from '@/shared/format';
 import { describeError } from '@/shared/problem';
 import { toast } from '@/shared/toast';
+import { apiErrors, EMAIL_RE, fieldAttrs, useErrors, type Errors } from './formErrors';
 
 type Settings = Answer<'/email/settings', 'get'>;
 type Tls = Settings['tls'];
@@ -19,15 +20,19 @@ const TLS: { key: Tls; label: string; port: number }[] = [
 ];
 
 const loaded = ref<Settings | null>(null);
-const form = reactive({ host: '', port: 587, tls: 'starttls' as Tls, username: '', password: '', from: '', fromName: '' });
+const form = reactive({ host: '', port: '587' as string | number, tls: 'starttls' as Tls, username: '', password: '', from: '', fromName: '' });
 const testTo = ref('');
 const busy = ref<'' | 'save' | 'test'>('');
-const error = ref('');
+const uid = useId();
+const formEl = ref<HTMLFormElement | null>(null);
+const testEl = ref<HTMLFormElement | null>(null);
+const { errors, state, set, focusFirst, recheck } = useErrors();
+const test$ = useErrors();
 const result = ref<{ ok: boolean; text: string } | null>(null);
 
 function fill(s: Settings) {
   loaded.value = s;
-  Object.assign(form, { host: s.host, port: s.port, tls: s.tls, username: s.username ?? '', password: '', from: s.from, fromName: s.fromName ?? '' });
+  Object.assign(form, { host: s.host, port: String(s.port), tls: s.tls, username: s.username ?? '', password: '', from: s.from, fromName: s.fromName ?? '' });
 }
 async function load() {
   try { fill((await api.get('/email/settings')).data); } catch (err) { toast(describeError(err), 'err'); }
@@ -36,38 +41,64 @@ watch(() => [props.active, props.refresh], () => { if (props.active) void load()
 
 // Picking an encryption suggests its usual port when the port is still another mode's default.
 watch(() => form.tls, (t) => {
-  if (TLS.some((x) => x.port === form.port)) form.port = TLS.find((x) => x.key === t)!.port;
+  if (TLS.some((x) => String(x.port) === String(form.port).trim())) form.port = String(TLS.find((x) => x.key === t)!.port);
 });
 
 const dirty = computed(() => {
   const s = loaded.value;
   if (!s) return false;
-  return !s.configured || form.password !== '' || form.host !== s.host || form.port !== s.port || form.tls !== s.tls
+  return !s.configured || form.password !== '' || form.host !== s.host || String(form.port).trim() !== String(s.port) || form.tls !== s.tls
     || form.username !== (s.username ?? '') || form.from !== s.from || form.fromName !== (s.fromName ?? '');
 });
 
+const PORT_ERROR = 'Port must be a whole number between 1 and 65535 (usually 587, 465 or 25).';
+function check(): Errors {
+  const port = String(form.port).trim();
+  const n = Number(port);
+  const from = form.from.trim();
+  return {
+    host: form.host.trim() ? (/\s/.test(form.host.trim()) ? 'The server name has no spaces, like smtp.example.com.' : '') : 'Enter the mail server, like smtp.example.com.',
+    port: /^\d{1,5}$/.test(port) && n >= 1 && n <= 65535 ? '' : PORT_ERROR,
+    from: !from ? 'Enter the address emails come from, like fieldline@example.com.' : EMAIL_RE.test(from) ? '' : `"${from}" is not an email address, like fieldline@example.com.`,
+  };
+}
+
 async function save() {
-  busy.value = 'save';
-  error.value = '';
   result.value = null;
+  set(check());
+  if (focusFirst(formEl.value)) return;
+  busy.value = 'save';
   try {
     const body = {
-      host: form.host.trim(), port: Number(form.port), tls: form.tls, username: form.username.trim() || null,
+      host: form.host.trim(), port: Number(String(form.port).trim()), tls: form.tls, username: form.username.trim() || null,
       from: form.from.trim(), fromName: form.fromName.trim() || null, ...(form.password ? { password: form.password } : {}),
     };
     fill((await api.put('/email/settings', { body })).data);
     toast('Email settings saved');
-  } catch (err) { error.value = describeError(err); } finally { busy.value = ''; }
+  } catch (err) {
+    const out = apiErrors(err, { '/host': 'SMTP server', '/port': 'Port', '/from': 'Send from', '/fromName': 'Sender name', '/username': 'User name', '/password': 'Password' }, { '/port': PORT_ERROR });
+    set(out.fields, out.other);
+    focusFirst(formEl.value);
+  } finally { busy.value = ''; }
 }
 
+const checkTest = (): Errors => {
+  const to = testTo.value.trim();
+  return { testTo: !to ? 'Enter the address to send the test to.' : EMAIL_RE.test(to) ? '' : `"${to}" is not an email address, like you@example.com.` };
+};
 async function test() {
-  busy.value = 'test';
-  error.value = '';
   result.value = null;
+  test$.set(checkTest());
+  if (test$.focusFirst(testEl.value)) return;
+  busy.value = 'test';
   try {
     const r = (await api.post('/email/test', { body: { to: testTo.value.trim() } })).data;
     result.value = { ok: r.ok, text: r.ok ? `Test email sent to ${testTo.value.trim()} (${r.latencyMs} ms). Check that inbox.` : `Not sent: ${r.error}` };
-  } catch (err) { error.value = describeError(err); } finally { busy.value = ''; }
+  } catch (err) {
+    const out = apiErrors(err, { '/to': 'The address' });
+    test$.set(out.fields.to ? { testTo: out.fields.to } : {}, out.other);
+    test$.focusFirst(testEl.value);
+  } finally { busy.value = ''; }
 }
 
 async function remove() {
@@ -91,10 +122,16 @@ async function remove() {
         The mail server Fieldline sends through. To email people, give a webhook subscription or an action target a
         <code>mailto:</code> address instead of a URL, or start from the Email template.
       </p>
-      <form v-if="loaded" id="email-form" class="ops-form" @submit.prevent="save">
+      <form v-if="loaded" id="email-form" ref="formEl" class="ops-form" novalidate @submit.prevent="save" @focusout="recheck(($event.target as HTMLInputElement).name, check())">
         <div class="form-row">
-          <label>SMTP server <input v-model="form.host" name="host" required spellcheck="false" autocomplete="off" placeholder="smtp.example.com"></label>
-          <label>Port <input v-model.number="form.port" name="port" type="text" inputmode="numeric" required pattern="\d{1,5}"></label>
+          <label>SMTP server
+            <input v-model="form.host" v-bind="fieldAttrs(errors, uid, 'host')" spellcheck="false" autocomplete="off" placeholder="smtp.example.com">
+            <span v-if="errors.host" :id="`${uid}-host-err`" class="field-error">{{ errors.host }}</span>
+          </label>
+          <label>Port
+            <input v-model="form.port" v-bind="fieldAttrs(errors, uid, 'port')" type="text" inputmode="numeric" autocomplete="off">
+            <span v-if="errors.port" :id="`${uid}-port-err`" class="field-error">{{ errors.port }}</span>
+          </label>
         </div>
         <label>Encryption
           <select v-model="form.tls" name="tls">
@@ -111,10 +148,13 @@ async function remove() {
           </label>
         </div>
         <div class="form-row">
-          <label>Send from <input v-model="form.from" name="from" type="email" required autocomplete="off" placeholder="fieldline@example.com"></label>
+          <label>Send from
+            <input v-model="form.from" v-bind="fieldAttrs(errors, uid, 'from')" type="email" autocomplete="off" placeholder="fieldline@example.com">
+            <span v-if="errors.from" :id="`${uid}-from-err`" class="field-error">{{ errors.from }}</span>
+          </label>
           <label>Sender name (optional) <input v-model="form.fromName" name="fromName" placeholder="Fieldline"></label>
         </div>
-        <p class="error" role="alert">{{ error }}</p>
+        <p class="error-summary" role="alert">{{ state.summary }}</p>
         <menu class="actions">
           <button v-if="loaded.configured" type="button" class="danger" @click="remove">Remove settings…</button>
           <button id="email-save" type="submit" class="primary" :disabled="!!busy || !dirty">{{ busy === 'save' ? 'Saving…' : 'Save settings' }}</button>
@@ -126,10 +166,12 @@ async function remove() {
       </form>
     </div>
     <div v-if="loaded?.configured" class="card-block">
-      <form class="ops-form" @submit.prevent="test">
+      <form ref="testEl" class="ops-form" novalidate @submit.prevent="test" @focusout="test$.recheck(($event.target as HTMLInputElement).name, checkTest())">
         <label>Send a test email to
-          <input v-model="testTo" name="testTo" type="email" required autocomplete="email" placeholder="you@example.com">
+          <input v-model="testTo" v-bind="fieldAttrs(test$.errors, uid, 'testTo')" type="email" autocomplete="email" placeholder="you@example.com">
+          <span v-if="test$.errors.testTo" :id="`${uid}-testTo-err`" class="field-error">{{ test$.errors.testTo }}</span>
         </label>
+        <p class="error-summary" role="alert">{{ test$.state.summary }}</p>
         <p v-if="result" class="test-result" :class="result.ok ? 'ok' : 'bad'" :role="result.ok ? 'status' : 'alert'">{{ result.text }}</p>
         <menu class="actions"><button type="submit" :disabled="!!busy">{{ busy === 'test' ? 'Sending…' : 'Send test email' }}</button></menu>
       </form>

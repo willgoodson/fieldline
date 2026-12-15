@@ -9,17 +9,28 @@ type JobTypeLike = { key: string; name: string; customFieldSchema?: unknown };
 /** Where a column goes: '' (ignored), a job field, `address.<part>` or `customData.<key>`. */
 export type Target = string;
 
-export const FIELD_TARGETS: { value: Target; label: string }[] = [
-  { value: 'externalId', label: 'External ID' },
-  { value: 'externalRef', label: 'External ref (system:id)' },
-  { value: 'jobType', label: 'Job type' },
-  { value: 'title', label: 'Title' },
-  { value: 'description', label: 'Description' },
-  { value: 'priority', label: 'Priority' },
-  { value: 'latitude', label: 'Latitude' },
-  { value: 'longitude', label: 'Longitude' },
+/** The columns grouped for the "Goes to" menu (Address and Custom data are built from the data). */
+export const TARGET_GROUPS: { label: string; options: { value: Target; label: string }[] }[] = [
+  { label: 'Job', options: [
+    { value: 'jobType', label: 'Job type' },
+    { value: 'title', label: 'Title' },
+    { value: 'description', label: 'Description' },
+    { value: 'priority', label: 'Priority' },
+  ] },
+  { label: 'Location', options: [
+    { value: 'latitude', label: 'Latitude' },
+    { value: 'longitude', label: 'Longitude' },
+  ] },
+  { label: 'External ref', options: [
+    { value: 'externalId', label: 'External ID' },
+    { value: 'externalRef', label: 'External refs (system:id)' },
+  ] },
 ];
-export const ADDRESS_PARTS = ['line1', 'line2', 'city', 'state', 'postcode', 'zip', 'country'];
+/** The parts of a job's address. Other spellings (zip, postalCode, region) are read as these. */
+export const ADDRESS_PARTS = ['line1', 'line2', 'city', 'state', 'postcode', 'country'];
+const ADDRESS_ALIASES: Record<string, string> = { postalcode: 'postcode', postal_code: 'postcode', zip: 'postcode', zipcode: 'postcode', region: 'state', province: 'state' };
+/** `postalCode`, `zip` become `postcode`; `region` becomes `state`; anything else stays. */
+export const canonicalAddressKey = (k: string): string => ADDRESS_ALIASES[k.trim().toLowerCase()] ?? k.trim();
 const PRIORITIES = ['emergency', 'high', 'normal', 'low'];
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -46,7 +57,7 @@ export function guessTargets(headers: string[], types: JobTypeLike[]): Target[] 
     const k = n[i]!;
     let t: Target = '';
     const dotted = /^(address|customdata)\.(.+)$/i.exec(h);
-    if (dotted) t = `${dotted[1]!.toLowerCase() === 'address' ? 'address' : 'customData'}.${dotted[2]!.trim()}`;
+    if (dotted) t = dotted[1]!.toLowerCase() === 'address' ? `address.${canonicalAddressKey(dotted[2]!)}` : `customData.${dotted[2]!.trim()}`;
     else if (['externalid', 'extid', 'sourceid'].includes(k)) t = 'externalId';
     else if (['externalrefs', 'externalref'].includes(k)) t = 'externalRef';
     else if (['typekey', 'jobtypekey', 'jobtype'].includes(k) || (k === 'type' && !has('typekey') && !has('jobtypekey'))) t = 'jobType';
@@ -56,7 +67,7 @@ export function guessTargets(headers: string[], types: JobTypeLike[]): Target[] 
     else if (['latitude', 'lat'].includes(k)) t = 'latitude';
     else if (['longitude', 'lon', 'lng', 'long'].includes(k)) t = 'longitude';
     else if (k === 'address' && !hasAddressParts) t = 'address.line1';
-    else if (ADDRESS_PARTS.includes(k) && !hasAddressParts) t = `address.${k}`;
+    else if ((ADDRESS_PARTS.includes(k) || k in ADDRESS_ALIASES) && !hasAddressParts) t = `address.${canonicalAddressKey(k)}`;
     else if (custom.has(k)) t = `customData.${custom.get(k)}`;
     if (t && taken.has(t)) t = '';
     if (t) taken.add(t);
@@ -100,7 +111,7 @@ export function planRows(data: string[][], targets: Target[], system: string, ty
       } else if (t === 'jobType') {
         const key = byKey.get(v.trim()) ?? byName.get(v.trim().toLowerCase());
         if (key) row.jobType = key;
-        else problems.push(`Unknown job type "${v.trim()}".`);
+        else problems.push(`Unknown job type "${v.trim()}". Use one of: ${types.map((t) => `${t.key} (${t.name})`).join(', ')}.`);
       } else if (t === 'title') row.title = v.trim();
       else if (t === 'description') row.description = v;
       else if (t === 'priority') {
@@ -109,12 +120,16 @@ export function planRows(data: string[][], targets: Target[], system: string, ty
         else problems.push(`Priority "${v.trim()}" is not emergency, high, normal or low.`);
       } else if (t === 'latitude') lat = v.trim();
       else if (t === 'longitude') lon = v.trim();
-      else if (t.startsWith('address.')) address[t.slice(8)] = v.trim();
+      else if (t.startsWith('address.')) address[canonicalAddressKey(t.slice(8))] = v.trim();
       else if (t.startsWith('customData.')) custom[t.slice(11)] = v;
     });
     if (lat || lon) {
       const la = Number(lat), lo = Number(lon);
-      if (!lat || !lon || !Number.isFinite(la) || !Number.isFinite(lo) || Math.abs(la) > 90 || Math.abs(lo) > 180) problems.push('Latitude and longitude must both be numbers on the map.');
+      if (lat && !Number.isFinite(la)) problems.push(`Latitude "${lat}" is not a number.`);
+      else if (lon && !Number.isFinite(lo)) problems.push(`Longitude "${lon}" is not a number.`);
+      else if (!lat || !lon) problems.push(`${lat ? 'Longitude' : 'Latitude'} is empty: give both latitude and longitude, or neither.`);
+      else if (Math.abs(la) > 90) problems.push(`Latitude ${lat} must be between -90 and 90.`);
+      else if (Math.abs(lo) > 180) problems.push(`Longitude ${lon} must be between -180 and 180.`);
       else row.location = { type: 'Point', coordinates: [lo, la] };
     }
     if (Object.keys(address).length) row.address = address;

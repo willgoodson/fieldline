@@ -109,6 +109,20 @@ describe('calendar feeds (iCalendar links)', () => {
     expect((await tech.req('GET', '/calendar-feeds')).statusCode).toBe(403);
   });
 
+  it('looks up the current link without ever making one', async () => {
+    const q = `/calendar-feeds/current?scope=crew&scopeId=${otherCrewId}`;
+    expect((await otherTech.req('GET', q)).statusCode).toBe(404);
+    const { rows } = await env.db.query('SELECT count(*)::int AS n FROM calendar_feeds WHERE scope_id = $1', [otherCrewId]);
+    expect(rows[0].n).toBe(0);
+    const made = (await otherTech.req('POST', '/calendar-feeds', { scope: 'crew', scopeId: otherCrewId })).json();
+    const found = await otherTech.req('GET', q);
+    expect(found.statusCode).toBe(200);
+    expect(found.json()).toMatchObject({ id: made.id, url: made.url, name: 'splice-2' });
+    expect((await tech.req('GET', q)).statusCode).toBe(403);
+    expect((await otherTech.req('DELETE', `/calendar-feeds/${made.id}`)).statusCode).toBe(204);
+    expect((await otherTech.req('GET', q)).statusCode).toBe(404);
+  });
+
   it('stops a person link when the person is deactivated', async () => {
     const mine = (await tech.req('POST', '/calendar-feeds', { scope: 'person', scopeId: tech.clientId })).json();
     await env.db.query('UPDATE api_clients SET active = false WHERE id = $1', [tech.clientId]);

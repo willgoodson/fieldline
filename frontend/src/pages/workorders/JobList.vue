@@ -6,6 +6,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { api } from '@/shared/api';
 import { useMe } from '@/shared/app';
 import { toCsv } from '@/shared/csv';
+import { canonicalAddressKey } from './importJobs';
 import { addressText, fmtWindow, humanize, relTime } from '@/shared/format';
 import { describeError } from '@/shared/problem';
 import { crews, departmentName, departments, jobTypeName, jobTypes, loadReference, stages } from '@/shared/reference';
@@ -132,7 +133,16 @@ async function exportCsv() {
       const o = pick(j);
       return o && typeof o === 'object' && !Array.isArray(o) ? Object.keys(o) : [];
     }))];
-    const addressKeys = keysOf((j) => j.address);
+    // One column per address part, under the names the job address uses (postcode, state), whatever spelling a job was saved with.
+    const addressOf = (j: JobListItem): Record<string, unknown> => {
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries((j.address ?? {}) as Record<string, unknown>)) {
+        const c = canonicalAddressKey(k);
+        if (!(c in out) || c === k) out[c] = v;
+      }
+      return out;
+    };
+    const addressKeys = [...new Set(rows.flatMap((j) => Object.keys(addressOf(j))))];
     const customKeys = keysOf((j) => j.customData).sort();
     const cellOf = (v: unknown) => (v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
     const point = (j: JobListItem) => {
@@ -149,7 +159,7 @@ async function exportCsv() {
       j.externalRefs.map((r) => `${r.system}:${r.externalId}`).join(' '), j.createdAt, j.updatedAt,
       `${location.origin}/workorders/#job=${j.id}`,
       j.jobType, j.description ?? '', point(j)?.[1] ?? '', point(j)?.[0] ?? '',
-      ...addressKeys.map((k) => cellOf((j.address as Record<string, unknown> | null)?.[k])),
+      ...addressKeys.map((k) => cellOf(addressOf(j)[k])),
       ...customKeys.map((k) => cellOf((j.customData as Record<string, unknown> | null)?.[k])),
     ])];
     const blob = new Blob([toCsv(lines)], { type: 'text/csv;charset=utf-8' });

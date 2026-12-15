@@ -104,7 +104,7 @@ describe('configurable inbound integrations', () => {
     const out = res.json();
     expect(out).toMatchObject({ type: 'work.requested', matched: true, status: 'processed', jobId: null, values: { title: 'Install for 12 Birch Rd' } });
     expect(out.operations.map((o: { op: string; status: string }) => `${o.op}:${o.status}`)).toEqual(['upsertJob:run', 'addNote:run', 'addHold:run']);
-    expect(out.operations[0]).toMatchObject({ label: 'Create or update job', summary: 'Create a drop_install job "Install for 12 Birch Rd" linked to crm W-1',
+    expect(out.operations[0]).toMatchObject({ label: 'Create or update job', summary: expect.stringMatching(/^Create a Residential Drop Install job "Install for 12 Birch Rd" linked to crm W-1$/),
       values: { externalId: 'W-1', jobType: 'drop_install', title: 'Install for 12 Birch Rd', address: { line1: '12 Birch Rd', city: 'Austin' } } });
     expect(out.operations[0].values.priority).toBeUndefined();
     expect(out.result).toEqual({ action: 'created' });
@@ -149,7 +149,7 @@ describe('configurable inbound integrations', () => {
     expect(out).toMatchObject({ status: 'processed', jobId, result: { action: 'cancelled' } });
     expect(out.operations).toEqual([
       expect.objectContaining({ op: 'findJob', status: 'run', summary: expect.stringMatching(/^Found the job linked to crm W-1: /) }),
-      expect.objectContaining({ op: 'cancel', status: 'run', summary: expect.stringContaining("Run 'cancel'"), values: expect.objectContaining({ transition: 'cancel', reason: 'CRM: moved away' }) }),
+      expect.objectContaining({ op: 'cancel', status: 'run', summary: expect.stringMatching(/^Run 'cancel/i), values: expect.objectContaining({ transition: 'cancel', reason: 'CRM: moved away' }) }),
     ]);
     expect((await dispatcher.req('GET', `/jobs/${jobId}`)).json()).toMatchObject({ version, stage: { key: 'received' } });
     // An unknown type is reported as such.

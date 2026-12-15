@@ -92,20 +92,23 @@ const transformName = () => (!props.sub.transform && props.sub.url.startsWith('m
       </div>
     </div>
     <div class="sub-actions">
-      <button type="button" class="small" :disabled="testing" @click="test">Send test event</button>
+      <button type="button" class="small" :disabled="testing" :aria-label="`Send a test event to ${sub.name}`" @click="test">Send test event</button>
       <template v-if="!isTarget">
-        <button type="button" class="small" @click="emit('edit')">Edit subscription…</button>
-        <button type="button" class="small" @click="toggle">{{ sub.active ? 'Pause subscription' : 'Resume subscription' }}</button>
-        <button type="button" class="small danger" @click="remove">Delete subscription…</button>
+        <button type="button" class="small" :aria-label="`Edit subscription ${sub.name}`" @click="emit('edit')">Edit subscription…</button>
+        <button type="button" class="small" :aria-label="`${sub.active ? 'Pause' : 'Resume'} subscription ${sub.name}`" @click="toggle">{{ sub.active ? 'Pause subscription' : 'Resume subscription' }}</button>
+        <button type="button" class="small danger sub-delete" :aria-label="`Delete subscription ${sub.name}`" @click="remove">Delete subscription…</button>
       </template>
-      <div class="small test-result" :class="result.cls">{{ result.text }}</div>
     </div>
-    <details v-if="result.payload" class="small"><summary>What was sent</summary><pre class="json">{{ pretty(result.payload) }}</pre></details>
+    <div v-if="result.text" class="test-box" :class="result.cls" role="status">
+      <p class="small test-result" :class="result.cls">{{ result.text }}</p>
+      <details v-if="result.payload" class="small"><summary>What was sent</summary><pre class="json">{{ pretty(result.payload) }}</pre></details>
+    </div>
     <div v-if="dead.length" class="dead">
       <div class="small muted">Dead deliveries: showing {{ dead.length }} of {{ counts.dead ?? 0 }}</div>
       <ul class="dead-list">
         <li v-for="d in dead" :key="d.id">
-          <code>{{ d.eventType }}</code> · <span class="outcome failed">{{ d.lastError ?? (d.lastStatusCode ? `HTTP ${d.lastStatusCode}` : 'no response') }}</span> · {{ d.attempts }} attempt{{ d.attempts === 1 ? '' : 's' }} · {{ fmtDateTime(d.createdAt) }}
+          <code>{{ d.eventType }}</code> · {{ d.attempts }} attempt{{ d.attempts === 1 ? '' : 's' }} · {{ fmtDateTime(d.createdAt) }}
+          <div class="outcome failed">{{ d.lastError ?? (d.lastStatusCode ? `HTTP ${d.lastStatusCode}` : 'No answer from the receiver') }}</div>
         </li>
       </ul>
     </div>

@@ -9,5 +9,6 @@ export async function sendTest(id: string, url = ''): Promise<{ ok: boolean; tex
     return r.ok ? { ok: true, payload, text: `Test email sent in ${took}.` } : { ok: false, payload, text: `Test email not sent: ${r.error}.` };
   }
   if (r.ok) return { ok: true, payload, text: `Test delivered: HTTP ${r.status} in ${took}.` };
-  return { ok: false, payload, text: r.status !== null ? `Test failed: the receiver answered HTTP ${r.status} after ${took}.` : `Test failed after ${took}: ${r.error}.` };
+  if (r.status !== null) return { ok: false, payload, text: `Test failed after ${took}: the receiver answered ${r.error ?? `HTTP ${r.status}`}` };
+  return { ok: false, payload, text: `Test failed after ${took}. ${r.error ?? 'The receiver could not be reached.'}` };
 }

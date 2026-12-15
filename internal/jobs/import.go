@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
@@ -151,11 +152,13 @@ func importRow(ctx context.Context, c Ctx, row ImportRow, dryRun bool) (*Row, st
 		if err := json.Unmarshal(row.Address, &a); err != nil {
 			return nil, "", httpx.Unprocessable("invalid_row", "the address must be an object")
 		}
+		b, _ := json.Marshal(canonicalAddress(a))
+		row.Address = b
 	}
 	if !rawIsNull(row.Location) {
 		var g any
 		_ = json.Unmarshal(row.Location, &g)
-		if err := AssertGeometry(g); err != nil {
+		if err := importLocationError(g); err != nil {
 			return nil, "", err
 		}
 	}
@@ -187,6 +190,14 @@ func importRow(ctx context.Context, c Ctx, row ImportRow, dryRun bool) (*Row, st
 		}
 		jt, err := GetJobType(ctx, tx, jobType)
 		if err != nil {
+			var he *httpx.Error
+			if errors.As(err, &he) && he.Status == http.StatusNotFound {
+				all, lerr := ListJobTypes(ctx, tx)
+				if lerr != nil {
+					return nil, "", lerr
+				}
+				return nil, "", httpx.Unprocessable("invalid_row", unknownJobTypeMessage(jobType, all))
+			}
 			return nil, "", err
 		}
 		body := CreateInput{JobType: jobType, Description: row.Description, Priority: row.Priority, Address: row.Address, Location: row.Location}
@@ -211,7 +222,7 @@ func importRow(ctx context.Context, c Ctx, row ImportRow, dryRun bool) (*Row, st
 			if before != nil && !rawIsNull(before.Address) {
 				var current map[string]any
 				_ = json.Unmarshal(before.Address, &current)
-				parts = mergepatch.Apply(current, parts)
+				parts = mergepatch.Apply(canonicalAddress(current), parts)
 			}
 			add("address", parts)
 		}
@@ -354,4 +365,62 @@ func schemaType(t any) string {
 		}
 	}
 	return ""
+}
+
+// addressAliases are other spellings of the address parts. The job address uses line1, line2, city, state, postcode
+// and country; a file or API client that says postalCode, zip or region means the same thing.
+var addressAliases = map[string]string{"postalCode": "postcode", "postal_code": "postcode", "zip": "postcode", "zipcode": "postcode",
+	"region": "state", "province": "state"}
+
+// canonicalAddress renames aliased address parts to the canonical ones. If both spellings are given, the canonical one wins.
+func canonicalAddress(a map[string]any) map[string]any {
+	out := make(map[string]any, len(a))
+	for k, v := range a {
+		if _, alias := addressAliases[k]; !alias {
+			out[k] = v
+		}
+	}
+	for k, v := range a {
+		if to, alias := addressAliases[k]; alias {
+			if _, have := out[to]; !have {
+				out[to] = v
+			}
+		}
+	}
+	return out
+}
+
+// unknownJobTypeMessage names the job type that was not found and lists every valid key with its name.
+func unknownJobTypeMessage(key string, types []*JobTypeRow) string {
+	list := make([]string, 0, len(types))
+	for _, t := range types {
+		if t.Active {
+			list = append(list, fmt.Sprintf("%s (%s)", t.Key, t.Name))
+		}
+	}
+	if len(list) == 0 {
+		return fmt.Sprintf("unknown job type '%s'; no job types are set up yet", key)
+	}
+	return fmt.Sprintf("unknown job type '%s'; use one of: %s", key, strings.Join(list, ", "))
+}
+
+// importLocationError checks a row's location. For a point it names the coordinate that is wrong and its value.
+func importLocationError(g any) error {
+	if m, ok := g.(map[string]any); ok && m["type"] == "Point" {
+		if c, ok := m["coordinates"].([]any); ok && len(c) >= 2 {
+			lon, lonOK := c[0].(float64)
+			lat, latOK := c[1].(float64)
+			switch {
+			case !latOK:
+				return httpx.Unprocessable("invalid_row", fmt.Sprintf("latitude %v is not a number", c[1]))
+			case !lonOK:
+				return httpx.Unprocessable("invalid_row", fmt.Sprintf("longitude %v is not a number", c[0]))
+			case math.IsNaN(lat) || lat < -90 || lat > 90:
+				return httpx.Unprocessable("invalid_row", fmt.Sprintf("latitude %v must be between -90 and 90", lat))
+			case math.IsNaN(lon) || lon < -180 || lon > 180:
+				return httpx.Unprocessable("invalid_row", fmt.Sprintf("longitude %v must be between -180 and 180", lon))
+			}
+		}
+	}
+	return AssertGeometry(g)
 }

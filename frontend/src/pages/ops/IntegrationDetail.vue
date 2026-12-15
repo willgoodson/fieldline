@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // One inbound integration: where the sender posts, its message log, its mapping and a test bench for messages.
-import { computed, provide, ref, watch } from 'vue';
+import { computed, nextTick, provide, ref, watch } from 'vue';
 import { api } from '@/shared/api';
 import { copyText } from '@/shared/clipboard';
 import MoreMenu from '@/shared/components/MoreMenu.vue';
@@ -27,6 +27,7 @@ provide(PROBLEMS, problems);
 const saveError = ref<unknown>(null);
 const busy = ref(false);
 const sample = ref('');
+const mappingEl = ref<HTMLElement | null>(null);
 
 function reset() {
   draft.value = toMapping(props.integ.config);
@@ -72,7 +73,26 @@ async function save() {
   } finally {
     busy.value = false;
   }
+  if (saveError.value) void focusProblem();
 }
+
+/** After a refused save: the cursor goes to the first field with a problem (its message type and "More options"
+ * opened), or to the summary when no field shows one. */
+async function focusProblem() {
+  await nextTick();
+  const root = mappingEl.value;
+  if (!root) return;
+  const target = root.querySelector<HTMLElement>('[aria-invalid="true"]')
+    ?? root.querySelector<HTMLElement>('.mapping .error')?.closest<HTMLElement>('label, .expr-row, .step, .msg-section, .card-block') ?? null;
+  for (let d = target?.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true;
+  const focusable = target && (target.matches('input, select, textarea') ? target : target.querySelector<HTMLElement>('input, select, textarea'));
+  if (focusable) { focusable.focus(); focusable.scrollIntoView({ block: 'center' }); return; }
+  const summary = root.querySelector<HTMLElement>('.problem-summary, .problem-alert, [role="alert"]');
+  summary?.setAttribute('tabindex', '-1');
+  summary?.focus();
+}
+/** Problem lines in the summary, as plain text. */
+const plainProblem = (m: string) => m.replace(/`/g, '');
 
 async function discard() {
   if (!await confirmDialog({ title: 'Discard your changes to the mapping?', okLabel: 'Discard changes', danger: true })) return;
@@ -108,10 +128,10 @@ function testMessage(payload: unknown) {
 
     <MessageLog v-show="tab === 'messages'" :integ="integ" :stamp="stamp" @changed="emit('changed')" @test="testMessage" />
 
-    <div v-show="tab === 'mapping'">
+    <div v-show="tab === 'mapping'" ref="mappingEl">
       <div v-if="problems.length" class="problem-summary" role="alert">
         <strong>The mapping was not saved: {{ problems.length }} problem{{ problems.length === 1 ? '' : 's' }} to fix.</strong>
-        <ul><li v-for="p in problems" :key="p.path + p.message">{{ p.message }}</li></ul>
+        <ul><li v-for="p in problems" :key="p.path + p.message">{{ plainProblem(p.message) }}</li></ul>
       </div>
       <ProblemAlert v-else :error="saveError" />
       <MappingEditor v-model="draft" :ops="ops" :field-types="fieldTypes" />

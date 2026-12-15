@@ -113,6 +113,40 @@ type MessageView struct {
 	Payload     json.RawMessage `json:"payload"`
 	ReceivedAt  string          `json:"receivedAt"`
 	ProcessedAt string          `json:"processedAt"`
+	// JobNumber is the number of the job the message touched; Reference the external id (or job number) the
+	// mapping reads from the message. Both are null when they cannot be worked out.
+	JobNumber *string `json:"jobNumber"`
+	Reference *string `json:"reference"`
+}
+
+// describe fills in what a message is about (its job's number, its external reference) for the log.
+func describe(ctx context.Context, q db.Querier, integ *integrationRow, views []MessageView) error {
+	ids := []string{}
+	for _, v := range views {
+		if v.JobID != nil {
+			ids = append(ids, *v.JobID)
+		}
+	}
+	numbers, err := jobNumbers(ctx, q, ids)
+	if err != nil {
+		return err
+	}
+	cfg, _ := compileConfig(integ.Config)
+	for i := range views {
+		v := &views[i]
+		if v.JobID != nil {
+			if n, ok := numbers[*v.JobID]; ok {
+				v.JobNumber = &n
+			}
+		}
+		var payload map[string]any
+		if json.Unmarshal(v.Payload, &payload) == nil {
+			if ref := cfg.reference(payload); ref != "" {
+				v.Reference = &ref
+			}
+		}
+	}
+	return nil
 }
 
 func messageView(m *messageRow) MessageView {
@@ -351,8 +385,11 @@ func Replay(ctx context.Context, pool *pgxpool.Pool, key, id, requestID string) 
 	if err != nil {
 		return nil, err
 	}
-	v := messageView(out)
-	return &v, nil
+	views := []MessageView{messageView(out)}
+	if err := describe(ctx, pool, integ, views); err != nil {
+		return nil, err
+	}
+	return &views[0], nil
 }
 
 // List lists integrations with their last 24 hours of traffic.
@@ -399,7 +436,8 @@ type MessageFilter struct {
 
 // Messages lists received messages, newest first.
 func Messages(ctx context.Context, q db.Querier, key string, f MessageFilter) (any, error) {
-	if _, err := getIntegration(ctx, q, key); err != nil {
+	integ, err := getIntegration(ctx, q, key)
+	if err != nil {
 		return nil, err
 	}
 	limit := 50
@@ -425,6 +463,10 @@ func Messages(ctx context.Context, q db.Querier, key string, f MessageFilter) (a
 		lastID = m.ID
 	}
 	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	if err := describe(ctx, q, integ, items); err != nil {
 		return nil, err
 	}
 	var next *string

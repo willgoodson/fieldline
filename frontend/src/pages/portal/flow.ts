@@ -99,20 +99,25 @@ export function nextStep(o: {
   const safetyDone = forms.some((f) => isSafetyTemplate(templates.find((x) => x.key === f.templateKey), f.templateKey));
 
   // The strip of phases under the button. The list is fixed by what the job has (a booking, a safety form, my checklist
-  // items, evidence, workflow steps), never by what is left right now, so "Step 3 of 6" keeps its size and only moves
-  // forward. Everything before the current phase counts as done.
-  const phases: { key: string; label: string }[] = [];
-  if (booking) phases.push({ key: 'travel', label: 'On my way' }, { key: 'site', label: 'On site' });
-  if (safety.length || safetyDone || templates.some((x) => isSafetyTemplate(x))) phases.push({ key: 'safety', label: 'Safety' });
-  if (mineTotal) phases.push({ key: 'checklist', label: 'Checklist' });
+  // items, evidence, workflow steps), never by what is left right now, so "Step 3 of 6" keeps its size. Each phase is
+  // done only when its work is really done (booking status, a submitted safety form, a complete checklist, nothing
+  // missing, the workflow step taken), never because the current phase comes after it.
+  const safetyTpl = templates.find((x) => isSafetyTemplate(x)) ?? null;
+  const status = booking?.status;
+  const phases: { key: string; label: string; done: boolean }[] = [];
+  if (booking) phases.push({ key: 'travel', label: 'On my way', done: status === 'en_route' || status === 'on_site' }, { key: 'site', label: 'On site', done: status === 'on_site' });
+  if (safety.length || safetyDone || safetyTpl) phases.push({ key: 'safety', label: 'Safety', done: safetyDone && !safety.length });
+  if (mineTotal) phases.push({ key: 'checklist', label: 'Checklist', done: !open.length });
   if (other.length) rememberPhase(job.id, 'photos');
-  if (other.length || phaseSeen(job.id, 'photos')) phases.push({ key: 'photos', label: 'Photos & forms' });
-  phases.push({ key: 'steps', label: (runnable ?? steps[0])?.name ?? 'Job steps' });
-  if (booking) phases.push({ key: 'finish', label: 'Finish visit' });
+  if (other.length || phaseSeen(job.id, 'photos')) phases.push({ key: 'photos', label: 'Photos & forms', done: !other.length });
+  if (steps.length) rememberPhase(job.id, 'steps');
+  // Steps only the office can take are not the crew's phase. Once one has been mine it stays, done when none is left.
+  if (steps.length || phaseSeen(job.id, 'steps')) phases.push({ key: 'steps', label: (runnable ?? steps[0])?.name ?? 'Job steps', done: !steps.length });
+  if (booking) phases.push({ key: 'finish', label: 'Finish visit', done: false });
 
   const out = (action: NowAction, label: string, hint: string, now?: string): NowStep => {
-    const i = Math.max(0, phases.findIndex((p) => p.key === now));
-    return { action, label, hint, phases: phases.map((p, j) => ({ label: p.label, done: j < i, now: j === i })) };
+    const i = phases.findIndex((p) => p.key === now);
+    return { action, label, hint, phases: phases.map((p, j) => ({ label: p.label, done: p.done && j !== i, now: j === i })) };
   };
   // Nothing for me here (or it is all done): no progress strip, so it never reads "2 of 2 · last step".
   const idle = (label: string, hint: string): NowStep => ({ action: { type: 'none' }, label, hint, phases: [] });
@@ -124,6 +129,9 @@ export function nextStep(o: {
   if (closed) {
     return booking ? out({ type: 'booking', booking, to: 'completed' }, 'Finish visit', `This job is ${humanize(closedWord)}. Finish your visit.`, 'finish')
       : idle('Nothing to do', `This job is ${closedWord}.`);
+  }
+  if (booking?.status === 'on_site' && safetyTpl && !safetyDone && !safety.length) {
+    return out({ type: 'form', template: safetyTpl }, `Fill “${safetyTpl.name}”`, 'Do this on arrival, before the work starts.', 'safety');
   }
   const s = safety[0];
   if (s) {

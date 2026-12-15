@@ -304,6 +304,27 @@ func Register(rt *httpx.Router, a *app.App) {
 		return httpx.JSON(w, status, v)
 	}, read)
 
+	// The existing link, if there is one; looking never makes one, so opening the dialog has no side effects.
+	rt.Get("/calendar-feeds/current", func(w http.ResponseWriter, r *http.Request) error {
+		scope, scopeID := r.URL.Query().Get("scope"), r.URL.Query().Get("scopeId")
+		name, err := s.target(r.Context(), httpx.PrincipalOf(r), scope, scopeID)
+		if err != nil {
+			return err
+		}
+		f, err := scanFeed(s.pool.QueryRow(r.Context(), "SELECT "+feedColumns+" FROM calendar_feeds WHERE scope = $1 AND scope_id = $2 AND revoked_at IS NULL", scope, scopeID))
+		if db.IsNoRows(err) {
+			return httpx.NotFound("Calendar feed")
+		}
+		if err != nil {
+			return err
+		}
+		v, err := s.view(r, f, name)
+		if err != nil {
+			return err
+		}
+		return httpx.JSON(w, http.StatusOK, v)
+	}, read)
+
 	// owned loads a live feed the caller may manage.
 	owned := func(r *http.Request) (*feedRow, string, error) {
 		f, err := scanFeed(s.pool.QueryRow(r.Context(), "SELECT "+feedColumns+" FROM calendar_feeds WHERE id = $1 AND revoked_at IS NULL", r.PathValue("id")))

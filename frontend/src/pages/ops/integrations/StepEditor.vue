@@ -13,14 +13,18 @@ const fields = props.spec?.fields ?? [];
 const has = (name: string) => step.value[name] !== undefined && step.value[name] !== '' && step.value[name] !== null;
 // Decided once, so a field does not jump away while it is being filled in.
 const shown = new Set(fields.filter((f) => f.name !== 'when' && f.name !== 'as' && (f.required || has(f.name))).map((f) => f.name));
-const main = fields.filter((f) => shown.has(f.name));
-const more = fields.filter((f) => !shown.has(f.name));
-const moreOpen = more.some((f) => has(f.name));
+// Settings a choice brings forward: Find job by external ref needs the system and the id, by number the number.
+const DEPENDS: Record<string, Record<string, string[]>> = { findJob: { externalRef: ['by', 'system', 'externalId'], number: ['by', 'number'] } };
+const byChoice = computed(() => String(step.value.by ?? fields.find((f) => f.name === 'by')?.choices?.[0] ?? ''));
+const brought = computed(() => DEPENDS[step.value.op]?.[byChoice.value] ?? []);
+const main = computed(() => fields.filter((f) => shown.has(f.name) || brought.value.includes(f.name)));
+const more = computed(() => fields.filter((f) => !shown.has(f.name) && !brought.value.includes(f.name)));
+const moreOpen = more.value.some((f) => has(f.name));
 const errors = computed(() => [...problemsAt(all.value, `${props.path}/op`), ...problemsAt(all.value, props.path)]);
 </script>
 
 <template>
-  <li class="step">
+  <li class="step" tabindex="-1" :data-step-path="path">
     <div class="step-head">
       <span class="step-title"><span class="step-no">Step {{ index + 1 }}</span> {{ spec?.label ?? step.op }}</span>
       <span class="step-actions">

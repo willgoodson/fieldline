@@ -3522,6 +3522,7 @@ export interface paths {
                                 /** Format: date-time */
                                 nextAttemptAt: string;
                                 lastStatusCode: null | number;
+                                /** @description Why the last attempt failed, in words: the HTTP status with a short excerpt of the answer, or the network cause */
                                 lastError: null | string;
                                 /** Format: date-time */
                                 createdAt: string;
@@ -3748,6 +3749,7 @@ export interface paths {
                             ok: boolean;
                             status: null | number;
                             latencyMs: number;
+                            /** @description Why it failed, in words: the receiver's HTTP status with a short excerpt of its answer, or the network cause (connection refused, DNS lookup failed, timed out, TLS error) */
                             error?: string;
                             eventId: string;
                             deliveryId: string;
@@ -13212,6 +13214,10 @@ export interface paths {
                                 payload: unknown;
                                 receivedAt: string;
                                 processedAt: string;
+                                /** @description Number of the job the message touched */
+                                jobNumber?: null | string;
+                                /** @description The external id (or job number) the mapping reads from the message, for the log */
+                                reference?: null | string;
                             };
                         };
                     };
@@ -14041,6 +14047,10 @@ export interface paths {
                                 payload: unknown;
                                 receivedAt: string;
                                 processedAt: string;
+                                /** @description Number of the job the message touched */
+                                jobNumber: null | string;
+                                /** @description The external id (or job number) the mapping reads from the message, for the log */
+                                reference: null | string;
                             }[];
                             nextCursor: null | string;
                         };
@@ -14157,6 +14167,10 @@ export interface paths {
                             payload: unknown;
                             receivedAt: string;
                             processedAt: string;
+                            /** @description Number of the job the message touched */
+                            jobNumber: null | string;
+                            /** @description The external id (or job number) the mapping reads from the message, for the log */
+                            reference: null | string;
                         };
                     };
                 };
@@ -17915,6 +17929,135 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar-feeds/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Look up the calendar link of a crew, person or department
+         * @description Answers the live link if one exists, and 404 if none has been made yet. Unlike POST /calendar-feeds it never makes one. Same access rules as POST /calendar-feeds.
+         */
+        get: {
+            parameters: {
+                query: {
+                    scope: "crew" | "person" | "department";
+                    scopeId: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            /** @enum {string} */
+                            scope: "crew" | "person" | "department";
+                            scopeId: string;
+                            /** @description The crew, person or department */
+                            name: string;
+                            /** @description The secret https link to the .ics file; anyone with it can read these bookings */
+                            url: string;
+                            /** @description The same link as webcal://, which opens the calendar app */
+                            webcalUrl: string;
+                            createdBy: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            lastUsedAt: null | string;
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;

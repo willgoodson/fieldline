@@ -3,6 +3,7 @@
 import { computed, ref } from 'vue';
 import CalendarLinkDialog from '@/shared/components/CalendarLinkDialog.vue';
 import { humanize } from '@/shared/format';
+import * as offline from './offline';
 import JobCard from './JobCard.vue';
 import TodayMap from './TodayMap.vue';
 import { loadUsageList, openJob, refresh, refreshing, state, todayStops, todaysBookings, updatedText, upcomingBookings } from './store';
@@ -12,6 +13,16 @@ import { fmtTime, stageGroup } from './util';
 const tab = ref<'today' | 'upcoming' | 'jobs' | 'usage'>('today');
 const calendar = ref(false);
 const TABS = [['today', 'Today'], ['upcoming', 'Upcoming'], ['jobs', 'Open jobs'], ['usage', 'T&M']] as const;
+
+// T&M entries saved with no signal are not in the server's list yet: show them first, marked as waiting.
+const queuedUsage = computed(() => {
+  void offline.syncState.version;
+  return offline.pending().filter((c) => c.type === 'recordUsage').map((c) => {
+    const p = (c.payload ?? {}) as { code?: string; quantity?: number; workDate?: string; worker?: string | null };
+    const code = state.codes.find((x) => x.code === p.code);
+    return { id: c.id, code: p.code ?? '', quantity: p.quantity ?? 0, unit: code?.unit ?? '', workDate: p.workDate ?? '', worker: p.worker ?? '', jobId: c.jobId ?? '', jobNumber: c.jobNumber ?? state.jobs.find((j) => j.id === c.jobId)?.number ?? '' };
+  });
+});
 
 const mine = computed(() => todaysBookings());
 const openCount = computed(() => mine.value.filter((b) => b.status !== 'completed' && b.status !== 'cancelled').length);
@@ -127,6 +138,12 @@ const jobsCount = computed(() => (shown.value.length === state.openJobs.length ?
         </select>
       </label>
       <ul id="usage-list" class="list-cards">
+        <li v-for="u in queuedUsage" :key="u.id" class="queued-usage">
+          <button type="button" @click="u.jobId && openJob(u.jobId)">
+            <span class="top"><span>{{ u.code }} · {{ u.quantity }} {{ u.unit }}</span><span class="cm-badge pending">Waiting for signal</span></span>
+            <span class="sub">{{ u.jobNumber }} · {{ u.workDate }}{{ u.worker ? ` · ${u.worker}` : '' }}</span>
+          </button>
+        </li>
         <li v-for="u in state.usage" :key="u.id">
           <button type="button" @click="openJob(u.jobId, { usageId: u.id })">
             <span class="top"><span>{{ u.code }} · {{ u.quantity }} {{ u.unit }}</span><span :class="`status-${u.status}`">{{ u.status }}</span></span>
@@ -134,7 +151,7 @@ const jobsCount = computed(() => (shown.value.length === state.openJobs.length ?
             <span v-if="u.status === 'rejected'" class="sub status-rejected">Reviewer: {{ u.reviewNote }}</span>
           </button>
         </li>
-        <li v-if="!state.usage.length" class="empty">No time and materials entries yet.</li>
+        <li v-if="!state.usage.length && !queuedUsage.length" class="empty">No time and materials entries yet.</li>
       </ul>
     </section>
   </aside>

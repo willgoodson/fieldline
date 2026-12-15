@@ -72,3 +72,23 @@ table.grid.compact td, table.grid.compact th { padding: 4px 8px; vertical-align:
   .expr-row > .expr { grid-column: 1 / -1; grid-row: 2; }
   .step-fields { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* The message log: one row per message; below 760px each is a card (see .stack-table in ops.css). */
+.msg-table td.when { white-space: nowrap; }
+.msg-table td.outcome { max-width: 40ch; }
+.msg-table tr.msg-main.open td { border-bottom-color: transparent; }
+.msg-row .expand-body { display: grid; gap: var(--space-2); min-width: 0; }
+.msg-row .expand-body > p { margin: 0; }
+.msg-error { color: var(--danger-ink); overflow-wrap: anywhere; }
+.raw-head { margin: var(--space-2) 0 0; font-size: var(--text-sm); color: var(--muted); font-weight: 600; }
+table.grid .row-actions { white-space: nowrap; }
+@media (max-width: 760px) {
+  .msg-table tr.msg-main { grid-template-columns: minmax(0, 1fr) auto; }
+  .msg-table tr.msg-main > td { grid-column: 1 / -1; }
+  .msg-table tr.msg-main > td.when { grid-column: 1; color: var(--muted); font-size: var(--text-sm); }
+  .msg-table tr.msg-main > td.status { grid-column: 2; grid-row: 1; }
+  .msg-table td.outcome { max-width: none; }
+  table.grid .row-actions { white-space: normal; }
+  .msg-table tr.msg-main.open { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+  .msg-table tr.msg-row { margin-top: calc(-1 * var(--space-2)); border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; background: var(--subtle); }
+}

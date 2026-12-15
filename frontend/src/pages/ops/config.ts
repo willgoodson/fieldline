@@ -7,10 +7,11 @@ export function parseConfig(text: string, what = 'Config'): Record<string, unkno
   return v as Record<string, unknown>;
 }
 
-export const KEY_PATTERN = /^[a-z][a-z0-9_-]*$/;
-export const KEY_ERROR = 'Key: start with a letter; use only a–z, 0–9, - and _.';
 
 /** JSON is shown indented; anything else as it is. */
 export function pretty(text: string): string {
   try { return JSON.stringify(JSON.parse(text), null, 2); } catch { return text; }
 }
+
+/** The user guides (docs/wiki), for "see the guide" links. */
+export const DOCS = 'https://github.com/willgoodson/fieldline/blob/main/docs/wiki/';

@@ -4,18 +4,15 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"math"
 	"math/rand/v2"
-	"net"
 	"net/http"
 	"sort"
 	"strconv"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -64,35 +61,6 @@ type PostResult struct {
 	Error  *string
 }
 
-func describeError(err error, timeout time.Duration) string {
-	var ne net.Error
-	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()) {
-		return fmt.Sprintf("no answer within %d s", int(math.Round(timeout.Seconds())))
-	}
-	code := ""
-	switch {
-	case errors.Is(err, syscall.ECONNREFUSED):
-		code = "ECONNREFUSED"
-	case errors.Is(err, syscall.ECONNRESET):
-		code = "ECONNRESET"
-	case errors.Is(err, syscall.EHOSTUNREACH):
-		code = "EHOSTUNREACH"
-	case errors.Is(err, syscall.ENETUNREACH):
-		code = "ENETUNREACH"
-	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
-		code = "UND_ERR_SOCKET"
-	default:
-		var dns *net.DNSError
-		if errors.As(err, &dns) {
-			code = "ENOTFOUND"
-		}
-	}
-	if code != "" {
-		return "fetch failed: " + code
-	}
-	return "fetch failed"
-}
-
 // PostSigned POSTs one signed body (Standard Webhooks headers). Used by the delivery worker and by test sends, so
 // a test is signed exactly like a real delivery. A network failure comes back as Error.
 func PostSigned(ctx context.Context, url, secret, webhookID, body, contentType string, timeout time.Duration) PostResult {
@@ -107,7 +75,7 @@ func PostSignedWith(ctx context.Context, url, secret, webhookID, body, contentTy
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader([]byte(body)))
 	if err != nil {
-		msg := "fetch failed"
+		msg := "the URL cannot be used: " + err.Error()
 		return PostResult{Error: &msg}
 	}
 	req.Header.Set("content-type", contentType)
@@ -123,9 +91,13 @@ func PostSignedWith(ctx context.Context, url, secret, webhookID, body, contentTy
 		msg := describeError(err, timeout)
 		return PostResult{Error: &msg}
 	}
-	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 1<<16))
+	answer, _ := io.ReadAll(io.LimitReader(res.Body, 1<<16))
 	res.Body.Close()
 	s := res.StatusCode
+	if s < 200 || s >= 300 {
+		msg := describeStatus(s, res.Header.Get("content-type"), answer)
+		return PostResult{Status: &s, Error: &msg}
+	}
 	return PostResult{Status: &s}
 }
 

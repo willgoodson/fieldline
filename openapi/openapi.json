@@ -9823,7 +9823,8 @@
                               {
                                 "type": "string"
                               }
-                            ]
+                            ],
+                            "description": "Why the last attempt failed, in words: the HTTP status with a short excerpt of the answer, or the network cause"
                           },
                           "createdAt": {
                             "type": "string",
@@ -10227,7 +10228,8 @@
                       "type": "integer"
                     },
                     "error": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "Why it failed, in words: the receiver's HTTP status with a short excerpt of its answer, or the network cause (connection refused, DNS lookup failed, timed out, TLS error)"
                     },
                     "eventId": {
                       "type": "string"
@@ -14823,7 +14825,7 @@
                                             "title": {
                                               "type": "string",
                                               "minLength": 1,
-                                              "description": "Prefixed to the parent title: \"<title> \u2013 <parent title>\""
+                                              "description": "Prefixed to the parent title: \"<title> – <parent title>\""
                                             },
                                             "dependsOn": {
                                               "type": "array",
@@ -15107,7 +15109,7 @@
                                       "title": {
                                         "type": "string",
                                         "minLength": 1,
-                                        "description": "Prefixed to the parent title: \"<title> \u2013 <parent title>\""
+                                        "description": "Prefixed to the parent title: \"<title> – <parent title>\""
                                       },
                                       "dependsOn": {
                                         "type": "array",
@@ -32517,6 +32519,28 @@
                         },
                         "processedAt": {
                           "type": "string"
+                        },
+                        "jobNumber": {
+                          "anyOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ],
+                          "description": "Number of the job the message touched"
+                        },
+                        "reference": {
+                          "anyOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ],
+                          "description": "The external id (or job number) the mapping reads from the message, for the log"
                         }
                       }
                     }
@@ -34102,7 +34126,9 @@
                           "error",
                           "payload",
                           "receivedAt",
-                          "processedAt"
+                          "processedAt",
+                          "jobNumber",
+                          "reference"
                         ],
                         "properties": {
                           "id": {
@@ -34174,6 +34200,28 @@
                           },
                           "processedAt": {
                             "type": "string"
+                          },
+                          "jobNumber": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ],
+                            "description": "Number of the job the message touched"
+                          },
+                          "reference": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ],
+                            "description": "The external id (or job number) the mapping reads from the message, for the log"
                           }
                         }
                       }
@@ -34353,7 +34401,9 @@
                     "error",
                     "payload",
                     "receivedAt",
-                    "processedAt"
+                    "processedAt",
+                    "jobNumber",
+                    "reference"
                   ],
                   "properties": {
                     "id": {
@@ -34425,6 +34475,28 @@
                     },
                     "processedAt": {
                       "type": "string"
+                    },
+                    "jobNumber": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ],
+                      "description": "Number of the job the message touched"
+                    },
+                    "reference": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ],
+                      "description": "The external id (or job number) the mapping reads from the message, for the log"
                     }
                   }
                 }
@@ -41834,6 +41906,74 @@
               }
             }
           },
+          "201": {
+            "description": "A new link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "type": "string",
+                      "enum": [
+                        "crew",
+                        "person",
+                        "department"
+                      ]
+                    },
+                    "scopeId": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "The crew, person or department"
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "The secret https link to the .ics file; anyone with it can read these bookings"
+                    },
+                    "webcalUrl": {
+                      "type": "string",
+                      "description": "The same link as webcal://, which opens the calendar app"
+                    },
+                    "createdBy": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "lastUsedAt": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "When a calendar app last read it (to the hour)"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "scope",
+                    "scopeId",
+                    "name",
+                    "url",
+                    "webcalUrl",
+                    "createdBy",
+                    "createdAt",
+                    "lastUsedAt"
+                  ]
+                }
+              }
+            }
+          },
           "400": {
             "description": "RFC 9457 problem details",
             "content": {
@@ -41985,74 +42125,6 @@
                 }
               }
             }
-          },
-          "201": {
-            "description": "A new link",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "string"
-                    },
-                    "scope": {
-                      "type": "string",
-                      "enum": [
-                        "crew",
-                        "person",
-                        "department"
-                      ]
-                    },
-                    "scopeId": {
-                      "type": "string"
-                    },
-                    "name": {
-                      "type": "string",
-                      "description": "The crew, person or department"
-                    },
-                    "url": {
-                      "type": "string",
-                      "description": "The secret https link to the .ics file; anyone with it can read these bookings"
-                    },
-                    "webcalUrl": {
-                      "type": "string",
-                      "description": "The same link as webcal://, which opens the calendar app"
-                    },
-                    "createdBy": {
-                      "type": "string"
-                    },
-                    "createdAt": {
-                      "type": "string",
-                      "format": "date-time"
-                    },
-                    "lastUsedAt": {
-                      "anyOf": [
-                        {
-                          "type": "null"
-                        },
-                        {
-                          "type": "string",
-                          "format": "date-time",
-                          "description": "When a calendar app last read it (to the hour)"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "scope",
-                    "scopeId",
-                    "name",
-                    "url",
-                    "webcalUrl",
-                    "createdBy",
-                    "createdAt",
-                    "lastUsedAt"
-                  ]
-                }
-              }
-            }
           }
         }
       },
@@ -42181,6 +42253,261 @@
             }
           },
           "403": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/calendar-feeds/current": {
+      "get": {
+        "summary": "Look up the calendar link of a crew, person or department",
+        "tags": [
+          "calendar"
+        ],
+        "description": "Answers the live link if one exists, and 404 if none has been made yet. Unlike POST /calendar-feeds it never makes one. Same access rules as POST /calendar-feeds.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "crew",
+                "person",
+                "department"
+              ]
+            },
+            "in": "query",
+            "name": "scope",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "in": "query",
+            "name": "scopeId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "type": "string",
+                      "enum": [
+                        "crew",
+                        "person",
+                        "department"
+                      ]
+                    },
+                    "scopeId": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "The crew, person or department"
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "The secret https link to the .ics file; anyone with it can read these bookings"
+                    },
+                    "webcalUrl": {
+                      "type": "string",
+                      "description": "The same link as webcal://, which opens the calendar app"
+                    },
+                    "createdBy": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "lastUsedAt": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "When a calendar app last read it (to the hour)"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "scope",
+                    "scopeId",
+                    "name",
+                    "url",
+                    "webcalUrl",
+                    "createdBy",
+                    "createdAt",
+                    "lastUsedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "404": {
             "description": "RFC 9457 problem details",
             "content": {
               "application/json": {

@@ -17,14 +17,27 @@ const emit = defineEmits<{ close: [] }>();
 const feed = ref<Feed | null>(null);
 const error = ref('');
 const busy = ref(false);
+const loaded = ref(false);
 
+// Opening only looks for the link; one is made when the person asks for it, so a glance never creates a secret URL.
 async function load() {
   error.value = '';
   try {
-    feed.value = (await api.post('/calendar-feeds', { body: { scope: props.scope, scopeId: props.scopeId } })).data;
-  } catch (err) { error.value = describeError(err); }
+    feed.value = (await api.get('/calendar-feeds/current', { query: { scope: props.scope, scopeId: props.scopeId } })).data;
+  } catch (err) {
+    if ((err as { status?: number }).status !== 404) error.value = describeError(err);
+    feed.value = null;
+  } finally { loaded.value = true; }
 }
 onMounted(load);
+
+async function create() {
+  busy.value = true;
+  error.value = '';
+  try {
+    feed.value = (await api.post('/calendar-feeds', { body: { scope: props.scope, scopeId: props.scopeId } })).data;
+  } catch (err) { error.value = describeError(err); } finally { busy.value = false; }
+}
 
 async function copy() {
   if (feed.value && await copyText(feed.value.url)) toast('Calendar link copied');
@@ -49,8 +62,8 @@ async function turnOff() {
   busy.value = true;
   try {
     await api.delete('/calendar-feeds/{id}', { path: { id: feed.value.id } });
+    feed.value = null;
     toast('Calendar link turned off');
-    emit('close');
   } catch (err) { error.value = describeError(err); } finally { busy.value = false; }
 }
 </script>
@@ -72,6 +85,7 @@ async function turnOff() {
             <li><strong>Phone or Mac:</strong> Open in calendar app.</li>
             <li><strong>Google Calendar:</strong> Other calendars, +, From URL, then paste the link.</li>
             <li><strong>Outlook:</strong> Add calendar, Subscribe from web, then paste the link.</li>
+            <li><strong>Address:</strong> The link starts with the address you are using now. If your calendar cannot reach that address, ask your admin to set the site's public address (FIELDLINE_PUBLIC_URL).</li>
           </ul>
         </details>
         <menu class="actions">
@@ -88,8 +102,15 @@ async function turnOff() {
           </menu>
         </details>
       </template>
-      <p v-else-if="!error" class="loading muted small">Getting the link…</p>
-      <menu v-if="!feed" class="actions"><button type="button" @click="emit('close')">Close</button></menu>
+      <p v-else-if="!loaded" class="loading muted small">Looking for the link…</p>
+      <template v-else-if="!error">
+        <p class="empty">No calendar link yet.</p>
+        <menu class="actions">
+          <button type="button" @click="emit('close')">Close</button>
+          <button type="button" class="primary" :disabled="busy" @click="create">Create link</button>
+        </menu>
+      </template>
+      <menu v-if="!feed && error" class="actions"><button type="button" @click="emit('close')">Close</button></menu>
     </div>
   </AppDialog>
 </template>
@@ -102,5 +123,7 @@ async function turnOff() {
 .calendar-link details > p, .calendar-link details > menu { margin-top: 8px; }
 .calendar-link ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; }
 .calendar-link menu { margin-top: 0; }
+.button-link { display: inline-flex; align-items: center; justify-content: center; }
+@media (max-width: 900px) { .button-link { min-height: 44px; } }
 .actions.start { justify-content: flex-start; }
 </style>

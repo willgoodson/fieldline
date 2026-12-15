@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The mapping of one integration: its settings and, per message type, what each message does. Edits a draft; the
 // parent saves it and shows the server's problems, which appear next to the fields they are about.
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import ExprField from './ExprField.vue';
 import MessageTypeEditor from './MessageTypeEditor.vue';
 import { toMapping, type MappingConfig, type MessageCfg, type OpSpec } from './mapping';
@@ -29,15 +29,27 @@ function syncSettings() {
 const badSetting = (r: { value: string }) => /^\s*[[{]/.test(r.value) && typeof fromText(r.value) === 'string';
 
 const justAdded = ref(-1);
+const root = ref<HTMLElement | null>(null);
+/** Brings a message type that was just added into view and puts the cursor in its type box. */
+async function reveal(i: number) {
+  justAdded.value = i;
+  await nextTick();
+  const el = root.value?.querySelectorAll<HTMLDetailsElement>('.msg-type')[i];
+  if (!el) return;
+  el.open = true;
+  const input = el.querySelector<HTMLInputElement>('.msg-type-body input');
+  input?.focus();
+  el.scrollIntoView({ block: 'start' });
+}
 function addType() {
   draft.value.messages.push({ type: '', description: '', fields: [], let: [], steps: [], result: {} });
-  justAdded.value = draft.value.messages.length - 1;
+  void reveal(draft.value.messages.length - 1);
 }
 function duplicate(i: number) {
   const copy = JSON.parse(JSON.stringify(draft.value.messages[i]!)) as MessageCfg;
   copy.type = `${copy.type}.copy`;
   draft.value.messages.splice(i + 1, 0, copy);
-  justAdded.value = i + 1;
+  void reveal(i + 1);
 }
 
 // The envelope is left out of the config until one of its paths is set.
@@ -66,14 +78,14 @@ function applyJson() {
 </script>
 
 <template>
-  <div class="mapping">
+  <div ref="root" class="mapping">
     <section class="card-block">
       <h3>Settings</h3>
       <p class="muted small">Named values the steps read as <code>settings.name</code>, such as which job type each order type creates. Text, a number, or JSON such as <code>{"install": "drop_install"}</code>.</p>
       <div v-for="(r, i) in settingRows" :key="i" class="expr-row">
         <input v-model="r.name" class="expr-name" type="text" spellcheck="false" placeholder="name" :aria-label="`Name of setting ${i + 1}`" @change="syncSettings">
         <input v-model="r.value" class="expr" type="text" spellcheck="false" :aria-label="`Value of ${r.name || `setting ${i + 1}`}`" @change="syncSettings">
-        <button type="button" class="small" :aria-label="`Remove setting ${r.name}`" @click="settingRows.splice(i, 1); syncSettings()">Remove</button>
+        <button type="button" class="small" :aria-label="`Remove setting ${r.name || i + 1}`" @click="settingRows.splice(i, 1); syncSettings()">Remove</button>
         <span v-if="badSetting(r)" class="error small expr-row-error">This looks like JSON but does not parse, so it is kept as text.</span>
       </div>
       <button type="button" class="small" @click="settingRows.push({ name: '', value: '' })">Add setting</button>

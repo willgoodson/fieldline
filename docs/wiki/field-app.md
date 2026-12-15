@@ -49,12 +49,12 @@ A finished stop moves under **Done** with a ✓. Other stops have no button on t
 
 ## Follow the Next step card
 
-The **Next step** card on the job shows the one next thing to do. Tap its button. A bar below it shows how far along you are: green parts are done and the blue part is now. The caption says, for example, **Step 2 of 5 · then Checklist**. The number of steps is worked out once from what the job has (booking, safety form, checklist, photos and forms, workflow steps), so it stays the same and only moves forward. When there is nothing left for you, the bar is hidden.
+The **Next step** card on the job shows the one next thing to do. Tap its button. A bar below it shows how far along you are: green parts are done and the blue part is now. The caption says, for example, **Step 2 of 5 · then Checklist**. The number of steps is worked out from what the job has (booking, safety form, checklist, photos and forms, workflow steps), so it stays the same. A step turns green only when its work is really done: the booking has moved on, the safety form is submitted, the checklist is ticked, nothing is missing, or the workflow step is taken. So after **Check in at site** you are at **Step 3 of 4** until the safety form is in. Workflow steps only the office can take are not counted. The job's subtitle shows **You are on your way** or **You are on site** next to the stage, because the stage is the office's and does not change when you check in. When there is nothing left for you, the bar is hidden.
 
 The order is:
 
 1. **On my way**, then **Check in at site**.
-2. The safety form, if the job needs one.
+2. The safety form, if the job needs one. Once you are on site, the card asks for it even when no workflow step is waiting on it.
 3. The checklist.
 4. Photos and forms the next step needs.
 5. The workflow step, such as **Start install** or **Submit for QA**.
@@ -123,7 +123,7 @@ With no signal the entry waits on the phone. It shows in the list with **Waiting
 
 Statuses are submitted, approved and rejected. A rejected entry shows the reviewer's note. Select **Fix entry…** to correct it and send it back. **Edit entry…** and **Delete entry…** work until approved.
 
-The **T&M** tab lists all your entries. Its filter has **Needs attention or waiting**, **Rejected (fix these)**, **Approved (will be paid)** and **Everything**. A red count marks rejected entries.
+The **T&M** tab lists all your entries, including ones saved with no signal, which show first with **Waiting for signal**. Its filter has **Needs attention or waiting**, **Rejected (fix these)**, **Approved (will be paid)** and **Everything**. A red count marks rejected entries.
 
 ## See the day on a map
 
@@ -141,7 +141,7 @@ An **URGENT** banner stays on screen until you open or dismiss it.
 
 ## Add your bookings to your phone's calendar
 
-Open **Upcoming** and select **Subscribe in your calendar**. Select **Open in calendar app**, or **Copy link** and paste it into your calendar app. Your bookings then show beside the rest of your day. The calendar is read only: change bookings in Fieldline, not in the calendar. It needs signal to get the link.
+Open **Upcoming** and select **Subscribe in your calendar**. Opening the dialog never makes a link. If there is none, it says **No calendar link yet**; select **Create link**. Then select **Open in calendar app**, or **Copy link** and paste it into your calendar app. If you turn a link off, the dialog shows **No calendar link yet** again. The link starts with the address you are using; if your calendar can't reach it, ask your admin to set the site's public address (`FIELDLINE_PUBLIC_URL`). Your bookings then show beside the rest of your day. The calendar is read only: change bookings in Fieldline, not in the calendar. It needs signal to get the link.
 
 ## Work offline
 

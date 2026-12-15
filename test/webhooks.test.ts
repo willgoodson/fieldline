@@ -81,7 +81,7 @@ describe('webhooks', () => {
     const flakyHits = () => received.filter((r) => r.path === '/flaky').length;
     expect(flakyHits()).toBe(2); // maxAttempts
     let d = (await admin.req('GET', `/webhooks/${sub.id}/deliveries`)).json().items[0];
-    expect(d).toMatchObject({ status: 'dead', attempts: 2, lastStatusCode: 500, lastError: 'HTTP 500' });
+    expect(d).toMatchObject({ status: 'dead', attempts: 2, lastStatusCode: 500, lastError: expect.stringMatching(/^HTTP 500 Internal Server Error/) });
 
     failing = false;
     const requeued = await admin.req('POST', `/webhooks/${sub.id}/redeliver`, { allDead: true });

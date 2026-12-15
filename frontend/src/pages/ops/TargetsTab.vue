@@ -80,6 +80,15 @@ async function remove(t: Target) {
   } catch (err) { toast(describeError(err), 'err'); }
 }
 
+/** What the new target does now: deliver for the workflows naming it, or how to start using it. */
+function secretIntro(key: string): string {
+  const uses = usage.value.get(key)?.length ?? 0;
+  const now = uses
+    ? `${uses === 1 ? 'A published workflow names' : `${uses} published workflow steps name`} "${key}", so ${uses === 1 ? 'its sends' : 'their sends'} now deliver here.`
+    : `No published workflow names "${key}" yet. To use it, add a Send or Notify step with the target "${key}" to a workflow in the Workflows editor and publish it.`;
+  return `${now} The receiver verifies each delivery with this secret (Standard Webhooks).`;
+}
+
 function saved(out: Answer<'/action-targets/{key}', 'put'>) {
   dialog.value = null;
   if (out.secret && !out.target.url.startsWith('mailto:')) secret.value = { name: out.target.name, key: out.target.key, secret: out.secret };
@@ -104,36 +113,38 @@ function saved(out: Answer<'/action-targets/{key}', 'put'>) {
           </li>
         </ul>
       </div>
-      <table v-if="targets.length" class="grid targets">
-        <thead><tr><th>Target</th><th>Delivers to</th><th>Named by</th><th /></tr></thead>
+      <div v-if="targets.length" class="table-wrap">
+      <table class="grid targets stack-table">
+        <thead><tr><th>Target</th><th>Delivers to</th><th>Named by</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
         <tbody>
           <tr v-for="t in targets" :key="t.key">
             <td><strong>{{ t.name }}</strong><div><code>{{ t.key }}</code></div><span v-if="!t.active" class="pill off">paused</span></td>
-            <td>
+            <td data-label="Delivers to">
               <code class="url">{{ t.url }}</code>
               <div class="muted small">{{ transformName(t) }}</div>
-              <div class="small test-result" :class="results[t.key]?.cls">{{ results[t.key]?.text }}</div>
+              <div class="small test-result" :class="results[t.key]?.cls" role="status">{{ results[t.key]?.text }}</div>
               <details v-if="results[t.key]?.payload" class="small"><summary>What was sent</summary><pre class="json">{{ pretty(results[t.key]?.payload ?? '') }}</pre></details>
             </td>
-            <td class="small">
+            <td class="small" data-label="Named by">
               <ul v-if="usage.get(t.key)?.length" class="uses"><li v-for="u in usesText(usage.get(t.key) ?? [])" :key="u">{{ u }}</li></ul>
               <span v-else class="muted">No published workflow names this key</span>
             </td>
             <td class="row-actions">
-              <button type="button" class="small" @click="dialog = { target: t }">Edit target…</button>
-              <button type="button" class="small" @click="togglePause(t)">{{ t.active ? 'Pause target' : 'Resume target' }}</button>
-              <button v-if="canTest" type="button" class="small" :disabled="results[t.key]?.busy" @click="test(t)">Send test event</button>
-              <button type="button" class="small danger" @click="remove(t)">Delete target…</button>
+              <button type="button" class="small" :aria-label="`Edit target ${t.name}`" @click="dialog = { target: t }">Edit target…</button>
+              <button type="button" class="small" :aria-label="`${t.active ? 'Pause' : 'Resume'} target ${t.name}`" @click="togglePause(t)">{{ t.active ? 'Pause target' : 'Resume target' }}</button>
+              <button v-if="canTest" type="button" class="small" :aria-label="`Send a test event to ${t.name}`" :disabled="results[t.key]?.busy" @click="test(t)">Send test event</button>
+              <button type="button" class="small danger" :aria-label="`Delete target ${t.name}`" @click="remove(t)">Delete target…</button>
             </td>
           </tr>
         </tbody>
       </table>
+      </div>
       <p v-else-if="loaded" class="empty">No targets yet. Add one, or set up a key a workflow already uses.</p>
     </div>
-    <TargetDialog v-if="dialog" :target="dialog.target" :transforms="transforms" :presets="presets" @cancel="dialog = null" @saved="saved" />
+    <TargetDialog v-if="dialog" :target="dialog.target" :transforms="transforms" :presets="presets" :taken="targets.map((x) => x.key)" @cancel="dialog = null" @saved="saved" />
     <SecretDialog
       v-if="secret" :title="`${secret.name} is set up`"
-      :intro="`Workflows naming &quot;${secret.key}&quot; now deliver here. The receiver verifies each delivery with this secret (Standard Webhooks).`"
+      :intro="secretIntro(secret.key)"
       :items="[{ label: 'Signing secret', value: secret.secret, copyLabel: 'Copy secret' }]" @done="secret = null"
     />
   </section>

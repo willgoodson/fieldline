@@ -1,11 +1,11 @@
 <script setup lang="ts">
 // Add or edit an outbound webhook subscription. A new one answers with its signing secret (shown once by the parent).
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, reactive, ref, useId, watch } from 'vue';
 import { api, type Answer } from '@/shared/api';
 import AppDialog from '@/shared/components/AppDialog.vue';
-import { describeError } from '@/shared/problem';
 import { parseConfig } from './config';
 import EventPicker from './EventPicker.vue';
+import { apiErrors, checkDestination, fieldAttrs, useErrors, type Errors } from './formErrors';
 import { parseEventTypes, readEventTypes } from './eventTypes';
 import PayloadPreview from './PayloadPreview.vue';
 import PresetPicker, { type Preset } from './PresetPicker.vue';
@@ -24,8 +24,10 @@ const form = reactive({
   transform: sub?.transform ?? '',
   config: sub?.transform ? JSON.stringify(sub.transformConfig ?? {}, null, 2) : '',
 });
-const error = ref('');
+const uid = useId();
 const busy = ref(false);
+const formEl = ref<HTMLFormElement | null>(null);
+const { errors, state, set, focusFirst, recheck } = useErrors();
 const preset = ref<Preset | null>(null);
 
 // A preset fills the form; the URL is the receiver's own, so only its shape is hinted.
@@ -52,8 +54,22 @@ watch(() => form.transform, (key) => {
   if (t && !form.events.trim()) form.events = t.eventTypes.join(', ');
 });
 
+function check(): Errors {
+  let events = '';
+  try { if (!parseEventTypes(form.events).length) events = 'Pick at least one event type, or type job.* for every job event.'; } catch (err) { events = (err as Error).message.replace(/^Event types: /, ''); }
+  let config = '';
+  try { if (form.transform) parseConfig(form.config, 'The config'); } catch (err) { config = `${(err as Error).message}.`; }
+  return {
+    name: form.name.trim() ? '' : 'Enter a name people will recognise, such as Billing system.',
+    url: checkDestination(form.url),
+    eventTypes: events,
+    transformConfig: config,
+  };
+}
+
 async function save() {
-  error.value = '';
+  set(check());
+  if (focusFirst(formEl.value)) return;
   busy.value = true;
   try {
     const body = {
@@ -63,7 +79,6 @@ async function save() {
       transform: form.transform || null,
       transformConfig: form.transform ? parseConfig(form.config, 'Transform config') : {},
     };
-    if (!body.eventTypes.length) throw new Error('Event types: pick at least one.');
     if (sub) {
       await api.patch('/webhooks/{id}', { path: { id: sub.id }, body });
       emit('saved', null);
@@ -71,7 +86,9 @@ async function save() {
       emit('saved', (await api.post('/webhooks', { body })).data);
     }
   } catch (err) {
-    error.value = describeError(err);
+    const out = apiErrors(err, { '/name': 'Name', '/url': 'URL', '/eventTypes': 'Event types', '/transformConfig': 'Config' });
+    set(out.fields, out.other);
+    focusFirst(formEl.value);
   } finally {
     busy.value = false;
   }
@@ -80,19 +97,28 @@ async function save() {
 
 <template>
   <AppDialog class="ops-dialog wide" open :title="sub ? `Edit ${sub.name}` : 'Add webhook subscription'" @close="emit('cancel')">
-    <form class="ops-form" @submit.prevent="save">
+    <form ref="formEl" class="ops-form" novalidate @submit.prevent="save" @focusout="recheck(($event.target as HTMLInputElement).name, check())">
       <p v-if="!sub" class="muted small">Fieldline will POST matching events to this URL, signed with a secret shown once after saving.</p>
       <PresetPicker v-if="!sub" :presets="presets" @pick="usePreset" />
-      <label>Name <input v-model="form.name" name="name" required placeholder="e.g. Billing system"></label>
-      <label>URL, or mailto: addresses for email <input v-model="form.url" name="url" type="url" required :placeholder="preset?.urlHint ?? 'https://receiver.example.com/hooks/fieldline'" aria-describedby="url-hint"></label>
-      <p v-if="preset" id="url-hint" class="muted small transform-desc">{{ urlWarning || preset.description }}</p>
-      <EventPicker v-model="form.events" />
+      <label>Name
+        <input v-model="form.name" v-bind="fieldAttrs(errors, uid, 'name')" autocomplete="off" placeholder="e.g. Billing system">
+        <span v-if="errors.name" :id="`${uid}-name-err`" class="field-error">{{ errors.name }}</span>
+      </label>
+      <label>URL, or mailto: addresses for email
+        <input
+          v-model="form.url" v-bind="fieldAttrs(errors, uid, 'url', !!preset)" type="url" inputmode="url" spellcheck="false" autocomplete="off"
+          :placeholder="preset?.urlHint ?? 'https://receiver.example.com/hooks/fieldline'"
+        >
+        <span v-if="errors.url" :id="`${uid}-url-err`" class="field-error">{{ errors.url }}</span>
+        <span v-else-if="preset" :id="`${uid}-url-hint`" class="field-hint">{{ urlWarning || preset.description }}</span>
+      </label>
+      <EventPicker v-model="form.events" :error="errors.eventTypes" :uid="uid" />
       <TransformFields
-        v-model:transform="form.transform" v-model:config="form.config" :transforms="transforms" acts-on
+        v-model:transform="form.transform" v-model:config="form.config" :transforms="transforms" acts-on :error="errors.transformConfig" :uid="uid"
         none-label="None: send each event as a CloudEvent" none-text="Receivers get the event as a CloudEvent (JSON), the same shape as GET /events."
       />
       <PayloadPreview :build="previewBody" />
-      <p class="error" role="alert">{{ error }}</p>
+      <p class="error-summary" role="alert">{{ state.summary }}</p>
       <menu class="actions">
         <button type="button" @click="emit('cancel')">Cancel</button>
         <button type="submit" class="primary" :disabled="busy">{{ sub ? 'Save changes' : 'Add subscription' }}</button>

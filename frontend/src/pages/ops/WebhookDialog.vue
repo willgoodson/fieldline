@@ -6,6 +6,8 @@ import AppDialog from '@/shared/components/AppDialog.vue';
 import { parseConfig } from './config';
 import EventPicker from './EventPicker.vue';
 import { apiErrors, checkDestination, fieldAttrs, useErrors, type Errors } from './formErrors';
+import CredentialsFields from './CredentialsFields.vue';
+import { applyPreset, authBody, authPreview, checkCredentials, credentialHeaderError, fromSaved, useCredentials } from './credentials';
 import { parseEventTypes, readEventTypes } from './eventTypes';
 import PayloadPreview from './PayloadPreview.vue';
 import PresetPicker, { type Preset } from './PresetPicker.vue';
@@ -29,14 +31,19 @@ const busy = ref(false);
 const formEl = ref<HTMLFormElement | null>(null);
 const { errors, state, set, focusFirst, recheck } = useErrors();
 const preset = ref<Preset | null>(null);
+const cred = useCredentials();
+fromSaved(cred, sub?.auth ?? null);
+const saved = sub?.auth ?? null;
 
 // A preset fills the form; the URL is the receiver's own, so only its shape is hinted.
 function usePreset(p: Preset) {
   preset.value = p;
   if (!form.name.trim()) form.name = p.name;
   if (!form.events.trim()) form.events = p.eventTypes.join(', ');
+  if (p.url && !form.url.trim()) form.url = p.url;
   form.transform = p.transform;
   form.config = JSON.stringify(p.transformConfig, null, 2);
+  applyPreset(cred, p.credentials);
 }
 const urlWarning = computed(() => {
   const p = preset.value;
@@ -46,6 +53,7 @@ const urlWarning = computed(() => {
 const previewBody = () => ({
   url: form.url.trim(), eventTypes: readEventTypes(form.events).filter((t) => t), transform: form.transform || null,
   transformConfig: form.transform ? parseConfig(form.config, 'Transform config') : {},
+  auth: authPreview(cred, saved, form.url),
 });
 
 // A transform names the events it acts on: start from those when nothing is picked yet.
@@ -58,12 +66,13 @@ function check(): Errors {
   let events = '';
   try { if (!parseEventTypes(form.events).length) events = 'Pick at least one event type, or type job.* for every job event.'; } catch (err) { events = (err as Error).message.replace(/^Event types: /, ''); }
   let config = '';
-  try { if (form.transform) parseConfig(form.config, 'The config'); } catch (err) { config = `${(err as Error).message}.`; }
+  try { if (form.transform) config = credentialHeaderError(parseConfig(form.config, 'The config')); } catch (err) { config = `${(err as Error).message}.`; }
   return {
     name: form.name.trim() ? '' : 'Enter a name people will recognise, such as Billing system.',
     url: checkDestination(form.url),
     eventTypes: events,
     transformConfig: config,
+    ...checkCredentials(cred, saved, preset.value?.credentials ?? null, form.url),
   };
 }
 
@@ -78,6 +87,7 @@ async function save() {
       eventTypes: parseEventTypes(form.events),
       transform: form.transform || null,
       transformConfig: form.transform ? parseConfig(form.config, 'Transform config') : {},
+      auth: authBody(cred, saved, form.url),
     };
     if (sub) {
       await api.patch('/webhooks/{id}', { path: { id: sub.id }, body });
@@ -112,6 +122,7 @@ async function save() {
         <span v-if="errors.url" :id="`${uid}-url-err`" class="field-error">{{ errors.url }}</span>
         <span v-else-if="preset" :id="`${uid}-url-hint`" class="field-hint">{{ urlWarning || preset.description }}</span>
       </label>
+      <CredentialsFields :state="cred" :saved="saved" :need="preset?.credentials ?? null" :errors="errors" :uid="uid" :url="form.url" />
       <EventPicker v-model="form.events" :error="errors.eventTypes" :uid="uid" />
       <TransformFields
         v-model:transform="form.transform" v-model:config="form.config" :transforms="transforms" acts-on :error="errors.transformConfig" :uid="uid"

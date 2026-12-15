@@ -3070,6 +3070,19 @@ export interface paths {
                                 targetKey: null | string;
                                 /** Format: date-time */
                                 createdAt: string;
+                                /** @description Saved credentials, write-only: only that they are set, their type and header, and at most the last 4 characters. Null when there are none. */
+                                auth: null | {
+                                    /** @enum {string} */
+                                    type: "bearer" | "basic" | "header" | "secret";
+                                    /** @description The header the credential is sent in (null for secret) */
+                                    name: null | string;
+                                    /** @description The word before the value: Bearer, Basic, GenieKey… */
+                                    prefix: null | string;
+                                    /** @description The secret's last 4 characters, for recognising it; null when it is shorter than 12 characters */
+                                    last4: null | string;
+                                    /** @description basic: the same for the user name */
+                                    usernameLast4: null | string;
+                                };
                             }[];
                         };
                     };
@@ -3133,8 +3146,29 @@ export interface paths {
                         /** @description Exact event types or prefixes, e.g. ["job.*", "task.completed"]; ["*"] for everything */
                         eventTypes: string[];
                         transform?: null | string;
+                        /** @description template.v1: body (any JSON; for format form an object of fields, for format text one text), format (json, form or text; default json), headers (extra non-secret headers; Authorization belongs in auth), subject and text (email), baseUrl */
                         transformConfig?: {
                             [key: string]: unknown;
+                        };
+                        /** @description Secret credentials for the receiver's API, stored encrypted and never returned. Leave out to keep the saved ones, null to remove them, or give a new object to replace them. Not for mailto: destinations. */
+                        auth?: null | {
+                            /**
+                             * @description bearer: Authorization: Bearer <token>. basic: HTTP Basic with username and password. header: <name>: [<prefix> ]<value>, e.g. Authorization: GenieKey <key> or X-Api-Key: <key>. secret: no header; the template reads the value as {{ secret }} (e.g. PagerDuty's routing_key).
+                             * @enum {string}
+                             */
+                            type: "bearer" | "basic" | "header" | "secret";
+                            /** @description bearer */
+                            token?: string;
+                            /** @description basic */
+                            username?: string;
+                            /** @description basic */
+                            password?: string;
+                            /** @description header: the header name */
+                            name?: string;
+                            /** @description header: an optional word before the value, such as GenieKey or Token */
+                            prefix?: string;
+                            /** @description header and secret */
+                            value?: string;
                         };
                     };
                 };
@@ -3161,6 +3195,19 @@ export interface paths {
                             /** Format: date-time */
                             createdAt: string;
                             secret: string;
+                            /** @description Saved credentials, write-only: only that they are set, their type and header, and at most the last 4 characters. Null when there are none. */
+                            auth: null | {
+                                /** @enum {string} */
+                                type: "bearer" | "basic" | "header" | "secret";
+                                /** @description The header the credential is sent in (null for secret) */
+                                name: null | string;
+                                /** @description The word before the value: Bearer, Basic, GenieKey… */
+                                prefix: null | string;
+                                /** @description The secret's last 4 characters, for recognising it; null when it is shorter than 12 characters */
+                                last4: null | string;
+                                /** @description basic: the same for the user name */
+                                usernameLast4: null | string;
+                            };
                         };
                     };
                 };
@@ -3376,8 +3423,29 @@ export interface paths {
                         eventTypes?: string[];
                         active?: boolean;
                         transform?: null | string;
+                        /** @description template.v1: body (any JSON; for format form an object of fields, for format text one text), format (json, form or text; default json), headers (extra non-secret headers; Authorization belongs in auth), subject and text (email), baseUrl */
                         transformConfig?: {
                             [key: string]: unknown;
+                        };
+                        /** @description Secret credentials for the receiver's API, stored encrypted and never returned. Leave out to keep the saved ones, null to remove them, or give a new object to replace them. Not for mailto: destinations. */
+                        auth?: null | {
+                            /**
+                             * @description bearer: Authorization: Bearer <token>. basic: HTTP Basic with username and password. header: <name>: [<prefix> ]<value>, e.g. Authorization: GenieKey <key> or X-Api-Key: <key>. secret: no header; the template reads the value as {{ secret }} (e.g. PagerDuty's routing_key).
+                             * @enum {string}
+                             */
+                            type: "bearer" | "basic" | "header" | "secret";
+                            /** @description bearer */
+                            token?: string;
+                            /** @description basic */
+                            username?: string;
+                            /** @description basic */
+                            password?: string;
+                            /** @description header: the header name */
+                            name?: string;
+                            /** @description header: an optional word before the value, such as GenieKey or Token */
+                            prefix?: string;
+                            /** @description header and secret */
+                            value?: string;
                         };
                     };
                 };
@@ -3403,6 +3471,19 @@ export interface paths {
                             targetKey: null | string;
                             /** Format: date-time */
                             createdAt: string;
+                            /** @description Saved credentials, write-only: only that they are set, their type and header, and at most the last 4 characters. Null when there are none. */
+                            auth: null | {
+                                /** @enum {string} */
+                                type: "bearer" | "basic" | "header" | "secret";
+                                /** @description The header the credential is sent in (null for secret) */
+                                name: null | string;
+                                /** @description The word before the value: Bearer, Basic, GenieKey… */
+                                prefix: null | string;
+                                /** @description The secret's last 4 characters, for recognising it; null when it is shorter than 12 characters */
+                                last4: null | string;
+                                /** @description basic: the same for the user name */
+                                usernameLast4: null | string;
+                            };
                         };
                     };
                 };
@@ -15095,6 +15176,19 @@ export interface paths {
                                 /** @description Its deliveries are at /webhooks/{subscriptionId}/deliveries */
                                 subscriptionId: string;
                                 createdAt: string;
+                                /** @description Saved credentials, write-only: only that they are set, their type and header, and at most the last 4 characters. Null when there are none. */
+                                auth: null | {
+                                    /** @enum {string} */
+                                    type: "bearer" | "basic" | "header" | "secret";
+                                    /** @description The header the credential is sent in (null for secret) */
+                                    name: null | string;
+                                    /** @description The word before the value: Bearer, Basic, GenieKey… */
+                                    prefix: null | string;
+                                    /** @description The secret's last 4 characters, for recognising it; null when it is shorter than 12 characters */
+                                    last4: null | string;
+                                    /** @description basic: the same for the user name */
+                                    usernameLast4: null | string;
+                                };
                             }[];
                         };
                     };
@@ -15173,10 +15267,31 @@ export interface paths {
                         /** @description An http(s) URL, or mailto: with one or more comma-separated addresses to deliver by email (see /email/settings; transform template.v1 or none) */
                         url: string;
                         transform?: null | string;
+                        /** @description template.v1: body (any JSON; for format form an object of fields, for format text one text), format (json, form or text; default json), headers (extra non-secret headers; Authorization belongs in auth), subject and text (email), baseUrl */
                         transformConfig?: {
                             [key: string]: unknown;
                         };
                         active?: boolean;
+                        /** @description Secret credentials for the receiver's API, stored encrypted and never returned. Leave out to keep the saved ones, null to remove them, or give a new object to replace them. Not for mailto: destinations. */
+                        auth?: null | {
+                            /**
+                             * @description bearer: Authorization: Bearer <token>. basic: HTTP Basic with username and password. header: <name>: [<prefix> ]<value>, e.g. Authorization: GenieKey <key> or X-Api-Key: <key>. secret: no header; the template reads the value as {{ secret }} (e.g. PagerDuty's routing_key).
+                             * @enum {string}
+                             */
+                            type: "bearer" | "basic" | "header" | "secret";
+                            /** @description bearer */
+                            token?: string;
+                            /** @description basic */
+                            username?: string;
+                            /** @description basic */
+                            password?: string;
+                            /** @description header: the header name */
+                            name?: string;
+                            /** @description header: an optional word before the value, such as GenieKey or Token */
+                            prefix?: string;
+                            /** @description header and secret */
+                            value?: string;
+                        };
                     };
                 };
             };
@@ -15200,6 +15315,19 @@ export interface paths {
                                 /** @description Its deliveries are at /webhooks/{subscriptionId}/deliveries */
                                 subscriptionId: string;
                                 createdAt: string;
+                                /** @description Saved credentials, write-only: only that they are set, their type and header, and at most the last 4 characters. Null when there are none. */
+                                auth: null | {
+                                    /** @enum {string} */
+                                    type: "bearer" | "basic" | "header" | "secret";
+                                    /** @description The header the credential is sent in (null for secret) */
+                                    name: null | string;
+                                    /** @description The word before the value: Bearer, Basic, GenieKey… */
+                                    prefix: null | string;
+                                    /** @description The secret's last 4 characters, for recognising it; null when it is shorter than 12 characters */
+                                    last4: null | string;
+                                    /** @description basic: the same for the user name */
+                                    usernameLast4: null | string;
+                                };
                             };
                             secret: null | string;
                         };
@@ -15224,6 +15352,19 @@ export interface paths {
                                 /** @description Its deliveries are at /webhooks/{subscriptionId}/deliveries */
                                 subscriptionId: string;
                                 createdAt: string;
+                                /** @description Saved credentials, write-only: only that they are set, their type and header, and at most the last 4 characters. Null when there are none. */
+                                auth: null | {
+                                    /** @enum {string} */
+                                    type: "bearer" | "basic" | "header" | "secret";
+                                    /** @description The header the credential is sent in (null for secret) */
+                                    name: null | string;
+                                    /** @description The word before the value: Bearer, Basic, GenieKey… */
+                                    prefix: null | string;
+                                    /** @description The secret's last 4 characters, for recognising it; null when it is shorter than 12 characters */
+                                    last4: null | string;
+                                    /** @description basic: the same for the user name */
+                                    usernameLast4: null | string;
+                                };
                             };
                             secret: null | string;
                         };
@@ -17665,8 +17806,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Ready-made templates for chat rooms, automation tools and email
-         * @description Presets are data: a URL hint and a `template.v1` config. Start a webhook subscription or an action target from one, then edit the template freely. Needs webhooks:manage or admin:config.
+         * Ready-made templates for chat, alerting, SMS and push, email, automation tools and APIs
+         * @description Presets are data: a URL (or a hint), the credential the receiver needs, and a `template.v1` config. Start a webhook subscription or an action target from one, then edit the template freely. Nothing stores which preset was used. Needs webhooks:manage or admin:config.
          */
         get: {
             parameters: {
@@ -17688,10 +17829,10 @@ export interface paths {
                                 key: string;
                                 name: string;
                                 /**
-                                 * @description chat: a chat room incoming webhook; automation: a workflow tool; email: a mailto: target
+                                 * @description chat: a chat room incoming webhook; alerting: paging and on-call tools; messaging: SMS and push; email: a mailto: target; automation: workflow tools; developer: generic JSON and REST APIs
                                  * @enum {string}
                                  */
-                                category: "chat" | "automation" | "email";
+                                category: "chat" | "alerting" | "messaging" | "email" | "automation" | "developer";
                                 description: string;
                                 /** @description An example URL, shown as the placeholder */
                                 urlHint: string;
@@ -17703,6 +17844,25 @@ export interface paths {
                                 transform: string;
                                 transformConfig: {
                                     [key: string]: unknown;
+                                };
+                                /** @description The receiver's address when it is the same for everyone ("" when each user has their own) */
+                                url: string;
+                                /** @description The credential (auth) the receiver needs; null when none */
+                                credentials: null | {
+                                    /** @enum {string} */
+                                    type: "bearer" | "basic" | "header" | "secret";
+                                    /** @description false: optional (only some receivers need it) */
+                                    required: boolean;
+                                    /** @description header: the header name */
+                                    name: string;
+                                    /** @description header: the word before the value */
+                                    prefix: string;
+                                    /** @description What the secret value is called, such as API key */
+                                    label: string;
+                                    /** @description basic: what the user name is called, such as Account SID */
+                                    usernameLabel: string;
+                                    /** @description Where to find it */
+                                    help: string;
                                 };
                             }[];
                         };
@@ -17785,6 +17945,17 @@ export interface paths {
                         transformConfig?: {
                             [key: string]: unknown;
                         };
+                        /** @description The credential's shape (as the auth of a subscription shows it), to preview its header masked. Secret values are not needed and never shown. */
+                        auth?: null | ({
+                            /** @enum {string} */
+                            type: "bearer" | "basic" | "header" | "secret";
+                            name?: null | string;
+                            prefix?: null | string;
+                            last4?: null | string;
+                            usernameLast4?: null | string;
+                        } & {
+                            [key: string]: unknown;
+                        });
                     };
                 };
             };

@@ -128,14 +128,18 @@ async function replayAllFailed() {
               <td class="when">{{ fmtDateTime(m.receivedAt) }}</td>
               <td data-label="Type"><code>{{ m.type ?? '—' }}</code></td>
               <td data-label="About" :class="{ blank: !m.jobNumber && !m.reference }">
-                <a v-if="m.jobId && m.jobNumber" :href="`/workorders/#job=${encodeURIComponent(m.jobId)}`">{{ m.jobNumber }}</a>
-                <span v-if="m.reference && m.reference !== m.jobNumber">{{ m.jobNumber ? ' · ' : '' }}{{ m.reference }}</span>
-                <span v-if="!m.jobNumber && !m.reference" class="muted">—</span>
+                <span>
+                  <a v-if="m.jobId && m.jobNumber" :href="`/workorders/#job=${encodeURIComponent(m.jobId)}`">{{ m.jobNumber }}</a>
+                  <template v-if="m.reference && m.reference !== m.jobNumber">{{ m.jobNumber ? ' · ' : '' }}{{ m.reference }}</template>
+                  <template v-if="!m.jobNumber && !m.reference">—</template>
+                </span>
               </td>
               <td class="status"><span class="pill" :class="m.status">{{ m.status }}</span></td>
               <td data-label="Outcome" class="outcome" :class="m.status">
-                {{ summarize(m) }}
-                <span v-if="m.status === 'failed'" :id="`hint-${m.id}`" class="muted small block">{{ replayHint(m) }}</span>
+                <div>
+                  {{ summarize(m) }}
+                  <span v-if="m.status === 'failed'" :id="`hint-${m.id}`" class="muted small block">{{ replayHint(m) }}</span>
+                </div>
               </td>
               <td class="row-actions">
                 <button

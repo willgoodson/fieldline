@@ -76,13 +76,13 @@ async function save() {
 
 <template>
   <AppDialog class="ops-dialog wide" open :title="existing ? `Edit ${t?.name}` : t?.key ? `Set up ${t.key}` : 'Add action target'" @close="emit('cancel')">
-    <form ref="formEl" class="ops-form" novalidate @submit.prevent="save" @focusout="recheck(($event.target as HTMLInputElement).name, check())">
+    <form ref="formEl" class="ops-form" novalidate @submit.prevent="save" @focusout="recheck($event, check)">
       <PresetPicker v-if="!existing" :presets="presets" @pick="usePreset" />
       <div class="form-row">
         <label>Key (what workflows name)
           <input v-model="form.key" v-bind="fieldAttrs(errors, uid, 'key', !t?.key)" :readonly="!!t?.key" spellcheck="false" autocomplete="off" placeholder="billing">
           <span v-if="errors.key" :id="`${uid}-key-err`" class="field-error">{{ errors.key }}</span>
-          <span v-else-if="!t?.key" :id="`${uid}-key-hint`" class="field-hint">{{ KEY_RULE }} Workflow Send and Notify steps name it.</span>
+          <span v-else-if="!t?.key" :id="`${uid}-key-hint`" class="field-hint">{{ KEY_RULE }} Workflow "Send to…" and "Notify people" actions name it.</span>
         </label>
         <label>Name
           <input v-model="form.name" v-bind="fieldAttrs(errors, uid, 'name')" autocomplete="off" placeholder="e.g. Billing system">

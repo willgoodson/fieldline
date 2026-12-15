@@ -49,7 +49,6 @@ const tabs = computed(() => [
   { key: 'mapping', label: dirty.value ? 'Mapping (unsaved)' : 'Mapping' },
   { key: 'test', label: 'Test a message' },
 ]);
-const types = computed(() => draft.value.messages.map((m) => m.type).filter(Boolean));
 const inboundUrl = computed(() => location.origin + props.integ.inboundUrl);
 
 async function copyInbound() {
@@ -143,7 +142,7 @@ function testMessage(payload: unknown) {
     </div>
 
     <DryRunPanel
-      v-show="tab === 'test'" :integ-key="integ.key" :draft="dirty ? draft : null" :sample="sample" :types="types"
+      v-show="tab === 'test'" :integ-key="integ.key" :draft="dirty ? draft : null" :sample="sample" :messages="draft.messages"
       @problems="problems = $event"
     />
   </div>

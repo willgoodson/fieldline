@@ -2,6 +2,7 @@
 // GET /integrations/operations, so the editor and the server agree on what a step can say.
 import type { InjectionKey, Ref } from 'vue';
 import type { Answer } from '@/shared/api';
+import { cap } from '@/shared/format';
 
 export type OpSpec = Answer<'/integrations/operations', 'get'>['items'][number];
 export type OpField = OpSpec['fields'][number];
@@ -36,7 +37,7 @@ export function toMapping(raw: unknown): MappingConfig {
 export const PROBLEMS: InjectionKey<Ref<ConfigProblem[]>> = Symbol('mapping problems');
 
 export function problemsAt(all: ConfigProblem[], path: string): string[] {
-  return all.filter((p) => p.path === path).map((p) => p.message.replace(/^.*?: (?=[^:]*$)/, '').replace(/`/g, ''));
+  return all.filter((p) => p.path === path).map((p) => cap(p.message.replace(/^.*?: (?=[^:]*$)/, '').replace(/`/g, '')));
 }
 
 /** Plain names for step settings; unknown ones fall back to the key. */

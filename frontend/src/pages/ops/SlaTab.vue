@@ -76,15 +76,15 @@ const hrs = (h: number | null) => (h === null ? '—' : h < 1 ? `${Math.round(h 
       <p class="muted small">Open work whose stage SLA runs out in the window, most urgent first. Jobs on hold have their clock stopped and are listed last.</p>
       <div id="at-risk">
         <p v-if="atRisk && !atRisk.length" class="empty">Nothing is due in the next {{ hours }} hours.</p>
-        <table v-else-if="atRisk" class="grid">
-          <thead><tr><th>Job</th><th>Stage</th><th>Department</th><th>Priority</th><th>Due</th><th /></tr></thead>
+        <table v-else-if="atRisk" class="grid stack-table">
+          <thead><tr><th>Job</th><th>Stage</th><th>Department</th><th>Priority</th><th>Due</th><th>Status</th></tr></thead>
           <tbody>
             <tr v-for="i in atRisk" :key="i.jobId">
               <td><a :href="`/board/?job=${encodeURIComponent(i.jobId)}`"><strong>{{ i.number }}</strong></a><div class="muted small">{{ i.title }}</div></td>
-              <td>{{ stageLabel(i.stage) }}<div class="muted small">since {{ fmtDateTime(i.inStageSince) }}</div></td>
-              <td>{{ i.department ? departmentName(i.department) : '—' }}</td>
-              <td>{{ priorityLabel(i.priority) }}</td>
-              <td>{{ fmtDateTime(i.slaDueAt) }}</td>
+              <td data-label="Stage">{{ stageLabel(i.stage) }}<div class="muted small">since {{ fmtDateTime(i.inStageSince) }}</div></td>
+              <td data-label="Department">{{ i.department ? departmentName(i.department) : '—' }}</td>
+              <td data-label="Priority">{{ priorityLabel(i.priority) }}</td>
+              <td data-label="Due">{{ fmtDateTime(i.slaDueAt) }}</td>
               <td class="num"><DueBadge :minutes-left="i.minutesLeft" :paused="i.paused" :open-hold-types="i.openHoldTypes" /></td>
             </tr>
           </tbody>
@@ -102,7 +102,7 @@ const hrs = (h: number | null) => (h === null ? '—' : h < 1 ? `${Math.round(h 
       <p class="muted small">Stage stints that ended in the period. Working time leaves out time on hold. Breach rate counts only stages that have an SLA.</p>
       <div id="sla-summary">
         <p v-if="summary && !summary.length" class="empty">No stage finished in this period.</p>
-        <table v-else-if="summary" class="grid">
+        <table v-else-if="summary" class="grid stack-table">
           <thead>
             <tr>
               <th>{{ GROUP_LABEL[groupBy] }}</th><th class="num">Stints</th><th class="num">Breached</th><th class="num">Breach rate</th>
@@ -111,16 +111,16 @@ const hrs = (h: number | null) => (h === null ? '—' : h < 1 ? `${Math.round(h 
           </thead>
           <tbody>
             <tr v-for="i in summary" :key="i.key">
-              <td>{{ groupLabel(i.key) }}</td>
-              <td class="num">{{ i.stints }}</td>
-              <td class="num">{{ i.withSla ? `${i.breached} of ${i.withSla}` : '—' }}</td>
-              <td class="num">
+              <td><strong>{{ groupLabel(i.key) }}</strong></td>
+              <td class="num" data-label="Stints">{{ i.stints }}</td>
+              <td class="num" data-label="Breached">{{ i.withSla ? `${i.breached} of ${i.withSla}` : '—' }}</td>
+              <td class="num" data-label="Breach rate">
                 <span v-if="i.breachRate === null" class="muted">no SLA</span>
                 <span v-else class="rate"><span class="bar"><span :style="{ width: `${Math.round(i.breachRate * 100)}%` }" /></span>{{ Math.round(i.breachRate * 100) }}%</span>
               </td>
-              <td class="num">{{ hrs(i.medianWorkingHours) }}</td>
-              <td class="num">{{ hrs(i.p90WorkingHours) }}</td>
-              <td class="num">{{ hrs(i.avgHoursOnHold) }}</td>
+              <td class="num" data-label="Median working time">{{ hrs(i.medianWorkingHours) }}</td>
+              <td class="num" data-label="90th percentile">{{ hrs(i.p90WorkingHours) }}</td>
+              <td class="num" data-label="Avg on hold">{{ hrs(i.avgHoursOnHold) }}</td>
             </tr>
           </tbody>
         </table>

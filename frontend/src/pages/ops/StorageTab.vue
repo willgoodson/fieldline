@@ -151,9 +151,9 @@ const limits = computed(() => [...(loaded.value?.limits ?? [])]);
       <details>
         <summary>Accepted photos and documents</summary>
         <p class="muted small">The server checks each file's content against its type, not only its name.</p>
-        <table class="grid">
+        <table class="grid stack-table">
           <thead><tr><th>Type</th><th class="num">Largest file</th></tr></thead>
-          <tbody><tr v-for="l in limits" :key="l.contentType"><td>{{ l.contentType }}</td><td class="num">{{ fmtBytes(l.maxBytes) }}</td></tr></tbody>
+          <tbody><tr v-for="l in limits" :key="l.contentType"><td>{{ l.contentType }}</td><td class="num" data-label="Largest file">{{ fmtBytes(l.maxBytes) }}</td></tr></tbody>
         </table>
       </details>
     </div>

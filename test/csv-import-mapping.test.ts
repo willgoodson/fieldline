@@ -59,7 +59,7 @@ describe('job import mapping', () => {
     expect(plan[2]!.error).toBe('No external ID: jobs are matched by their external ref.');
     expect(plan[3]!.error).toBe('Same external ref as row 2.');
     expect(plan[4]!.row).toBeNull();
-    expect(plan[4]!.error).toMatch(/Unknown job type "Splice".*Priority "urgent".*Latitude and longitude/);
+    expect(plan[4]!.error).toMatch(/Unknown job type "Splice".*Priority "urgent".*Latitude 91 must be between -90 and 90/);
   });
 
   it('takes the ref of the chosen system from an External refs column', () => {

@@ -85,7 +85,7 @@ function secretIntro(key: string): string {
   const uses = usage.value.get(key)?.length ?? 0;
   const now = uses
     ? `${uses === 1 ? 'A published workflow names' : `${uses} published workflow steps name`} "${key}", so ${uses === 1 ? 'its sends' : 'their sends'} now deliver here.`
-    : `No published workflow names "${key}" yet. To use it, add a Send or Notify step with the target "${key}" to a workflow in the Workflows editor and publish it.`;
+    : `No published workflow names "${key}" yet. To use it, open a workflow under Workflows, add a "Send to…" or "Notify people" action with the target "${key}", and publish it.`;
   return `${now} The receiver verifies each delivery with this secret (Standard Webhooks).`;
 }
 
@@ -100,7 +100,7 @@ function saved(out: Answer<'/action-targets/{key}', 'put'>) {
   <section data-panel="targets">
     <div id="targets">
       <div class="block-head">
-        <p class="muted small">Workflows name a target by key in their Send and Notify steps; set up here where each key delivers. Deliveries are signed and retried like webhooks.</p>
+        <p class="muted small">Workflows name a target by key in their "Send to…" and "Notify people" actions; set up here where each key delivers. Deliveries are signed and retried like webhooks.</p>
         <button type="button" class="primary" @click="dialog = { target: null }">Add target…</button>
       </div>
       <div v-if="missing.length" class="warn-block" role="alert">

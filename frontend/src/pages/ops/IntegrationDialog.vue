@@ -62,7 +62,7 @@ async function save() {
 
 <template>
   <AppDialog class="ops-dialog wide" open :title="integ ? `Rename ${integ.name}` : 'Add inbound integration'" @close="emit('cancel')">
-    <form ref="formEl" class="ops-form" novalidate @submit.prevent="save" @focusout="recheck(($event.target as HTMLInputElement).name, check())">
+    <form ref="formEl" class="ops-form" novalidate @submit.prevent="save" @focusout="recheck($event, check)">
       <p v-if="!integ" class="muted small">Another system posts signed messages here. Each message runs the steps you map for its type, through the integration's own service client, so every change is audited.</p>
       <fieldset v-if="!integ" class="adapter-list">
         <legend>Start from</legend>

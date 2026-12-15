@@ -97,7 +97,7 @@ async function save() {
 
 <template>
   <AppDialog class="ops-dialog wide" open :title="sub ? `Edit ${sub.name}` : 'Add webhook subscription'" @close="emit('cancel')">
-    <form ref="formEl" class="ops-form" novalidate @submit.prevent="save" @focusout="recheck(($event.target as HTMLInputElement).name, check())">
+    <form ref="formEl" class="ops-form" novalidate @submit.prevent="save" @focusout="recheck($event, check)">
       <p v-if="!sub" class="muted small">Fieldline will POST matching events to this URL, signed with a secret shown once after saving.</p>
       <PresetPicker v-if="!sub" :presets="presets" @pick="usePreset" />
       <label>Name

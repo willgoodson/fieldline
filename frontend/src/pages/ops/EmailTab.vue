@@ -122,7 +122,7 @@ async function remove() {
         The mail server Fieldline sends through. To email people, give a webhook subscription or an action target a
         <code>mailto:</code> address instead of a URL, or start from the Email template.
       </p>
-      <form v-if="loaded" id="email-form" ref="formEl" class="ops-form" novalidate @submit.prevent="save" @focusout="recheck(($event.target as HTMLInputElement).name, check())">
+      <form v-if="loaded" id="email-form" ref="formEl" class="ops-form" novalidate @submit.prevent="save" @focusout="recheck($event, check)">
         <div class="form-row">
           <label>SMTP server
             <input v-model="form.host" v-bind="fieldAttrs(errors, uid, 'host')" spellcheck="false" autocomplete="off" placeholder="smtp.example.com">
@@ -166,7 +166,7 @@ async function remove() {
       </form>
     </div>
     <div v-if="loaded?.configured" class="card-block">
-      <form ref="testEl" class="ops-form" novalidate @submit.prevent="test" @focusout="test$.recheck(($event.target as HTMLInputElement).name, checkTest())">
+      <form ref="testEl" class="ops-form" novalidate @submit.prevent="test" @focusout="test$.recheck($event, checkTest)">
         <label>Send a test email to
           <input v-model="testTo" v-bind="fieldAttrs(test$.errors, uid, 'testTo')" type="email" autocomplete="email" placeholder="you@example.com">
           <span v-if="test$.errors.testTo" :id="`${uid}-testTo-err`" class="field-error">{{ test$.errors.testTo }}</span>

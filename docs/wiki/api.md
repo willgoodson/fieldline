@@ -60,6 +60,13 @@ Use the ID from another system, such as a BSS order number. Use the form `system
 - Create or update a job: `PUT /jobs/by-external-ref/{system}/{externalId}`
 - Create or update many jobs: `POST /jobs/import` with up to 200 `rows` (each with `system` and `externalId`). Add `"dryRun": true` to see what would happen first. Each row gets its own result: `created`, `updated`, `unchanged` or `failed` with the reason.
 
+## Send work in (inbound integrations)
+
+Another system posts signed JSON to `POST /integrations/{key}/inbound`. The secret is `whsec_<base64>`; the signature
+is HMAC-SHA256 over `<webhook-id>.<webhook-timestamp>.<body>` with the base64-decoded key, sent as
+`webhook-signature: v1,<base64>`. See [Sign inbound messages](integrations.md#sign-inbound-messages) for the headers
+and a Node.js example.
+
 ## Receive webhooks
 
 Create a subscription under **Outbound webhooks** on the Operations page. See [Operations](operations.md#send-events-to-another-system).
@@ -73,6 +80,11 @@ Each delivery has three headers:
 | `webhook-signature` | Signature to check with the subscription secret (Standard Webhooks). |
 
 The body is a CloudEvent. Delivery is at least once, so de-duplicate on `webhook-id`. Deliveries can arrive out of order.
+
+The signature works the same way as for inbound messages: HMAC-SHA256 over `<webhook-id>.<webhook-timestamp>.<body>`
+with the base64-decoded part of the `whsec_` secret, sent as `v1,<base64>`. To check it, compute the same value and
+compare; also reject timestamps more than 5 minutes old. See [Sign inbound messages](integrations.md#sign-inbound-messages)
+for an example.
 
 ## Read the change feed
 

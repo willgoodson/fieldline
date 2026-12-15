@@ -343,18 +343,16 @@ func (c *compiler) message(path string, raw json.RawMessage) *cMessage {
 		}
 	}
 	if json.Unmarshal(m["type"], &cm.Type) != nil || strings.TrimSpace(cm.Type) == "" {
-		c.add(path+"/type", "give the message type: the type the sender puts in its messages")
 		cm.Type = ""
 	}
 	where := fmt.Sprintf("Message '%s'", cm.Type)
 	if cm.Type == "" {
 		// No type yet: name it by its place, the way the editor lists it.
-		n := strings.TrimPrefix(path, "/messages/")
-		if i, err := strconv.Atoi(n); err == nil {
+		where = "A message type"
+		if i, err := strconv.Atoi(strings.TrimPrefix(path, "/messages/")); err == nil {
 			where = fmt.Sprintf("Message type %d", i+1)
-		} else {
-			where = "A message type"
 		}
+		c.add(path+"/type", "%s: give the message type, the type the sender puts in its messages", where)
 	}
 	if d, ok := m["description"]; ok && json.Unmarshal(d, &cm.Description) != nil {
 		c.add(path+"/description", "%s: description must be text", where)

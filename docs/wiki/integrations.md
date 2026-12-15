@@ -16,7 +16,8 @@ You need the `integrations:manage` permission. Everything here is on `/ops/`, ta
    - **BSS / CRM service orders**: creates a job for each field-work order, updates and cancels it.
    - **811 one-call center**: links locate tickets to jobs, records each utility's answer, clears the locate hold.
    - **GIS network features**: keeps linked GIS features current and holds jobs whose feature is retired.
-3. Enter a **Name** and a **Key**. The key is part of the inbound URL.
+3. Enter a **Name**. The **Key** is filled in from the name (lowercase letters, digits, `-` and `_`, starting with a
+   letter); change it if you like. The key is part of the inbound URL and can't be changed later.
 4. Select **Add integration**.
 5. Copy the secret. It is shown once. Select **I have saved the secret**.
 6. Give the sender the inbound URL (**Copy inbound URL**) and the secret.
@@ -25,8 +26,8 @@ A template is only a starting point. Everything it sets up can be changed on the
 
 ## How a message is handled
 
-The sender posts JSON to `POST /integrations/{key}/inbound`, signed per [Standard Webhooks](api.md) with the
-integration's secret. A message looks like this:
+The sender posts JSON to `POST /integrations/{key}/inbound`, signed with the integration's secret (see
+[Sign inbound messages](#sign-inbound-messages)). A message looks like this:
 
 ```json
 { "type": "order.created", "data": { "orderId": "W-1", "orderType": "install", "address": { "line1": "12 Birch Rd" } } }
@@ -43,6 +44,53 @@ A message ends as **processed**, **ignored** or **failed**. A failed message is 
 cause and replay it. If the server itself has a problem, the sender gets a 5xx answer and should retry; nothing is
 logged.
 
+## Sign inbound messages
+
+Every message must be signed, following the [Standard Webhooks](https://www.standardwebhooks.com/) spec. A message
+with a missing or wrong signature is refused with `401` and is not logged.
+
+- **The secret** looks like `whsec_` followed by base64, for example `whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2La`. The key is
+  the part after `whsec_`, **base64-decoded**. Do not use the secret text itself as the key.
+- **The signed text** is `<webhook-id>.<webhook-timestamp>.<body>`: the message id, a dot, the timestamp, a dot, and
+  the exact bytes of the body you send.
+- **The signature** is HMAC-SHA256 of the signed text with the key, base64-encoded, with `v1,` in front.
+
+Send three headers with each message:
+
+| Header | Value |
+|---|---|
+| `webhook-id` | A unique id for this message, for example `msg_2KWPBgLlAfxdpx2AI54pPJ85f4W`. Send the same id when you retry; a message that was already processed or ignored is not run again. |
+| `webhook-timestamp` | When you sent it, in whole seconds since 1970 (Unix time). It must be within 5 minutes of the server's clock. |
+| `webhook-signature` | `v1,<base64 signature>`. Several signatures separated by spaces are allowed (useful while rotating a secret). |
+
+Also send `Content-Type: application/json`. An example in Node.js (18 or later):
+
+```js
+import crypto from 'node:crypto';
+
+const secret = process.env.FIELDLINE_SECRET;          // whsec_...
+const url = 'https://fieldline.example.com/integrations/crm/inbound';
+const body = JSON.stringify({ type: 'order.created', data: { orderId: 'W-1', orderType: 'install' } });
+
+const id = `msg_${crypto.randomUUID()}`;
+const timestamp = Math.floor(Date.now() / 1000).toString();
+const key = Buffer.from(secret.replace(/^whsec_/, ''), 'base64');
+const signature = crypto.createHmac('sha256', key).update(`${id}.${timestamp}.${body}`).digest('base64');
+
+const res = await fetch(url, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json', 'webhook-id': id, 'webhook-timestamp': timestamp, 'webhook-signature': `v1,${signature}` },
+  body,
+});
+console.log(res.status, await res.json());
+```
+
+Sign exactly the string you send: if you build the body again after signing (for example, with different spacing),
+the signature no longer matches. The answer is `200` with the logged message (or `duplicate: true` for a repeated
+id), `4xx` when the message failed (it is logged, so you can fix the cause and replay it), and `5xx` when the server
+had a problem (nothing is logged; retry later). The [Standard Webhooks libraries](https://github.com/standard-webhooks/standard-webhooks)
+for other languages sign the same way.
+
 ## The Mapping tab
 
 **Settings** are named values that the steps use, such as the name of the external system or which job type each
@@ -55,8 +103,10 @@ a value that starts with `{`, `[`, a digit, `true` or `false` is stored as JSON.
 - **Expected fields** are paths in `data` with a type (text, number, true or false, object, list or anything). Tick
   **Required** to fail messages that lack them.
 - **Named values** are worked out once per message and can be used by name in the steps, for example `jobType`.
-- **Steps** say what happens. Pick an operation in **Add step**. The main settings are shown; less common ones are
-  under **More options**. **Only when** limits a step to messages where an expression is true. **Save the outcome
+- **Steps** say what happens. Under the list of steps, choose an operation in **Choose an operation…** and select
+  **Add step**; the new step opens with the cursor in its first box. The main settings are shown; less common ones
+  are under **More options**. For **Find job**, the settings of the **Match by** choice are shown: **External system**
+  and **External id** for an external ref, **Job number** for a job number. **Only when** limits a step to messages where an expression is true. **Save the outcome
   as** gives the step's outcome a name that later steps and the result can use.
 - **Result** is what the message log shows for a processed message, for example `number: job.number`.
 
@@ -67,7 +117,7 @@ a value that starts with `{`, `[`, a digit, `true` or `false` is stored as JSON.
 control.
 
 Select **Save mapping** to save. The mapping is checked first. If anything is wrong, nothing is saved, the problems are
-listed at the top, and each one is also shown next to the field it is about. **Discard changes** goes back to the saved
+listed at the top, each one is also shown next to the field it is about, and the cursor moves to the first of them. **Discard changes** goes back to the saved
 mapping.
 
 ## Operations
@@ -126,18 +176,25 @@ The **Test a message** tab runs a sample message through the mapping without cha
 checks workflow guards, so the answer matches what would really happen, but it creates, changes and sends nothing, and
 logs nothing. Unsaved changes on the Mapping tab are tested, so you can try a change before you save it.
 
-Paste a message and select **Test message**. You see whether it would be processed, ignored or fail, each step with
-what it would do (or why it would be skipped or refused), the named values, and the result.
+The sample starts as a message of the first type, with each expected field filled with a placeholder of its type
+(`"text"`, `1`, `true`, `{}`, `[]`). Pick another type under **Sample of** and select **Fill in a sample**, then put
+real values in. Select **Test message**. You see whether it would be processed, ignored or fail, each step with what
+it would do in plain words (job types, departments and stages by name), or why it would be skipped or refused, the
+named values, and the result.
 
 In the message log, **Test this message…** copies a received message into the test tab.
 
 ## Message log and replay
 
-The **Messages** tab lists what was received, newest first. **Show** filters by status. Select a row to see the
-message, the result and any error. The error names the step that failed.
+The **Messages** tab lists what was received, newest first: when, the type, what it is **About** (the job it touched,
+and the external id or job number the mapping reads from it), the status and the outcome. **Show** filters by status.
+Select **View** on a row to see why a message failed, in words and with the step number, and the sender's message
+id. **Details** holds the raw JSON of the error, the result and the message as received. On a phone each message is a
+card.
 
-After you fix the cause (the mapping, the job or the workflow), select **Replay message** to run a failed message
-again, or **Replay all failed…** for all of them. Replays use the current mapping.
+A failed message fails the same way again until something changes: replaying runs the same mapping on the same data.
+The log says so under the error. After you fix the cause (the mapping, the job or the workflow), select **Replay** to
+run a failed message again, or **Replay all failed…** for all of them. Replays use the current mapping.
 
 ## Other actions
 
@@ -155,7 +212,7 @@ All need `integrations:manage`. See `openapi/openapi.json` for the shapes.
 | `GET /integrations/operations` | The operations, their settings and the expected-field types |
 | `PUT /integrations/{key}` | Create or change an integration. Send `adapter: "generic"` and the mapping as `config`. A template key as `adapter` starts from that template. An invalid mapping answers 422 `invalid_config` with `details.problems`, each with a JSON `path` and a `message`. |
 | `POST /integrations/{key}/dry-run` | Test `message` against the saved mapping, or against `config` when given. Works before the integration exists when `config` is given. |
-| `GET /integrations/{key}/messages` | The message log |
+| `GET /integrations/{key}/messages` | The message log. Each message has `jobNumber` (the job it touched) and `reference` (the external id or job number the current mapping reads from it), or null. |
 | `POST /integrations/{key}/messages/{id}/replay` | Run a failed message again |
 | `POST /integrations/{key}/inbound` | Where the sender posts (signed) |
 

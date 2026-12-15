@@ -98,8 +98,10 @@ table.grid.targets td .url, .sub-card .url { word-break: break-all; }
   .stack-table tbody { display: grid; gap: var(--space-2); }
   .stack-table tr { display: grid; gap: var(--space-1); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
   table.grid.stack-table td { display: block; padding: 0; border: 0; text-align: left; min-width: 0; overflow-wrap: anywhere; }
-  table.grid.stack-table td[data-label] { display: grid; grid-template-columns: minmax(88px, 38%) minmax(0, 1fr); gap: var(--space-2); align-items: baseline; }
-  .stack-table td[data-label]::before { content: attr(data-label); color: var(--muted); font-size: var(--text-sm); }
+  /* The label spans the left column; the cell's own pieces (text, links, notes) stack in the right one. */
+  table.grid.stack-table td[data-label] { display: grid; grid-template-columns: minmax(88px, 38%) minmax(0, 1fr); column-gap: var(--space-2); row-gap: 0; align-items: baseline; }
+  .stack-table td[data-label]::before { content: attr(data-label); color: var(--muted); font-size: var(--text-sm); grid-column: 1; grid-row: 1 / span 6; }
+  .stack-table td[data-label] > * { grid-column: 2; }
   .stack-table td:empty, .stack-table td.blank { display: none; }
   table.grid.stack-table .row-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); text-align: left; }
   table.grid.stack-table .row-actions button { margin: 0; min-height: var(--tap-min); }
@@ -126,3 +128,7 @@ dialog.ops-dialog :where(form, fieldset, label, .form-row, pre, .copy-row) { min
 .test-box p { margin: 0; overflow-wrap: anywhere; }
 .sub-actions .sub-delete { margin-left: auto; }
 .dead-list .outcome { overflow-wrap: anywhere; }
+/* Fields side by side keep their own height when one shows an error; one column on a phone. */
+.ops-form .form-row { align-items: start; }
+.ops-form label { align-content: start; }
+@media (max-width: 600px) { .ops-form .form-row { grid-template-columns: minmax(0, 1fr); } }

@@ -64,10 +64,21 @@ export function useErrors() {
     (el ?? form.querySelector<HTMLElement>('[aria-invalid="true"]'))?.focus();
     return !!el;
   }
-  /** Re-checks one field when it is left, once it has been changed or already shows an error. */
-  function recheck(name: string, all: Errors) {
-    if (all[name]) errors[name] = all[name]!;
-    else delete errors[name];
+  /**
+   * Re-checks the field that was just left (a form's focusout). Fixing a field clears its error at once; a new error
+   * waits a moment and is skipped when focus went to a button, so the text appearing under the field never moves a
+   * button out from under a click (Save, Cancel).
+   */
+  function recheck(e: FocusEvent, check: () => Errors) {
+    const name = (e.target as HTMLElement | null)?.getAttribute?.('name');
+    if (!name) return;
+    if (!check()[name]) { delete errors[name]; return; }
+    if ((e.relatedTarget as HTMLElement | null)?.closest?.('button, menu')) return;
+    setTimeout(() => {
+      const msg = check()[name];
+      if (msg) errors[name] = msg;
+      else delete errors[name];
+    }, 200);
   }
   return { errors, state, set, focusFirst, recheck };
 }

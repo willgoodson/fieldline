@@ -159,13 +159,25 @@ A webhook subscription pushes events to a URL.
 2. Select **Add subscription…**.
 3. Optional: in **Start from a template**, pick a chat room (Slack, Microsoft Teams, Google Chat, Discord) or an automation tool (generic JSON, Zapier, Make, n8n). This fills in the name, suggested event types and a payload template. The URL box shows what the receiver's URL looks like.
 4. Enter a **Name** and a **URL**.
-5. In **Event types**, enter types separated by commas, such as `job.*, task.completed`. Or open **Pick from the list**. `*` matches everything.
+5. In **Event types**, enter types separated by commas, such as `job.*, task.completed`. Or open **Pick from the list**: events are grouped by what they are about (job, task, hold…), each with a plain name and its type, and **Filter** narrows the list (try `hold` or `completed`). Each group's **all** box picks the whole prefix, such as `job.*`. `*` matches everything.
 6. Under **Payload**, keep the CloudEvent default, or pick a transform. Transform config is JSON.
 7. Optional: select **Preview payload** to see what would be sent for the newest matching event. Nothing is sent.
 8. Select **Add subscription**.
 9. Copy the signing secret. It is shown once.
 
-On a subscription: **Send test event**, **Edit subscription…**, **Pause subscription**, **Resume subscription**, **Delete subscription…** and **Retry dead deliveries**. The card shows delivery health. After a test, **What was sent** shows the body.
+On a subscription: **Send test event**, **Edit subscription…**, **Pause subscription**, **Resume subscription**, **Delete subscription…** and **Retry dead deliveries**. The card shows delivery health. A test's outcome appears under the buttons, with **What was sent** for the body.
+
+A failed delivery says why, in words, both after a test and in the list of dead deliveries:
+
+| You see | What it means |
+|---|---|
+| `HTTP 500 Internal Server Error: …` | The receiver answered with an error status. The start of its answer follows. |
+| `Connection refused by host:port` | Nothing is listening there: a wrong port, or the receiver is down. |
+| `DNS lookup failed: the host name … does not exist` | The host name is misspelt or not public. |
+| `Timed out: no answer from host within 10 s` | The receiver was too slow, or a firewall drops the traffic. |
+| `TLS error: …` | The receiver's certificate is not trusted (self-signed, expired, wrong name), or the URL says https for a plain http server. |
+
+The dialogs check what you type before saving and show what to fix under each field.
 
 Deliveries are signed with Standard Webhooks headers and retried. Receivers should de-duplicate on `webhook-id`. See [API](api.md#receive-webhooks).
 
@@ -176,10 +188,10 @@ Workflows name a target by key in their **Send to…** and **Notify people** act
 1. Open **Action targets**.
 2. Select **Add target…**.
 3. Optional: pick a chat room or automation tool in **Start from a template**.
-4. Enter the **Key** that workflows use, a **Name** and the **URL**.
+4. Enter the **Key** that workflows use (lowercase letters, digits, `-` and `_`, starting with a letter, such as `billing`), a **Name** and the **URL**.
 5. Pick a **Payload** transform if the receiver needs one. **Preview payload** shows a workflow notification rendered with it.
 6. Select **Add target**.
-7. Copy the signing secret.
+7. Copy the signing secret. The dialog also says whether a published workflow already names the key; if none does, add a **Send to…** or **Notify people** step with that target in the workflow editor and publish it.
 
 If a published workflow uses a key with no target, a warning lists it. Select **Set up target…** beside it. Until a target exists, those sends are only recorded in the job's history.
 
@@ -190,7 +202,7 @@ On a target: **Edit target…**, **Pause target**, **Resume target**, **Send tes
 Fieldline sends plain-text email through an SMTP server you set up once. Email uses the same subscriptions, targets, retries and delivery history as webhooks.
 
 1. Open **Email**.
-2. Enter the **SMTP server**, **Port** and **Encryption** (STARTTLS on 587 or TLS on 465 for most providers), the **User name** and **Password** if the server needs them, and the **Send from** address.
+2. Enter the **SMTP server**, **Port** (1 to 65535) and **Encryption** (STARTTLS on 587 or TLS on 465 for most providers), the **User name** and **Password** if the server needs them, and the **Send from** address.
 3. Select **Save settings**. The password is stored encrypted, like file storage credentials, and is never shown again.
 4. Enter your address under **Send a test email to** and select **Send test email**.
 

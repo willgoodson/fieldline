@@ -19,6 +19,7 @@ New here? Start with [Getting started](getting-started.md). It takes you from in
 ## Developers
 
 - [API](api.md): service clients, tokens, retries and concurrency, webhooks, the change feed.
+- [Integrations roadmap](integrations-roadmap.md): proposed integrations (SMS, accounting and ERP, OIDC sign-in, map layers), not built yet.
 
 ## Reference
 

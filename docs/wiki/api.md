@@ -1,20 +1,30 @@
 # API
 
-Everything the pages do goes through the REST API. Another system can use it the same way.
+Every page in Fieldline uses the REST API. Other systems use the same API, with the same permissions and audit trail.
+
+- Base URL: the server address, for example `http://127.0.0.1:57000`.
+- Full reference: the API browser at `/docs/`, built from `/openapi.json`. The browser lists every endpoint with its parameters, bodies and answers. It doesn't send requests for you.
+- Errors are problem documents (`application/problem+json`) with a `code` field.
 
 ## Create a service client
 
-A service client is an account for another system.
+A service client is an account for another system. Run this where the server's `.env` is available:
 
 ```bash
 npm run client:create -- --name "Billing" --role service --scopes jobs:read,events:read
 ```
 
-Options: `--name` (required), `--role`, `--scopes`, `--org`, `--departments`. The default role is `admin`.
+| Option | Meaning |
+|---|---|
+| `--name` | Required. The client's name. |
+| `--role` | One of the roles in [People and crews](people-and-crews.md). Default: `admin`. |
+| `--scopes` | Comma-separated permissions. Default: all of them for `admin`, `jobs:read` otherwise. |
+| `--org` | Contractor company ID. |
+| `--departments` | Comma-separated departments the client may act on. |
 
-The command prints the client ID and secret. The secret is shown once. Run it where the server's `.env` is available.
+The command prints the client ID and secret. **The secret is shown once.** Store it at once.
 
-You can also add a person with the **Service (integration)** role on `/people/`. See [People and crews](people-and-crews.md).
+You can also add a person with the **Service (integration)** role on `/people/`.
 
 ## Get a token
 
@@ -24,37 +34,50 @@ Send a POST to `/oauth/token` with JSON:
 { "grant_type": "client_credentials", "client_id": "...", "client_secret": "..." }
 ```
 
-HTTP Basic with the ID and secret also works. The answer holds an `access_token`. Send it as `Authorization: Bearer <token>`. Tokens last 1 hour by default (`FIELDLINE_TOKEN_TTL_SECONDS`). Request a new one when it expires.
+HTTP Basic authentication with the ID and secret also works.
+
+The answer has an `access_token`. Send it on every request:
+
+```http
+Authorization: Bearer <token>
+```
+
+Tokens last 1 hour by default (`FIELDLINE_TOKEN_TTL_SECONDS`). Request a new one when it expires.
 
 Sign-in attempts are rate limited per IP address.
 
-## Use the API browser
+## Send requests safely
 
-Open `/docs/`. It lists every endpoint from `/openapi.json`. Use the filter box to find one. Each endpoint shows its parameters, bodies and answers. It is a reference. It doesn't send requests for you.
+- **Retries.** Send an `Idempotency-Key` header on every POST. A repeated key returns the first answer and doesn't repeat the change. Keys are kept for 24 hours. Reusing a key for a different request is refused with `422 idempotency_key_reused`.
+- **Concurrent edits.** A `PATCH` needs an `If-Match` header with the ETag from a `GET` of the same job. The ETag is the job's `version`. Without it, the server answers `428`. If someone else changed the job since, the server refuses the change.
+- **Lists.** Lists use cursor paging. Pass the `cursor` from one page to get the next.
 
-## Know the rules
+## Find and update jobs by an outside ID
 
-- Send an `Idempotency-Key` header on POST requests so a retry doesn't repeat the change.
-- Send `If-Match` with a job's version when changing it. A stale version is refused.
-- Find a job by an outside ID with `GET /jobs?externalRef=bss:SO-88231`. Create or update one with `PUT /jobs/by-external-ref/{system}/{externalId}`.
-- Lists use cursor paging.
-- Errors are problem documents with a `code`.
+Use the ID from another system, such as a BSS order number. Use the form `system:externalId`.
+
+- Find a job: `GET /jobs?externalRef=bss:SO-88231`
+- Create or update a job: `PUT /jobs/by-external-ref/{system}/{externalId}`
 
 ## Receive webhooks
 
-Create a subscription under **Outbound webhooks**. See [Operations](operations.md). Each delivery has three headers:
+Create a subscription under **Outbound webhooks** on the Operations page. See [Operations](operations.md#send-events-to-another-system).
 
-- `webhook-id`
-- `webhook-timestamp`
-- `webhook-signature`
+Each delivery has three headers:
 
-Verify the signature with the subscription secret (Standard Webhooks). The body is a CloudEvent. Delivery is at least once, so de-duplicate on `webhook-id`.
+| Header | Use |
+|---|---|
+| `webhook-id` | Unique ID of the message. Use it to skip duplicates. |
+| `webhook-timestamp` | When the message was sent. |
+| `webhook-signature` | Signature to check with the subscription secret (Standard Webhooks). |
+
+The body is a CloudEvent. Delivery is at least once, so de-duplicate on `webhook-id`. Deliveries can arrive out of order.
 
 ## Read the change feed
 
-Use the feed to catch up after a missed webhook or to rebuild state. It needs `events:read`.
+The change feed lists every event in the order it was saved. Use it to catch up after a missed webhook or to rebuild state. It needs the `events:read` scope.
 
 1. `GET /events/head` returns the latest `sequence`.
-2. `GET /events?after=<cursor>&limit=1000` returns events and a `nextCursor`.
-3. Use `types=job.*,task.*` to filter. Use `jobId` for one job.
-4. Save `nextCursor` and use it as `after` next time.
+2. `GET /events?after=<cursor>&limit=1000` returns `events` and a `nextCursor`. Start with `after=0`. `limit` defaults to 100 and can be at most 1000.
+3. Filter with `types=job.*,task.*`, or with `jobId` for one job.
+4. Save `nextCursor` and send it as `after` next time.

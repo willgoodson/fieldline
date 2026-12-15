@@ -3,6 +3,13 @@
 The project used to be called Field JMS. Everything now says Fieldline. Existing data is kept; this note lists what
 changed and the one-time steps for an existing local install.
 
+## Checklist
+
+1. Receivers that check the webhook or export `source` must accept `/fieldline` (was `/field-jms`).
+2. Rename the `JMS_*` variables in `.env` to `FIELDLINE_*`. The old names still work and log a warning.
+3. Local install only: replace the old containers and, optionally, rename the database user and databases. See [Local database and containers](#local-database-and-containers-one-time-optional).
+4. Browsers: nothing to do. Saved settings and queued field work move on first load.
+
 ## Breaking changes
 
 - **CloudEvents `source`** of webhook deliveries and `GET /events` exports changed from `/field-jms` to `/fieldline`.

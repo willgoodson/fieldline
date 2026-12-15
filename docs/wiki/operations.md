@@ -1,30 +1,117 @@
 # Operations
 
-Page: `/ops/`. Each tab needs a permission. A tab you lack is hidden.
+The Operations page is at `/ops/`. Each tab needs a permission, and a tab you lack is hidden. Contractors can't use this page.
 
-| Tab | Permission |
+| Tab | Permission | Use it to |
+|---|---|---|
+| **SLA** | `reports:read` | See jobs at risk and stage performance |
+| **Inbound integrations** | `integrations:manage` | Receive signed messages from other systems |
+| **Outbound webhooks** | `webhooks:manage` | Send events to other systems |
+| **Action targets** | `admin:config` | Say where workflow send and notify steps deliver |
+| **File storage** | `admin:config` | Choose where photos and documents are kept |
+
+**Refresh** (top right) reloads the open tab.
+
+## Server commands
+
+Run these from the repository folder. Each reads `.env`.
+
+| Command | What it does |
 |---|---|
-| **SLA** | `reports:read` |
-| **Inbound integrations** | `integrations:manage` |
-| **Outbound webhooks** | `webhooks:manage` |
-| **Action targets** | `admin:config` |
-| **File storage** | `admin:config` |
+| `npm run db:up` | Starts PostgreSQL and the dev file store (podman-compose). |
+| `npm run db:down` | Stops them. Data is kept in volumes. |
+| `npm run go:build` | Builds the web pages and `bin/fieldline`. Rebuild after code changes. |
+| `npm run serve` | Applies migrations, then runs the server. |
+| `npm run db:migrate` | Applies pending migrations without starting the server. |
+| `npm run db:seed` | Loads the fiber starter set from the command line. Add `-- --upgrade-workflows` to publish changed seeded workflows as new versions. |
+| `npm run client:create -- --name NAME` | Creates a service client. See [API](api.md#create-a-service-client). |
 
-**Refresh** reloads the open tab. Contractors can't use this page.
+## Settings
+
+Settings come from the environment (`.env`). Set them before the first start.
+
+| Setting | Default | Purpose |
+|---|---|---|
+| `DATABASE_URL` | (required) | PostgreSQL connection string. |
+| `FIELDLINE_TOKEN_SECRET` | (required) | Signs access tokens. Use at least 32 random characters outside local development. It also derives the key that encrypts file storage credentials, so changing it signs everyone out and makes saved storage credentials unreadable. |
+| `FIELDLINE_HOST` | `127.0.0.1` | Address to listen on. |
+| `FIELDLINE_PORT` | `57000` | Port to listen on. Must be between 57000 and 57500. |
+| `FIELDLINE_TOKEN_TTL_SECONDS` | `3600` | Lifetime of an access token. |
+| `FIELDLINE_REFRESH_TTL_DAYS` | `30` | How long a signed-in device stays signed in. Each refresh extends it. |
+| `FIELDLINE_RUN_WORKERS` | `true` | Set to `false` to run the API only. Without workers, nothing in this process delivers webhooks, relays events or sends SLA alerts. |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` or `silent`. Logs are JSON lines on standard output. |
+| `FIELDLINE_STORAGE` | `local`, or `s3` if `S3_ENDPOINT` and `S3_BUCKET` are set | File storage back-end on the first start. Later changes are made in **File storage**. |
+| `FIELDLINE_FILES_DIR` | `./data/files` | Folder for local file storage. |
+| `FIELDLINE_PUBLIC_URL` | (empty) | Makes upload and download links absolute. |
+| `FIELDLINE_GEOCODE_COUNTRY` | `US` | Country for address lookup. See [Address lookup](#address-lookup). |
+
+The `S3_*` and `FTP_*` settings set up file storage on the first start. See `.env.example` for the full list.
+
+Older `JMS_*` names still work and log a warning. See [Upgrading](../upgrading.md).
+
+## Health checks
+
+| Endpoint | Answers |
+|---|---|
+| `GET /health` | `200` with `{"status":"ok"}` while the process runs. |
+| `GET /ready` | `200` when the database answers. `503` otherwise. |
+
+Use `/ready` for load balancer checks. Use `/health` to check that the process is up.
+
+## Background work
+
+When `FIELDLINE_RUN_WORKERS` is `true` (the default), the server process also runs:
+
+- the outbox relay, which queues each new event for every matching webhook subscription and action target
+- webhook delivery, with retries
+- SLA breach checks, every 30 seconds
+- cleanup every 10 minutes: idempotency keys and uploads started but never finished, after 24 hours
+
+Failed webhook deliveries are retried in the background. Deliveries that run out of retries are "dead". **Retry dead deliveries** on a subscription sends them again.
+
+## Address lookup
+
+The **Create job** dialog suggests addresses as you type. Suggestions come from the server, which asks public services on the dispatcher's behalf. The browser never contacts them directly.
+
+| Endpoint | Used for | Needs |
+|---|---|---|
+| `GET /geocode?q=…&lat=…&lon=…` | Address suggestions. Text must be at least 3 characters. `lat` and `lon` rank results near the map. | `jobs:write` |
+| `GET /geocode/reverse?lat=…&lon=…` | The address nearest a point, for a pin dropped on the map. Returns `item: null` when nothing is near. | `jobs:write` |
+
+The services used:
+
+| Service | Host | Used for | Rate limit |
+|---|---|---|---|
+| US Census Geocoder | `geocoding.geo.census.gov` | Exact house-number matches. Only for US searches that start with a house number. | 5 requests/s |
+| Photon (OpenStreetMap) | `photon.komoot.io` | Matches partial text. | 5 requests/s |
+| Nominatim (OpenStreetMap) | `nominatim.openstreetmap.org` | Address at a point (reverse lookup). | 1 request/s |
+
+What to know before you rely on it:
+
+- **Outbound internet access is required.** The server must reach the three hosts over HTTPS. If it can't, the dialog shows fewer or no suggestions. The lookup doesn't show an error.
+- **The text is sent to these services.** Typed addresses leave your network. Tell your users if that matters to you.
+- **The public services have usage policies.** Check them before you run a busy install. The server identifies itself as `Fieldline/0.1 (self-hosted field job management)` and sends no contact address. For heavy use, run your own geocoder and point the code at it.
+- **Rate limits are per server process.** Each process has its own limits in memory. Several processes send the public services the sum of their requests.
+- **Waiting is capped.** If a source's next free slot is more than 2 seconds away, the server skips that source for the request. Each upstream call has a 5-second timeout.
+- **Results are cached.** Successful answers are kept in memory for 24 hours, up to 1000 entries. Failed lookups are not cached. The cache is cleared on restart.
+- **Country filter.** Results outside `FIELDLINE_GEOCODE_COUNTRY` are dropped. Census lookups run only when the country is `US`.
 
 ## Watch SLAs
 
-The **SLA** tab updates every minute.
+The **SLA** tab re-reads itself every 60 seconds while the page is visible.
 
 **Due soon or overdue** lists open work whose stage SLA runs out in the window. Pick **Within** 2 h, 8 h, 24 h or 3 days. Most urgent is first. Jobs on hold have a stopped clock and are listed last. Select a job number to open it on the board.
 
-**Performance** summarizes finished stage stints. Pick **Last** 7, 30 or 90 days, and group **by** department, stage or job type. Columns are stints, breached, breach rate, median working time, 90th percentile and average on hold. Working time leaves out time on hold. Breach rate counts only stages that have an SLA.
+**Performance** summarizes finished stage stints. Pick **Last** 7, 30 or 90 days, and group **by** department, stage or job type. Columns are stints, breached, breach rate, median working time, 90th percentile and average on hold.
+
+- Working time leaves out time on hold.
+- Breach rate counts only stages that have an SLA.
 
 An SLA is set per stage, in hours. See [Workflows and forms](workflows-and-forms.md).
 
 ## Choose file storage
 
-The **File storage** tab sets where photos and documents are kept. Files stored earlier stay where they are and stay available after a switch.
+The **File storage** tab sets where new photos and documents are kept. Files saved earlier stay where they are and remain available after a switch.
 
 1. Open **File storage**.
 2. Under **Store new files in**, pick a back-end.
@@ -32,7 +119,7 @@ The **File storage** tab sets where photos and documents are kept. Files stored 
 4. Select **Test connection**.
 5. Select **Save changes**.
 
-**Test connection** writes, reads back and deletes a small file. Saving a different back-end runs the same test first. Credentials are stored encrypted and never shown again.
+**Test connection** writes, reads back and deletes a small file. Saving a different back-end runs the same test first. Credentials are stored encrypted and are never shown again.
 
 ### Local disk
 
@@ -40,17 +127,22 @@ The server keeps files in a folder. Set **Folder on the server**, for example `.
 
 ### S3-compatible
 
-For AWS S3, MinIO, SeaweedFS, Cloudflare R2 and similar. Phones and browsers upload to the bucket directly with short-lived links.
+For AWS S3, MinIO, SeaweedFS, Cloudflare R2 and similar. Phones and browsers upload straight to the bucket with short-lived links.
 
-Set **Endpoint**, **Bucket**, **Access key ID**, **Secret access key**, **Region** and **Link lifetime (seconds)**. Set **Public endpoint** only if browsers reach the bucket at a different address. Tick **Path-style addressing** for MinIO, SeaweedFS and most self-hosted servers.
-
-The bucket needs a CORS rule that allows PUT from the app's address.
+- Set **Endpoint**, **Bucket**, **Access key ID**, **Secret access key**, **Region** and **Link lifetime (seconds)**.
+- Set **Public endpoint** only if browsers reach the bucket at a different address.
+- Tick **Path-style addressing** for MinIO, SeaweedFS and most self-hosted servers.
+- The bucket needs a CORS rule that allows PUT from the app's address.
 
 ### FTP / FTPS
 
-The server streams every upload and download. Set **Host**, **Port**, **User**, **Password** and **Folder**. Pick **Encryption**: **None (plain FTP)**, **FTPS, explicit (AUTH TLS)** or **FTPS, implicit (TLS port)**. Tick **Accept a self-signed certificate** if needed.
+The server streams every upload and download.
 
-**Accepted photos and documents** lists each type and its size limit. The server checks the file's content, not only its name.
+- Set **Host**, **Port**, **User**, **Password** and **Folder**.
+- Pick **Encryption**: **None (plain FTP)**, **FTPS, explicit (AUTH TLS)** or **FTPS, implicit (TLS port)**.
+- Tick **Accept a self-signed certificate** only if your server needs it.
+
+**Accepted photos and documents** lists each type and its size limit. The server checks each file's content, not only its name.
 
 ## Receive work from another system
 
@@ -65,13 +157,13 @@ An inbound integration lets a system such as a BSS, 811 center or GIS send signe
 7. Copy the secret. It is shown once. Select **I have saved the secret**.
 8. Select **Copy inbound URL** and give the sender the URL and secret.
 
-The list shows each integration with counts for processed, ignored and failed messages in the last 24 hours. Select one to see its messages.
+The list shows each integration with counts of processed, ignored and failed messages in the last 24 hours. Select one to see its messages.
 
 - **Show** filters by **All messages**, **Failed**, **Processed** or **Ignored**.
 - Select a row to see the payload and the error.
-- **Replay message** retries one failed message. **Replay all failed…** retries all.
+- **Replay message** retries one failed message. **Replay all failed…** retries all of them. Replays are started by hand.
 
-Other buttons: **Edit integration…**, **Rotate secret…** (the old one stops at once), **Deactivate integration…**, **Activate integration** and **Delete integration…**. An integration that received a message can only be deactivated.
+Other buttons: **Edit integration…**, **Rotate secret…** (the old secret stops at once), **Deactivate integration…**, **Activate integration** and **Delete integration…**. An integration that has received a message can only be deactivated.
 
 ## Send events to another system
 
@@ -79,15 +171,15 @@ A webhook subscription pushes events to a URL.
 
 1. Open **Outbound webhooks**.
 2. Select **Add subscription…**.
-3. Enter a **Name** and **URL**.
-4. In **Event types**, type types separated by commas, such as `job.*, task.completed`. Or open **Pick from the list**. `*` matches everything.
+3. Enter a **Name** and a **URL**.
+4. In **Event types**, enter types separated by commas, such as `job.*, task.completed`. Or open **Pick from the list**. `*` matches everything.
 5. Under **Payload**, keep the CloudEvent default, or pick a transform. Transform config is JSON.
 6. Select **Add subscription**.
 7. Copy the signing secret. It is shown once.
 
 On a subscription: **Send test event**, **Edit subscription…**, **Pause subscription**, **Resume subscription**, **Delete subscription…** and **Retry dead deliveries**. The card shows delivery health.
 
-Deliveries are signed with Standard Webhooks headers and retried. Receivers should de-duplicate on `webhook-id`.
+Deliveries are signed with Standard Webhooks headers and retried. Receivers should de-duplicate on `webhook-id`. See [API](api.md#receive-webhooks).
 
 ## Set up action targets
 

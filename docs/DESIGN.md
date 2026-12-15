@@ -20,13 +20,13 @@ For using the app, see the [user guide](wiki/README.md).
 ## Stack
 
 - **Server**: Go, one binary (`cmd/fieldline`). It serves the API, the pages and the background workers.
-- **Frontend**: Vue 3 with TypeScript, built with Vite. Each folder in `frontend/` with an `index.html` is a page served at `/<name>/`: welcome, signin, board, workorders, portal, setup, admin, ops and docs.
+- **Frontend**: Vue 3 with TypeScript, built with Vite. Each folder in `frontend/` with an `index.html` is a page served at `/<name>/`: welcome, signin, board, workorders, portal, people, admin, ops and docs.
 - **Database**: PostgreSQL with PostGIS. Custom fields are JSONB, validated against the job type's JSON Schema. SQL migrations are in `migrations/`.
 - **API contract**: OpenAPI 3.1 in `openapi/openapi.json`. The server loads it to validate requests. It is served at `/openapi.json`, and the API browser is at `/docs/`.
 - **Files**: pluggable storage: local disk (default), S3-compatible or FTP/FTPS.
-- **Workers**: the outbox relay, webhook delivery, SLA breach detection and integration replay run in the server process. `FIELDLINE_RUN_WORKERS=false` turns them off.
-- **Maps**: Leaflet with OpenStreetMap tiles.
-- **Tests**: Vitest suites in `test/` drive the running API as black-box checks.
+- **Workers**: the outbox relay, webhook delivery, SLA breach detection and cleanup run in the server process. Integration replays are started by hand. `FIELDLINE_RUN_WORKERS=false` turns the workers off.
+- **Maps**: Leaflet with OpenStreetMap tiles. Address suggestions come from the server, which asks the US Census, Photon and Nominatim (see [Operations](wiki/operations.md#address-lookup)).
+- **Tests**: Vitest suites in `test/` start the built binary (`bin/fieldline`) and test its HTTP API as black-box checks. Run them with `npm test`.
 
 Ports for anything started locally or in tests must be in 57000 to 57500.
 
@@ -115,7 +115,7 @@ Rules:
 
 - **People**: sign in with a login name and password, a one-time sign-in code, or a client ID and secret. Passwords are scrypt hashes.
 - **Sessions**: a sign-in is a family of refresh tokens, one per device. Refreshing rotates the token. Reusing a replaced token revokes the family, except a retry within 30 seconds. Access tokens carry the session ID, so signing out, deactivation and secret resets cut off access at once.
-- **Sign-in codes**: 8 characters, one time, valid 24 hours, locked after 5 wrong tries. Code, password and refresh grants are rate limited per IP in memory.
+- **Sign-in codes**: 8 characters, one time, valid 24 hours, locked after 5 wrong tries. Sign-in attempts are rate limited per IP in memory: 30 code or password attempts and 300 refreshes per 15 minutes.
 - **Services**: OAuth2 client credentials.
 - **Roles**: admin, dispatcher, department lead, technician, contractor, read only, service. Each role sets default permissions (scopes). Roles and scopes are re-read on every request.
 - **Scoping**: department leads act on their departments' jobs. Contractors see only jobs assigned to their company.

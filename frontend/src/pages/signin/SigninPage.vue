@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Sign-in page: login name and password, a one-time code from an admin (the link they send fills it in), or a client ID and secret.
 // Afterwards it goes back to the page that sent you here, or to the right page for your role.
-import { onMounted, ref } from 'vue';
+import { nextTick, onMounted, ref } from 'vue';
 import { api } from '@/shared/api';
 import TopBar from '@/shared/components/TopBar.vue';
 import { ApiError } from '@/shared/problem';
@@ -23,6 +23,15 @@ async function goOn() {
 // Take the code out of the address bar so it doesn't stay in history once read.
 const fromLink = new URLSearchParams(location.hash.slice(1)).get('code');
 if (fromLink) history.replaceState(null, '', location.pathname + location.search);
+
+// One way of signing in on screen at a time: a password (most people) or a one-time code (a link from an admin opens this).
+const mode = ref<'password' | 'code'>(fromLink ? 'code' : 'password');
+const showPassword = ref(false);
+async function pick(m: 'password' | 'code') {
+  mode.value = m;
+  await nextTick();
+  (m === 'code' ? codeInput.value : nameInput.value)?.focus();
+}
 
 const loginName = ref('');
 const password = ref('');
@@ -95,22 +104,32 @@ onMounted(() => {
       <div class="login-card signin">
         <h1>Sign in</h1>
 
-        <form id="password-form" class="signin-form" @submit.prevent="submitPassword">
+        <div class="signin-modes" role="group" aria-label="How to sign in">
+          <button type="button" :aria-pressed="mode === 'password'" @click="pick('password')">Password</button>
+          <button type="button" :aria-pressed="mode === 'code'" @click="pick('code')">Sign-in code</button>
+        </div>
+
+        <form v-show="mode === 'password'" id="password-form" class="signin-form" @submit.prevent="submitPassword">
           <label>Login name
             <input ref="nameInput" v-model="loginName" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
           </label>
-          <label>Password <input v-model="password" name="password" type="password" autocomplete="current-password" required></label>
+          <label>Password
+            <span class="pw-row">
+              <input v-model="password" name="password" :type="showPassword ? 'text' : 'password'" autocomplete="current-password" required>
+              <button type="button" class="pw-toggle" :aria-pressed="showPassword" :aria-label="showPassword ? 'Hide password' : 'Show password'" @click="showPassword = !showPassword">{{ showPassword ? 'Hide' : 'Show' }}</button>
+            </span>
+          </label>
           <label class="inline"><input v-model="passwordRemember" type="checkbox" name="remember"> Keep me signed in on this device</label>
           <p id="password-error" class="error" role="alert">{{ passwordError }}</p>
-          <button type="submit" class="primary" :disabled="passwordBusy">Sign in</button>
+          <button type="submit" class="primary" :disabled="passwordBusy">{{ passwordBusy ? 'Signing in…' : 'Sign in' }}</button>
         </form>
 
-        <form id="code-form" class="signin-form separated" @submit.prevent="submitCode">
-          <p class="muted">Or enter the sign-in code your admin gave you. It works once, on this device.</p>
+        <form v-show="mode === 'code'" id="code-form" class="signin-form" @submit.prevent="submitCode">
+          <p class="muted">Enter the code your admin gave you. It works once, on this device.</p>
           <label>Sign-in code
             <input
               ref="codeInput" v-model="code" name="code" class="code-input" autocomplete="one-time-code" autocapitalize="characters"
-              spellcheck="false" inputmode="text" placeholder="K7QF-M2XR" maxlength="12" required @input="onCodeInput"
+              spellcheck="false" inputmode="text" placeholder="K7QF-M2XR" maxlength="12" :required="mode === 'code'" @input="onCodeInput"
             >
           </label>
           <label><span>Device name <span class="muted">(optional)</span></span>
@@ -118,7 +137,7 @@ onMounted(() => {
           </label>
           <label class="inline"><input v-model="codeRemember" type="checkbox" name="remember"> Keep me signed in on this device</label>
           <p id="code-error" class="error" role="alert">{{ codeError }}</p>
-          <button type="submit" :disabled="codeBusy">Sign in with code</button>
+          <button type="submit" class="primary" :disabled="codeBusy">{{ codeBusy ? 'Signing in…' : 'Sign in with code' }}</button>
         </form>
 
         <details id="secret-box">
@@ -128,7 +147,7 @@ onMounted(() => {
             <label>Client secret <input v-model="clientSecret" name="client_secret" type="password" autocomplete="current-password" required></label>
             <label class="inline"><input v-model="secretRemember" type="checkbox" name="remember"> Keep me signed in on this device</label>
             <p id="secret-error" class="error" role="alert">{{ secretError }}</p>
-            <button type="submit" :disabled="secretBusy">Sign in with client ID</button>
+            <button type="submit" :disabled="secretBusy">{{ secretBusy ? 'Signing in…' : 'Sign in with client ID' }}</button>
           </form>
         </details>
 

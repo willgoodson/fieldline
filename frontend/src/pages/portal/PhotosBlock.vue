@@ -82,7 +82,7 @@ async function openFile(a: Attachment) {
       </li>
     </ul>
     <div class="upload-row">
-      <UploadButton :job="job" kind="photo" label="Take photo" camera primary />
+      <UploadButton :job="job" kind="photo" label="Take photo" camera />
       <UploadButton :job="job" kind="as_built" label="Add as-built" />
       <UploadButton :job="job" kind="document" label="Add document" />
     </div>

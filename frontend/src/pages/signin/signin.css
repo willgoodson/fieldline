@@ -1,8 +1,17 @@
 .signin h1 { margin: 0; }
-.signin-form { display: grid; gap: 12px; }
+.signin-form { display: grid; gap: 16px; }
 .signin label:not(.inline) { display: grid; gap: 4px; }
-.code-input { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 20px; letter-spacing: 0.12em; text-transform: uppercase; text-align: center; }
-.signin details { border-top: 1px solid var(--line); padding-top: 12px; }
-.signin details summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-bottom: 10px; }
-.signin button { width: 100%; }
-.signin .separated { border-top: 1px solid var(--line); padding-top: 12px; }
+.signin input:not([type="checkbox"]) { min-height: 48px; font-size: 16px; }
+.code-input { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 20px !important; letter-spacing: 0.12em; text-transform: uppercase; text-align: center; }
+.signin details { border-top: 1px solid var(--line); padding-top: 16px; }
+.signin details summary { cursor: pointer; color: var(--muted); font-size: 14px; padding: 12px 0; }
+.signin button { width: 100%; min-height: 48px; font-size: 16px; }
+.signin .inline { min-height: 44px; display: flex; align-items: center; gap: 8px; }
+.signin .inline input[type="checkbox"] { width: 20px; height: 20px; }
+/* Password / Sign-in code: a two-part switch, one form on screen at a time. */
+.signin-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.signin-modes button { border: none; border-radius: 9px; background: none; color: var(--ink-2); font-weight: 600; min-height: 44px; }
+.signin-modes button[aria-pressed="true"] { background: var(--info-bg); color: var(--info-ink); }
+.pw-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.pw-row input { width: 100%; min-width: 0; }
+.signin .pw-row .pw-toggle { width: auto; padding: 0 16px; }

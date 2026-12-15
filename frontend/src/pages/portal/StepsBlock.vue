@@ -44,6 +44,6 @@ const steps = computed(() => myTransitions(props.job).map((t) => {
         <p v-if="s.onlyInput && !s.queued" class="muted small">{{ s.why.join('; ') }}</p>
       </div>
     </div>
-    <p v-else class="empty">Nothing for you to do on this job right now.</p>
+    <p v-else class="empty">No workflow step for you here yet. The next step card above says what to do.</p>
   </section>
 </template>

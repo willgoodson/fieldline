@@ -67,7 +67,7 @@ export default defineConfig({
     strictPort: true,
     // The API goes to the Go server (FE_API); the pages are served by Vite itself.
     proxy: {
-      [`^/(${proxied.join('|')})(/|$)`]: { target, changeOrigin: false },
+      [`^/(${proxied.join('|')})(/|\\?|$)`]: { target, changeOrigin: false },
     },
   },
 });

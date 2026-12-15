@@ -12,7 +12,7 @@ const codeName = (code: string) => state.codes.find((c) => c.code === code)?.nam
   <section class="card-block">
     <header>
       <h3>Time &amp; materials</h3>
-      <button type="button" class="small primary" @click="editUsage(job)">Add entry</button>
+      <button type="button" class="small" @click="editUsage(job)">Add entry</button>
     </header>
     <div v-if="usage.length" class="table-wrap">
       <table class="mini">

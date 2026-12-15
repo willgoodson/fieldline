@@ -74,7 +74,7 @@ If a page sent you to sign in, you go back to that page after signing in.
 
 Two other ways to sign in are on the same page:
 
-- **Sign-in code**: an admin gives you a code or a link. The code works once, on one device, and expires after 24 hours. Five wrong tries lock it. Open the link, or type the code in **Sign-in code**.
+- **Sign-in code**: an admin gives you a code or a link. The code works once, on one device, and expires after 24 hours. Five wrong tries lock it. Open the link (it opens on the code), or select **Sign-in code** at the top of the sign-in card and type the code.
 - **Client ID and secret**: for service clients and some older accounts. Open **Sign in with a client ID and secret instead**.
 
 ## 4. Add your team

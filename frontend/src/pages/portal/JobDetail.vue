@@ -37,6 +37,16 @@ const phase = ref<'empty' | 'loading' | 'ready' | 'error'>('empty');
 const errorText = ref('');
 const notes = ref<{ refresh: () => Promise<void> } | null>(null);
 let seq = 0;
+let shownJob = '';
+
+// The open job in parts, so a phone shows one thing at a time: the work to do now first, the rest a tap away.
+type Part = 'work' | 'photos' | 'forms' | 'notes' | 'more';
+const part = ref<Part>('work');
+async function showPart(p: Part) {
+  part.value = p;
+  await nextTick();
+  if (isMobile()) document.getElementById('job-parts')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
 let release: () => void = () => {};
 
 /** True while the user has something half-typed or chosen in the open job (so a background refresh must not rebuild it). */
@@ -74,6 +84,8 @@ async function load(jobId: string, opts: { quiet?: boolean; usageId?: string }) 
     const history = await reqHistory(jobId).then((r) => r.data.events).catch(() => []);
     if (mine !== seq) return;
     if (quiet && dirty()) return;
+    if (jobId !== shownJob) { shownJob = jobId; part.value = 'work'; }
+    if (opts.usageId) part.value = 'more';
     const tasks = withQueuedTicks(job.tasks ?? []);
     const depts = myDepartments(state.me, state.myCrews);
     const booking = myBooking(asg, new Set(state.myCrews.map((c) => c.id)));
@@ -100,7 +112,7 @@ async function load(jobId: string, opts: { quiet?: boolean; usageId?: string }) 
   }
 }
 
-function cancel() { seq++; phase.value = 'empty'; data.value = null; }
+function cancel() { seq++; shownJob = ''; phase.value = 'empty'; data.value = null; }
 
 onMounted(() => { detail.value = { load, cancel, dirty }; });
 onBeforeUnmount(() => { if (detail.value?.load === load) detail.value = null; release(); });
@@ -115,6 +127,8 @@ async function runNow(action: NowAction) {
     case 'transition': return runTransition(d.job, action.t, d.schema);
     case 'file': return pickAndUpload(d.job, action.fileKind, action.tag ?? '', action.fileKind === 'photo');
     case 'checklist': {
+      part.value = 'work';
+      await nextTick();
       const list = document.getElementById('checklist');
       list?.scrollIntoView({ block: 'start', behavior: 'smooth' });
       list?.querySelector<HTMLInputElement>('input:not(:checked):not(:disabled)')?.focus({ preventScroll: true });
@@ -143,103 +157,158 @@ const missing = computed(() => (data.value ? missingEvidence(data.value.job, dat
 const fetchNotes = async (path: string) => (await offline.cachedGet(`comments:${path}`, () => offline.getPath(path))).data;
 const crewName = (id: string) => state.crews.find((c) => c.id === id)?.name ?? 'Crew';
 const liveAsg = computed(() => (data.value?.asg ?? []).filter((a) => a.status !== 'cancelled'));
+// Only a clock that is close or past gets a coloured line; otherwise it sits quietly in the job's subtitle.
+const slaUrgent = computed(() => (sla.value && sla.value.cls !== 'sla' ? sla.value : null));
+const subtitle = computed(() => {
+  const j = data.value?.job;
+  if (!j) return '';
+  return [j.number, humanize(j.jobType), j.stage.name, sla.value && !slaUrgent.value ? sla.value.text : null].filter(Boolean).join(' · ');
+});
+/** Dispatch's note on my crew's booking ("customer home after 8:30"): worth seeing before tapping On my way. */
+const bookingNote = computed(() => {
+  const mine = new Set(state.myCrews.map((c) => c.id));
+  return liveAsg.value.find((a) => mine.has(a.crewId) && a.notes)?.notes ?? '';
+});
+const nPhotos = computed(() => (data.value ? data.value.stored.length + data.value.queuedPhotos.length : 0));
+const parts = computed(() => {
+  const d = data.value;
+  const work = d ? missing.value.length + d.tasks.filter((t) => t.status !== 'done' && t.status !== 'cancelled' && d.depts.has(t.department)).length : 0;
+  return [
+    { key: 'work', label: 'Work', badge: work || null },
+    { key: 'photos', label: 'Photos', badge: nPhotos.value || null },
+    { key: 'forms', label: 'Forms', badge: d?.forms.length || null },
+    { key: 'notes', label: 'Notes', badge: null },
+    { key: 'more', label: 'More', badge: null },
+  ] as { key: Part; label: string; badge: number | null }[];
+});
+function onPartKey(e: KeyboardEvent) {
+  const keys = parts.value.map((p) => p.key);
+  const i = keys.indexOf(part.value);
+  const j = e.key === 'ArrowRight' ? (i + 1) % keys.length : e.key === 'ArrowLeft' ? (i - 1 + keys.length) % keys.length : -1;
+  if (j < 0) return;
+  e.preventDefault();
+  part.value = keys[j]!;
+  void nextTick(() => document.getElementById(`part-tab-${keys[j]}`)?.focus());
+}
 </script>
 
 <template>
   <section id="detail" ref="root" class="detail" aria-live="polite">
     <div v-if="phase === 'empty'" class="empty">Pick a job to see what's needed next.</div>
     <template v-else-if="phase === 'loading'">
-      <button type="button" class="small back" @click="closeJob">← Back to jobs</button>
+      <button type="button" class="small back" @click="closeJob">← Jobs</button>
       <p class="loading">Loading…</p>
     </template>
     <template v-else-if="phase === 'error'">
-      <button type="button" class="small back" @click="closeJob">← Back to jobs</button>
+      <button type="button" class="small back" @click="closeJob">← Jobs</button>
       <p class="error">{{ errorText }}</p>
     </template>
     <template v-else-if="data">
-      <button type="button" class="small back" @click="closeJob">← Back to jobs</button>
-      <div class="job-head">
-        <div>
-          <h2>{{ data.job.number }} · {{ data.job.title }}</h2>
-          <p class="muted">{{ [humanize(data.job.jobType), addressText(data.job.address)].filter(Boolean).join(' · ') }}</p>
-        </div>
-        <span class="stage-pill">{{ data.job.stage.name }}</span>
-        <a v-if="dirHref" class="btn big" :href="dirHref" target="_blank" rel="noopener">Directions</a>
-      </div>
-      <span v-if="sla" :class="sla.cls">{{ sla.text }}</span>
+      <button type="button" class="small back" @click="closeJob">← Jobs</button>
+      <header class="job-head">
+        <h2>{{ data.job.title }}</h2>
+        <p class="job-sub">{{ subtitle }}</p>
+        <p v-if="addressText(data.job.address)" class="job-addr">{{ addressText(data.job.address) }}</p>
+        <p v-if="slaUrgent || data.job.priority === 'emergency' || data.job.priority === 'high'" class="card-flags">
+          <span v-if="data.job.priority === 'emergency'" class="flag flag-bad">Emergency</span>
+          <span v-else-if="data.job.priority === 'high'" class="flag flag-warn">High priority</span>
+          <span v-if="slaUrgent" class="flag" :class="slaUrgent.cls.includes('over') ? 'flag-bad' : 'flag-warn'">{{ slaUrgent.text }}</span>
+        </p>
+      </header>
 
+      <div v-if="dirHref || contact?.tel" class="quick-row">
+        <a v-if="dirHref" class="btn big" :href="dirHref" target="_blank" rel="noopener">Directions</a>
+        <a v-if="contact?.tel" class="btn big" :href="`tel:${contact.tel}`" :aria-label="`Call ${contact.name || 'the site contact'} on ${contact.phone}`">Call {{ contact.name ? contact.name.split(' ')[0] : 'site' }}</a>
+      </div>
       <NowCard :step="data.step" :run="runNow" />
 
-      <section v-if="contact" class="card-block">
-        <header><h3>Site contact</h3></header>
-        <div class="contact-row">
-          <div>
-            <strong>{{ contact.name || 'Contact' }}</strong>
-            <div v-if="contact.phone" class="muted small">{{ contact.phone }}</div>
-          </div>
-          <a v-if="contact.tel" class="btn big primary" :href="`tel:${contact.tel}`" :aria-label="`Call ${contact.name || 'the site contact'} on ${contact.phone}`">Call</a>
-        </div>
-        <p v-if="contact.notes" class="job-notes">{{ contact.notes }}</p>
-      </section>
+      <p v-if="contact && (contact.notes || (contact.name && !contact.tel))" class="site-note">
+        <strong>{{ contact.name || 'Site' }}:</strong> {{ contact.notes || contact.phone }}
+      </p>
 
-      <AboutBlock :job="data.job" :schema="data.schema" :history="data.history" />
+      <p v-if="bookingNote" class="site-note"><strong>Dispatch:</strong> {{ bookingNote }}</p>
 
-      <section v-if="waiting.cmds.length || waiting.files.length" class="card-block">
-        <header><h3>Waiting for signal</h3></header>
-        <p class="muted small">Saved on this phone. They are sent automatically when you have signal; the steps below update after that.</p>
+      <section v-if="waiting.cmds.length || waiting.files.length" class="waiting-box" aria-label="Waiting for signal">
+        <p><strong>Saved on this phone</strong> · sent automatically when you have signal.</p>
         <ul class="waiting">
-          <li v-for="c in waiting.cmds" :key="c.id">⏳ {{ c.label }}</li>
-          <li v-for="f in waiting.files" :key="f.id">⏳ {{ f.kind === 'photo' ? 'Photo' : humanize(f.kind) }} {{ f.name }}</li>
+          <li v-for="c in waiting.cmds" :key="c.id">{{ c.label }}</li>
+          <li v-for="f in waiting.files" :key="f.id">{{ f.kind === 'photo' ? 'Photo' : humanize(f.kind) }} {{ f.name }}</li>
         </ul>
       </section>
 
-      <div v-if="depInfo?.any">
-        <div v-if="depInfo.waitingOn.length" class="blocker">Can't start yet: waiting on {{ depInfo.waitingOn.map((d) => `${d.number} (${humanize(d.jobType)}, ${d.category === 'cancelled' ? 'cancelled' : 'in progress'})`).join(', ') }}.</div>
-        <div v-else-if="depInfo.ready" class="ready">Everything this job depends on is done.</div>
-        <p v-if="depInfo.next.length" class="muted small">Next in line once this is done: {{ depInfo.next.map((d) => `${d.number} (${humanize(d.jobType)})`).join(', ') }}.</p>
+      <div v-if="depInfo?.waitingOn.length" class="blocker">Can't start yet: waiting on {{ depInfo.waitingOn.map((d) => `${d.number} (${humanize(d.jobType)}, ${d.category === 'cancelled' ? 'cancelled' : 'in progress'})`).join(', ') }}.</div>
+
+      <div id="job-parts" class="part-tabs" role="tablist" aria-label="Job sections" @keydown="onPartKey">
+        <button
+          v-for="p in parts" :id="`part-tab-${p.key}`" :key="p.key" type="button" role="tab" :aria-selected="part === p.key"
+          :aria-controls="`part-${p.key}`" :tabindex="part === p.key ? 0 : -1" @click="showPart(p.key)"
+        >{{ p.label }}<span v-if="p.badge" class="count">{{ p.badge }}</span></button>
       </div>
 
-      <ChecklistBlock :tasks="data.tasks" :depts="data.depts" @tick="(t, done) => tickTask(data!.job, t, done)" />
-      <StepsBlock :job="data.job" :schema="data.schema" :queued="data.queuedCmds" />
-
-      <section v-if="missing.length" class="card-block">
-        <header><h3>Still missing</h3></header>
-        <div v-for="(e, i) in missing" :key="i" class="missing">
-          <template v-if="e.kind === 'form'">
-            <span>📝 {{ e.template?.name ?? humanize(e.key) }} (for “{{ e.step.name }}”)</span>
-            <button v-if="e.template" type="button" class="primary big" @click="fillForm(data.job, e.template)">Fill “{{ e.template.name }}”</button>
-            <span v-else class="muted">No form available for this job type</span>
-          </template>
-          <template v-else>
-            <span>{{ e.fileKind === 'photo' ? '📷' : '📄' }} {{ e.message }}{{ e.required ? '' : ` (${humanize(e.fileKind)}${e.tag ? ` tagged “${e.tag}”` : ''})` }} (for “{{ e.step.name }}”)</span>
-            <UploadButton :job="data.job" :kind="e.fileKind" :tag="e.tag" :label="e.fileKind === 'photo' ? 'Take photo' : `Add ${humanize(e.fileKind)}`" primary :camera="e.fileKind === 'photo'" />
-          </template>
+      <div v-show="part === 'work'" id="part-work" class="part" role="tabpanel" aria-labelledby="part-tab-work">
+        <AboutBlock :job="data.job" :schema="data.schema" :history="data.history" part="brief" />
+        <div v-if="depInfo?.ready || depInfo?.next.length">
+          <div v-if="depInfo.ready" class="ready">Everything this job depends on is done.</div>
+          <p v-if="depInfo.next.length" class="muted small">Next in line once this is done: {{ depInfo.next.map((d) => `${d.number} (${humanize(d.jobType)})`).join(', ') }}.</p>
         </div>
-      </section>
-
-      <PhotosBlock :job="data.job" :atts="data.atts" :stored="data.stored" :queued="data.queuedPhotos" :queued-files="data.queuedFiles" />
-      <FormsBlock :job="data.job" :forms="data.forms" :templates="data.templates" />
-
-      <section id="notes-thread" class="card-block" aria-label="Notes">
-        <div><NotesThread :key="data.job.id" ref="notes" :job-id="data.job.id" :me="state.me!" :fetch-json="fetchNotes" :send="(cmd) => sendNote(data!.job, cmd)" /></div>
-      </section>
-
-      <section class="card-block">
-        <header><h3>Crew booking</h3></header>
-        <div v-if="liveAsg.length" class="bookings">
-          <div v-for="a in liveAsg" :key="a.id" class="booking-row">
-            <div>
-              <strong>{{ crewName(a.crewId) }}</strong>
-              <div class="muted small">{{ fmtDateTime(a.windowStart) }} – {{ fmtTime(a.windowEnd) }} · {{ humanize(a.status) }}</div>
-              <p v-if="a.notes" class="job-notes">{{ a.notes }}</p>
-            </div>
-            <button v-if="BOOKING_FLOW[a.status]" class="primary big" type="button" @click="setBookingStatus(a, BOOKING_FLOW[a.status]!.to, data.job.id)">{{ BOOKING_FLOW[a.status]!.label }}</button>
+        <ChecklistBlock :tasks="data.tasks" :depts="data.depts" @tick="(t, done) => tickTask(data!.job, t, done)" />
+        <section v-if="missing.length" class="card-block">
+          <header><h3>Still missing</h3></header>
+          <div v-for="(e, i) in missing" :key="i" class="missing">
+            <template v-if="e.kind === 'form'">
+              <span>{{ e.template?.name ?? humanize(e.key) }} <span class="muted">· for “{{ e.step.name }}”</span></span>
+              <button v-if="e.template" type="button" class="big" @click="fillForm(data.job, e.template)">Fill “{{ e.template.name }}”</button>
+              <span v-else class="muted">No form available for this job type</span>
+            </template>
+            <template v-else>
+              <span>{{ e.message }}{{ e.required ? '' : ` (${humanize(e.fileKind)}${e.tag ? ` tagged “${e.tag}”` : ''})` }} <span class="muted">· for “{{ e.step.name }}”</span></span>
+              <UploadButton :job="data.job" :kind="e.fileKind" :tag="e.tag" :label="e.fileKind === 'photo' ? 'Take photo' : `Add ${humanize(e.fileKind)}`" :camera="e.fileKind === 'photo'" />
+            </template>
           </div>
-        </div>
-        <p v-else class="muted">Not booked yet. Dispatch will book a crew.</p>
-      </section>
+        </section>
+        <StepsBlock :job="data.job" :schema="data.schema" :queued="data.queuedCmds" />
+      </div>
 
-      <UsageBlock :job="data.job" :usage="data.usage" />
+      <div v-show="part === 'photos'" id="part-photos" class="part" role="tabpanel" aria-labelledby="part-tab-photos">
+        <PhotosBlock :job="data.job" :atts="data.atts" :stored="data.stored" :queued="data.queuedPhotos" :queued-files="data.queuedFiles" />
+      </div>
+      <div v-show="part === 'forms'" id="part-forms" class="part" role="tabpanel" aria-labelledby="part-tab-forms">
+        <FormsBlock :job="data.job" :forms="data.forms" :templates="data.templates" />
+      </div>
+      <div v-show="part === 'notes'" id="part-notes" class="part" role="tabpanel" aria-labelledby="part-tab-notes">
+        <section id="notes-thread" class="card-block" aria-label="Notes">
+          <div><NotesThread :key="data.job.id" ref="notes" :job-id="data.job.id" :me="state.me!" :fetch-json="fetchNotes" :send="(cmd) => sendNote(data!.job, cmd)" /></div>
+        </section>
+      </div>
+
+      <div v-show="part === 'more'" id="part-more" class="part" role="tabpanel" aria-labelledby="part-tab-more">
+        <section v-if="contact" class="card-block">
+          <header><h3>Site contact</h3></header>
+          <div class="contact-row">
+            <div>
+              <strong>{{ contact.name || 'Contact' }}</strong>
+              <div v-if="contact.phone" class="muted small">{{ contact.phone }}</div>
+            </div>
+          </div>
+          <p v-if="contact.notes" class="job-notes">{{ contact.notes }}</p>
+        </section>
+        <AboutBlock :job="data.job" :schema="data.schema" :history="data.history" part="rest" />
+        <section class="card-block">
+          <header><h3>Crew booking</h3></header>
+          <div v-if="liveAsg.length" class="bookings">
+            <div v-for="a in liveAsg" :key="a.id" class="booking-row">
+              <div>
+                <strong>{{ crewName(a.crewId) }}</strong>
+                <div class="muted small">{{ fmtDateTime(a.windowStart) }} – {{ fmtTime(a.windowEnd) }} · {{ humanize(a.status) }}</div>
+                <p v-if="a.notes" class="job-notes">{{ a.notes }}</p>
+              </div>
+              <button v-if="BOOKING_FLOW[a.status]" class="big" type="button" @click="setBookingStatus(a, BOOKING_FLOW[a.status]!.to, data.job.id)">{{ BOOKING_FLOW[a.status]!.label }}</button>
+            </div>
+          </div>
+          <p v-else class="muted">Not booked yet. Dispatch will book a crew.</p>
+        </section>
+        <UsageBlock :job="data.job" :usage="data.usage" />
+      </div>
     </template>
   </section>
 </template>

@@ -20,6 +20,26 @@ changed and the one-time steps for an existing local install.
 - The sign-in-code grant is `urn:fieldline:sign-in-code`. The old `urn:field-jms:sign-in-code` is still accepted.
 - Access tokens now carry `iss: fieldline`. Tokens issued before the upgrade (`field-jms`) are still accepted until they expire.
 
+## Inbound integrations are configurable
+
+Inbound integrations no longer run hard-coded adapters. Each one has a mapping that says what each message type does,
+edited on `/ops/` and checked when saved (see [Inbound integrations](wiki/integrations.md)). The BSS, 811 one-call and
+GIS adapters are now templates that fill in such a mapping and do what the adapters did.
+
+- **Migration `011_configurable_integrations.sql`** (runs on start) turns each `bss`, `onecall` and `gis` integration
+  into a mapping from its template, with the integration's old config laid over the template's settings. Keys,
+  secrets, inbound URLs, message types and the message log are unchanged. Nothing to do.
+- **API**: `GET /integrations` now shows `adapter: "generic"` and the whole mapping as `config`, with `config.preset`
+  naming the template it came from. `PUT /integrations/{key}` still accepts `adapter: "bss"`, `"onecall"` or `"gis"`:
+  a `config` without `messages` is treated as settings laid over that template, as before. An invalid mapping answers
+  422 `invalid_config` with `details.problems`. New: `GET /integrations/presets`, `GET /integrations/operations` and
+  `POST /integrations/{key}/dry-run`. `GET /integrations/adapters` is kept for older clients.
+- **Expected fields are checked first.** A message that lacks a required field now fails before anything else runs.
+  For example, a BSS order of a type that is not field work but without an `address` used to be ignored and now fails
+  with `data.address is required`.
+- **Error texts** of failed messages changed. They now name the field (`data.responses is required`) and carry
+  `details.step`. Mapping errors use the code `mapping_failed`. Ignore reasons are the same as before.
+
 ## Environment variables
 
 `JMS_*` is now `FIELDLINE_*` (`FIELDLINE_PORT`, `_HOST`, `_TOKEN_SECRET`, `_TOKEN_TTL_SECONDS`, `_REFRESH_TTL_DAYS`,

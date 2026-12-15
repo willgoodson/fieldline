@@ -146,24 +146,10 @@ The server streams every upload and download.
 
 ## Receive work from another system
 
-An inbound integration lets a system such as a BSS, 811 center or GIS send signed messages. It acts through its own service client, so its changes are audited.
-
-1. Open **Inbound integrations**.
-2. Select **Add integration…**.
-3. Pick an **Adapter**.
-4. Enter a **Name** and a **Key**. The key is part of the inbound URL.
-5. Edit the **Adapter config (JSON)** if needed, for example which job type an order creates.
-6. Select **Add integration**.
-7. Copy the secret. It is shown once. Select **I have saved the secret**.
-8. Select **Copy inbound URL** and give the sender the URL and secret.
-
-The list shows each integration with counts of processed, ignored and failed messages in the last 24 hours. Select one to see its messages.
-
-- **Show** filters by **All messages**, **Failed**, **Processed** or **Ignored**.
-- Select a row to see the payload and the error.
-- **Replay message** retries one failed message. **Replay all failed…** retries all of them. Replays are started by hand.
-
-Other buttons: **Edit integration…**, **Rotate secret…** (the old secret stops at once), **Deactivate integration…**, **Activate integration** and **Delete integration…**. An integration that has received a message can only be deactivated.
+An inbound integration lets a system such as a CRM, 811 center or GIS send signed messages that create and change
+jobs. Start from a template or a blank mapping, map each message type to steps such as **Create or update job**,
+**Add hold** or **Run workflow step**, and test a sample message before you save. See
+[Inbound integrations](integrations.md).
 
 ## Send events to another system
 

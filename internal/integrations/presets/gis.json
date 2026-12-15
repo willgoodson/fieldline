@@ -1,0 +1,59 @@
+{
+  "key": "gis",
+  "name": "GIS network features",
+  "description": "Keeps the cached copy of linked GIS features (`gis:<layer>/<featureId>`) current. A retired feature puts an open job on hold, because the design it was planned against has changed.",
+  "config": {
+    "settings": {
+      "system": "gis",
+      "retiredHoldType": "design_change",
+      "retiredHoldDepartment": "engineering"
+    },
+    "messages": [
+      {
+        "type": "feature.updated",
+        "description": "data.layer, data.featureId, data.attributes, optional data.geometry.",
+        "fields": [
+          { "path": "layer", "type": "string", "required": true },
+          { "path": "featureId", "type": "string", "required": true },
+          { "path": "attributes", "type": "object" }
+        ],
+        "let": [{ "name": "feature", "value": "data.layer + \"/\" + data.featureId" }],
+        "steps": [
+          {
+            "op": "updateRef", "system": "settings.system", "externalId": "feature",
+            "snapshot": "{layer: data.layer, attributes: data.attributes ?? {}, geometry: data.geometry, retired: false}",
+            "ifMissing": "ignore", "missingReason": "\"no job linked to \" + feature"
+          }
+        ],
+        "result": { "action": "\"snapshot_refreshed\"", "feature": "feature" }
+      },
+      {
+        "type": "feature.retired",
+        "description": "data.layer, data.featureId, optional data.reason: holds open jobs linked to it.",
+        "fields": [
+          { "path": "layer", "type": "string", "required": true },
+          { "path": "featureId", "type": "string", "required": true },
+          { "path": "reason", "type": "string" }
+        ],
+        "let": [
+          { "name": "feature", "value": "data.layer + \"/\" + data.featureId" },
+          { "name": "reason", "value": "data.reason ?? \"retired in GIS\"" }
+        ],
+        "steps": [
+          {
+            "op": "updateRef", "system": "settings.system", "externalId": "feature",
+            "snapshot": "{layer: data.layer, retired: true, reason: reason}",
+            "ifMissing": "ignore", "missingReason": "\"no job linked to \" + feature",
+            "ifClosed": "ignore", "closedReason": "\"job is \" + job.stage.category"
+          },
+          { "op": "stop", "when": "settings.retiredHoldType in job.openHoldTypes", "status": "processed", "result": { "action": "\"already_on_hold\"" } },
+          {
+            "op": "addHold", "holdType": "settings.retiredHoldType", "ownerDepartment": "settings.retiredHoldDepartment",
+            "reason": "\"GIS feature \" + feature + \" retired: \" + reason"
+          }
+        ],
+        "result": { "action": "\"hold_added\"", "holdType": "settings.retiredHoldType" }
+      }
+    ]
+  }
+}

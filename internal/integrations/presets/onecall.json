@@ -1,0 +1,80 @@
+{
+  "key": "onecall",
+  "name": "811 one-call center",
+  "description": "Answers to locate requests sent by the `onecall.v1` webhook transform. `ticket.created` links the ticket to the job and completes the request task. `ticket.responded` records each utility's answer. When every utility has marked or cleared, the locate hold is cleared and the job moves on if its workflow allows. A conflict creates a task for the locates department.",
+  "config": {
+    "settings": {
+      "system": "onecall",
+      "holdType": "locate_pending",
+      "ticketField": "locate_ticket_number",
+      "requestTaskTitle": "Submit 811 locate request",
+      "readyTransition": "locates_complete",
+      "conflictDepartment": "locates"
+    },
+    "messages": [
+      {
+        "type": "ticket.created",
+        "description": "The center accepted a request: data.ticketNumber, data.callbackRef (the job number), data.dueAt.",
+        "fields": [
+          { "path": "ticketNumber", "type": "string", "required": true },
+          { "path": "callbackRef", "type": "string", "required": true }
+        ],
+        "steps": [
+          { "op": "findJob", "by": "number", "number": "data.callbackRef", "ifMissing": "ignore", "missingReason": "\"no job '\" + data.callbackRef + \"'\"" },
+          { "op": "linkRef", "system": "settings.system", "externalId": "data.ticketNumber", "snapshot": "{status: \"open\", dueAt: data.dueAt, responses: []}" },
+          {
+            "op": "updateJob", "as": "recorded", "when": "settings.ticketField != nil && settings.ticketField != \"\"",
+            "customData": "fromPairs([[settings.ticketField, data.ticketNumber]])", "unknownCustomFields": "drop", "onRefused": "continue"
+          },
+          { "op": "completeTasks", "as": "tasks", "title": "settings.requestTaskTitle" }
+        ],
+        "result": {
+          "action": "\"ticket_linked\"",
+          "ticket": "data.ticketNumber",
+          "done": "concat(recorded?.updated == true ? [\"recorded \" + settings.ticketField] : [], map(tasks.taskIds, \"completed request task\"))"
+        }
+      },
+      {
+        "type": "ticket.responded",
+        "description": "Utility answers: data.ticketNumber, data.responses [{ utility, status: marked | clear | conflict | pending }].",
+        "fields": [
+          { "path": "ticketNumber", "type": "string", "required": true },
+          { "path": "responses", "type": "array", "required": true }
+        ],
+        "let": [
+          { "name": "answers", "value": "map(data.responses, ({utility: #?.utility == nil ? \"unknown\" : string(#.utility), status: #?.status == nil ? \"pending\" : string(#.status)}))" },
+          { "name": "conflicts", "value": "map(filter(answers, #.status == \"conflict\"), #.utility)" },
+          { "name": "waiting", "value": "map(filter(answers, #.status not in [\"marked\", \"clear\", \"conflict\"]), #.utility)" },
+          { "name": "status", "value": "len(conflicts) > 0 ? \"conflict\" : len(waiting) > 0 ? \"waiting\" : \"complete\"" }
+        ],
+        "steps": [
+          {
+            "op": "updateRef", "system": "settings.system", "externalId": "data.ticketNumber",
+            "snapshot": "{status: status, dueAt: data.dueAt, responses: answers}",
+            "ifMissing": "ignore", "missingReason": "\"ticket \" + data.ticketNumber + \" is not linked to a job\"",
+            "ifClosed": "ignore", "closedReason": "\"job is \" + job.stage.category"
+          },
+          {
+            "op": "createTask", "when": "len(conflicts) > 0", "department": "settings.conflictDepartment",
+            "title": "\"Resolve 811 conflict on ticket \" + data.ticketNumber + \": \" + join(conflicts, \", \")", "skipIfOpen": true
+          },
+          { "op": "stop", "when": "len(conflicts) > 0", "status": "processed", "result": { "action": "\"conflict\"", "conflicts": "conflicts" } },
+          { "op": "stop", "when": "len(waiting) > 0", "status": "processed", "result": { "action": "\"waiting\"", "waitingOn": "waiting" } },
+          {
+            "op": "clearHold", "as": "cleared", "holdTypes": "settings.holdType", "onRefused": "continue",
+            "note": "\"811 ticket \" + data.ticketNumber + \": \" + join(map(answers, #.utility + \" \" + #.status), \", \")"
+          },
+          {
+            "op": "transition", "as": "moved", "when": "settings.readyTransition != nil && settings.readyTransition != \"\"",
+            "transition": "settings.readyTransition", "comment": "\"811 ticket \" + data.ticketNumber + \" complete\"", "onRefused": "continue"
+          }
+        ],
+        "result": {
+          "action": "\"locates_complete\"",
+          "holdCleared": "cleared.ok",
+          "transition": "moved == nil ? nil : moved.ok ? {key: moved.transition, to: moved.to} : {key: moved.transition, notTaken: moved.error}"
+        }
+      }
+    ]
+  }
+}

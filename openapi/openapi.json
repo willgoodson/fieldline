@@ -32388,7 +32388,7 @@
         "tags": [
           "integrations"
         ],
-        "description": "Body: `{ \"type\": \"...\", \"data\": { ... } }`, signed per the Standard Webhooks spec (`webhook-id`, `webhook-timestamp`, `webhook-signature`) with the integration's inbound secret. No bearer token. Retries with the same `webhook-id` are answered from the first result. A message that fails on its data or on the job's state answers 422, is kept, and runs again on retry or replay.",
+        "description": "Body: `{ \"type\": \"...\", \"data\": { ... } }` (or what the integration's `envelope` says), signed per the Standard Webhooks spec (`webhook-id`, `webhook-timestamp`, `webhook-signature`) with the integration's inbound secret. No bearer token. Retries with the same `webhook-id` are answered from the first result. A message that fails on its data or on the job's state answers 422, is kept, and runs again on retry or replay.",
         "requestBody": {
           "required": true,
           "content": {
@@ -32638,7 +32638,7 @@
     },
     "/integrations/adapters": {
       "get": {
-        "summary": "Adapters an integration can use, the messages each understands, and its config defaults",
+        "summary": "What `adapter` can be: `generic` (the configurable mapping) and each template key",
         "tags": [
           "integrations"
         ],
@@ -32700,6 +32700,338 @@
                       }
                     }
                   }
+                }
+              }
+            }
+          }
+        },
+        "description": "Kept for clients written before integrations were configurable. `bss`, `onecall` and `gis` are templates: their `configDefaults` are the template's settings. New clients use GET /integrations/presets."
+      }
+    },
+    "/integrations/presets": {
+      "get": {
+        "summary": "Templates an integration can start from (BSS service orders, 811 one-call, GIS features), with their full configs",
+        "tags": [
+          "integrations"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "key",
+                          "name",
+                          "description",
+                          "messages",
+                          "config"
+                        ],
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "messages": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "type",
+                                "description"
+                              ],
+                              "properties": {
+                                "type": {
+                                  "type": "string"
+                                },
+                                "description": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          },
+                          "config": {
+                            "type": "object",
+                            "additionalProperties": {},
+                            "description": "The mapping: `{ preset?, envelope?: { type, data }, settings: { ... }, messages: [{ type, description, fields: [{ path, type, required }], let: [{ name, value }], steps: [{ op, when?, as?, ... }], result: { name: expression } }] }`. Values are expressions in the mapping language (see GET /integrations/operations and the Integrations guide)."
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/integrations/operations": {
+      "get": {
+        "summary": "The operations a message type can run, with their settings, for the mapping editor",
+        "tags": [
+          "integrations"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "fieldTypes"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "op",
+                          "label",
+                          "needsJob",
+                          "setsJob",
+                          "fields"
+                        ],
+                        "properties": {
+                          "op": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "needsJob": {
+                            "type": "boolean",
+                            "description": "Acts on the job an earlier step found or created"
+                          },
+                          "setsJob": {
+                            "type": "boolean",
+                            "description": "Finds or creates the job later steps act on"
+                          },
+                          "fields": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "kind",
+                                "required"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "expression",
+                                    "choice",
+                                    "map",
+                                    "boolean"
+                                  ]
+                                },
+                                "required": {
+                                  "type": "boolean"
+                                },
+                                "choices": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "For `choice`: the allowed values; the first is the default"
+                                },
+                                "keys": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "For `map`: the names that may be set"
+                                },
+                                "help": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "fieldTypes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Types an expected message field can have"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
                 }
               }
             }
@@ -32891,7 +33223,7 @@
         "tags": [
           "integrations"
         ],
-        "description": "Creating one also creates its service API client and returns the inbound signing secret once. The adapter cannot change later.",
+        "description": "Creating one also creates its service API client and returns the inbound signing secret once. `adapter` is `generic` (the configurable mapping; `config` is the whole mapping) or a template key (`bss`, `onecall`, `gis`): a new integration then starts from that template, and a `config` without `messages` is read as settings laid over the template's own, as before. Stored integrations use `generic`. The config is checked on save: a config with problems answers 422 `invalid_config` with `details.problems` ([{ path, message }]).",
         "requestBody": {
           "required": true,
           "content": {
@@ -32912,7 +33244,8 @@
                   },
                   "config": {
                     "type": "object",
-                    "additionalProperties": {}
+                    "additionalProperties": {},
+                    "description": "The mapping: `{ preset?, envelope?: { type, data }, settings: { ... }, messages: [{ type, description, fields: [{ path, type, required }], let: [{ name, value }], steps: [{ op, when?, as?, ... }], result: { name: expression } }] }`. Values are expressions in the mapping language (see GET /integrations/operations and the Integrations guide)."
                   },
                   "active": {
                     "type": "boolean"
@@ -33258,6 +33591,44 @@
             }
           },
           "409": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "422": {
             "description": "RFC 9457 problem details",
             "content": {
               "application/json": {
@@ -34169,6 +34540,368 @@
             }
           },
           "409": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/integrations/{key}/dry-run": {
+      "post": {
+        "summary": "Test a message: what it would do, without changing anything",
+        "tags": [
+          "integrations"
+        ],
+        "description": "Runs a sample message through the integration's mapping, or through `config` (a draft, not saved), and reports each step: what it would do and with which values. Jobs are looked up and transition guards checked, but nothing is created, changed or sent, and nothing is logged. `config` also works for a key that does not exist yet. A config with problems answers 422 `invalid_config` with `details.problems`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "message"
+                ],
+                "properties": {
+                  "message": {
+                    "type": "object",
+                    "additionalProperties": {},
+                    "description": "The body a sender would post"
+                  },
+                  "config": {
+                    "type": "object",
+                    "additionalProperties": {},
+                    "description": "Test this config instead of the saved one"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]*$"
+            },
+            "in": "path",
+            "name": "key",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "matched",
+                    "status",
+                    "jobId",
+                    "result",
+                    "error",
+                    "values",
+                    "operations"
+                  ],
+                  "properties": {
+                    "type": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "matched": {
+                      "type": "boolean",
+                      "description": "A message type in the config handles it"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "processed",
+                        "ignored",
+                        "failed"
+                      ],
+                      "description": "What the message would be logged as"
+                    },
+                    "jobId": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "result": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": {}
+                        }
+                      ]
+                    },
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": {}
+                        }
+                      ]
+                    },
+                    "values": {
+                      "type": "object",
+                      "additionalProperties": {},
+                      "description": "The message type's named values (`let`)"
+                    },
+                    "operations": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "step",
+                          "op",
+                          "label",
+                          "status",
+                          "summary"
+                        ],
+                        "properties": {
+                          "step": {
+                            "type": "integer"
+                          },
+                          "op": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "run",
+                              "skipped",
+                              "stopped",
+                              "refused",
+                              "failed"
+                            ]
+                          },
+                          "summary": {
+                            "type": "string"
+                          },
+                          "values": {
+                            "type": "object",
+                            "additionalProperties": {},
+                            "description": "The values the step evaluated"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "422": {
             "description": "RFC 9457 problem details",
             "content": {
               "application/json": {

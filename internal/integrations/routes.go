@@ -11,6 +11,7 @@ import (
 // Register mounts /integrations.
 func Register(rt *httpx.Router, a *app.App) {
 	pool := a.Pool
+	sealKey := SealKey(a.Config.TokenSecret)
 	const manage = "integrations:manage"
 
 	// The signature covers the exact bytes sent, so the body is kept raw. No bearer token.
@@ -77,7 +78,7 @@ func Register(rt *httpx.Router, a *app.App) {
 		if err := httpx.Bind(r, &in); err != nil {
 			return err
 		}
-		out, err := Put(r.Context(), pool, r.PathValue("key"), in)
+		out, err := Put(r.Context(), pool, sealKey, r.PathValue("key"), in)
 		if err != nil {
 			return err
 		}
@@ -101,6 +102,27 @@ func Register(rt *httpx.Router, a *app.App) {
 			return err
 		}
 		return httpx.JSON(w, http.StatusOK, map[string]any{"inboundSecret": secret})
+	}, manage)
+
+	// Pull mode: check the URL now, or fetch it once and show what the items would do (nothing saved).
+	rt.Post("/integrations/{key}/poll-now", func(w http.ResponseWriter, r *http.Request) error {
+		out, err := PollNow(r.Context(), pool, sealKey, r.PathValue("key"), httpx.RequestID(r))
+		if err != nil {
+			return err
+		}
+		return httpx.JSON(w, http.StatusOK, out)
+	}, manage)
+
+	rt.Post("/integrations/{key}/poll-preview", func(w http.ResponseWriter, r *http.Request) error {
+		var in PollPreviewInput
+		if err := httpx.Bind(r, &in); err != nil {
+			return err
+		}
+		out, err := Preview(r.Context(), pool, sealKey, r.PathValue("key"), in, httpx.PrincipalOf(r))
+		if err != nil {
+			return err
+		}
+		return httpx.JSON(w, http.StatusOK, out)
 	}, manage)
 
 	rt.Get("/integrations/{key}/messages", func(w http.ResponseWriter, r *http.Request) error {

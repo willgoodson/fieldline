@@ -12,15 +12,18 @@ You need the `integrations:manage` permission. Everything here is on `/ops/`, ta
 ## Add an integration
 
 1. Select **Add integration…**.
-2. Under **Start from**, pick **A blank mapping** or a template:
+2. Under **How work arrives**, keep **They send to Fieldline** (the other system posts signed messages). For a system
+   that can only list its records, pick **Fieldline checks their URL** instead; see
+   [Check a URL instead](#check-a-url-instead-pull-mode).
+3. Enter a **Name**. The **Key** is filled in from the name (lowercase letters, digits, `-` and `_`, starting with a
+   letter); change it if you like. The key is part of the inbound URL and can't be changed later.
+4. Under **Start the mapping from**, pick **A blank mapping** or a template:
    - **BSS / CRM service orders**: creates a job for each field-work order, updates and cancels it.
    - **811 one-call center**: links locate tickets to jobs, records each utility's answer, clears the locate hold.
    - **GIS network features**: keeps linked GIS features current and holds jobs whose feature is retired.
-3. Enter a **Name**. The **Key** is filled in from the name (lowercase letters, digits, `-` and `_`, starting with a
-   letter); change it if you like. The key is part of the inbound URL and can't be changed later.
-4. Select **Add integration**.
-5. Copy the secret. It is shown once. Select **I have saved the secret**.
-6. Give the sender the inbound URL (**Copy inbound URL**) and the secret.
+5. Select **Add integration**.
+6. Copy the secret. It is shown once. Select **I have saved the secret**.
+7. Give the sender the inbound URL (**Copy inbound URL**) and the secret.
 
 A template is only a starting point. Everything it sets up can be changed on the **Mapping** tab.
 
@@ -184,6 +187,105 @@ named values, and the result.
 
 In the message log, **Test this message…** copies a received message into the test tab.
 
+## Check a URL instead (pull mode)
+
+Many systems can't send webhooks but can list their records over HTTP. For those, pick **Fieldline checks their URL**
+under **How work arrives** when you add the integration (or later, under **Edit…**). Fieldline then fetches the URL on
+a schedule and turns each new item in the answer into a message. Every item goes through the same mapping, the same
+message log, **Test a message** and **Replay** as a message that was sent in.
+
+The settings:
+
+| Setting | What it does |
+|---|---|
+| **URL to check** | Fieldline sends a `GET` to this `http://` or `https://` URL. Put filters the source supports in the query string, such as `?status=open&updated_since=2026-12-01`. |
+| **Check every (minutes)** | At least 1, at most 1440. Default 5. |
+| **Answer format** | **JSON**, or **CSV** with a header row (comma, semicolon or tab). In CSV every value is text. |
+| **Where the items are** | JSON only. The path to the list in the answer, such as `data.orders`. Leave it empty when the answer itself is the list. An expression over `response` also works, for example `filter(response.data.orders, #.status != "draft")`. |
+| **Message id** | An expression over `item` that tells items apart, for example `item.id + ':' + item.updated_at`. An item whose id is already in the message log is skipped. |
+| **Message type** | **The same for every item** (one fixed type), or **Worked out from each item** with an expression over `item`, for example `item.status == "cancelled" ? "order.cancelled" : "order.changed"`. |
+| **Add credentials…** | A bearer token (sent as `Authorization: Bearer …`), or a username and password (HTTP Basic). They are stored encrypted, never shown again, and kept when you edit other settings. **Remove credentials** deletes them. |
+| **Extra headers** | Headers that are not secret, such as an account id. Credentials don't belong here. |
+
+Each item becomes the message `{"type": <the type>, "data": <the item>}`, so the mapping reads the item's fields as
+`data.…`, exactly as for a sent message.
+
+**Choosing the message id.** The id decides what counts as new. With `item.id` alone, each record is handled once:
+later changes to it are not picked up. Add a field that changes whenever the record changes, such as `updated_at` or a
+version number, and a changed record gets a new id and runs again (an `upsertJob` step then updates the job it made).
+Numbers in ids need no conversion, but joining a number to text does: `string(item.id) + ':' + item.version`.
+
+**When checks run.** A check runs at the interval, right after you save new settings, and when you select **Check
+now**. One check handles at most 500 new items; the rest wait for the next one. Answers larger than 5 MB are refused,
+and the source has 20 seconds to answer. When several Fieldline servers run, only one checks a given integration at a
+time. Inactive integrations are not checked.
+
+**When a check fails.** The integration shows **Last check**, **Next check** and, after a failure, why it failed in
+words, for example `HTTP 503 Service Unavailable: maintenance until 14:00`,
+`Connection refused by crm.example.com:443: nothing is listening on that port` or
+`Items path data.order is not in the answer; lists found: data.orders.`. After two or more failed checks in a row,
+Fieldline waits longer before it tries again (twice the interval, then four times, up to 6 hours). A successful check,
+**Check now** or new settings reset this. An item whose id or type can't be worked out is skipped and named in the
+status; the other items still run.
+
+**Try it before it runs.** On **Test a message**, **Fetch items** fetches the URL once and lists the first 20 items,
+each with its message id, its type, whether it is new or already seen, and what it would do (a dry run with your
+unsaved mapping, if any). Nothing is saved or logged. **Test this item step by step** copies an item into the message
+test below it.
+
+### Worked example: open orders from a shop API
+
+The shop answers `GET https://shop.example.com/api/orders?status=open` (with a bearer token) like this:
+
+```json
+{
+  "data": {
+    "orders": [
+      { "id": "SO-1041", "updated_at": "2026-12-15T11:12:00Z", "status": "open", "kind": "install",
+        "address": { "line1": "12 Birch Rd", "city": "Austin" } },
+      { "id": "SO-1043", "updated_at": "2026-12-15T12:05:00Z", "status": "cancelled", "kind": "install",
+        "address": { "line1": "9 Oak Ave", "city": "Round Rock" } }
+    ]
+  },
+  "meta": { "page": 1 }
+}
+```
+
+1. Select **Add integration…**, pick **Fieldline checks their URL**, name it `Shop orders` and start from a blank
+   mapping.
+2. Fill in:
+   - **URL to check**: `https://shop.example.com/api/orders?status=open`
+   - **Where the items are**: `data.orders`
+   - **Message id**: `item.id + ':' + item.updated_at`
+   - **Message type**: **Worked out from each item**,
+     `item.status == "cancelled" ? "order.cancelled" : "order.changed"`
+   - **Add credentials…** → **Bearer token**: the shop's API token.
+3. Select **Add integration**. On the **Mapping** tab add two message types:
+   - `order.changed`: expected field `id` (text), one **Create or update job** step with external id `data.id`, job
+     type `"drop_install"`, title `"Install – " + data.address.line1` and address `data.address`.
+   - `order.cancelled`: **Find job** by external id `data.id` (if missing: ignore), then **Cancel job** with
+     the reason `"Cancelled in the shop"`.
+4. On **Test a message**, select **Fetch items**: SO-1041 *would be processed*, SO-1043 *would be ignored* (no job
+   yet). Save the mapping.
+5. Select **Check now**. The status reads `Last check just now: 2 items, 2 new (1 processed, 1 ignored)`, and the
+   **Messages** tab shows both. The next check finds the same two ids and skips them. When the shop changes SO-1041,
+   its `updated_at` changes, so its id is new and the job is updated.
+
+The same over the API:
+
+```http
+PUT /integrations/shop
+{ "adapter": "generic", "name": "Shop orders", "mode": "poll",
+  "poll": { "url": "https://shop.example.com/api/orders?status=open", "intervalMinutes": 5, "format": "json",
+            "itemsPath": "data.orders", "messageId": "item.id + ':' + item.updated_at",
+            "typeExpr": "item.status == \"cancelled\" ? \"order.cancelled\" : \"order.changed\"",
+            "auth": { "kind": "bearer", "token": "…" } },
+  "config": { "settings": {}, "messages": [ … ] } }
+```
+
+The answer shows the token as `********`. Send `********` back (or leave `auth` out) to keep it; `"auth": null`
+removes it.
+
 ## Message log and replay
 
 The **Messages** tab lists what was received, newest first: when, the type, what it is **About** (the job it touched,
@@ -198,7 +300,8 @@ run a failed message again, or **Replay all failed…** for all of them. Replays
 
 ## Other actions
 
-**Rename…** changes the name. Under **More**: **Rotate secret…** (the old secret stops at once),
+**Edit…** changes the name, how work arrives and the URL check's settings. Under **More**: **Rotate secret…** (for
+integrations that are sent messages; the old secret stops at once),
 **Deactivate integration…**, **Activate integration** and **Delete integration…**. An integration that has received a
 message can only be deactivated.
 
@@ -215,6 +318,13 @@ All need `integrations:manage`. See `openapi/openapi.json` for the shapes.
 | `GET /integrations/{key}/messages` | The message log. Each message has `jobNumber` (the job it touched) and `reference` (the external id or job number the current mapping reads from it), or null. |
 | `POST /integrations/{key}/messages/{id}/replay` | Run a failed message again |
 | `POST /integrations/{key}/inbound` | Where the sender posts (signed) |
+| `POST /integrations/{key}/poll-now` | Check a polling integration's URL now. Answers `status` (`ok` or `failed`), a readable `error`, `counts` (fetched, new, seen, processed, ignored, failed, skipped) and the logged `messages`. 409 `not_polling`, `integration_inactive` or `poll_running`. |
+| `POST /integrations/{key}/poll-preview` | Fetch the URL once and dry-run the first 20 items. Nothing is saved. `poll` tests draft settings, `config` a draft mapping. |
+
+`PUT /integrations/{key}` takes `mode` (`push` or `poll`) and `poll` (the settings above; see
+[Check a URL instead](#check-a-url-instead-pull-mode)). Problems with them answer 422 `invalid_poll` with
+`details.problems`. Integrations in the list have `mode`, `poll` (credentials masked) and `pollStatus` (`lastAt`,
+`status`, `error`, `nextAt`, `failures`, `counts`, `running`).
 
 A failed message stores an error with a `code`: `invalid_message` (the message lacks a field or has the wrong shape),
 `mapping_failed` (an expression could not be worked out for this message) or the code of the refused change, for

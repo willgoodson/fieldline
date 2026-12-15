@@ -29,6 +29,15 @@ const dialog = ref<{ integ: Integration | null } | null>(null);
 const secret = ref<{ title: string; intro?: string; items: SecretItem[] } | null>(null);
 
 const presetName = (i: Integration) => presets.value.find((p) => p.key === (i.config as { preset?: string }).preset)?.name ?? 'Custom mapping';
+/** The list's one-line status: the last message, or for a polling integration its last check. */
+function listStatus(i: Integration): string {
+  if (i.mode === 'poll') {
+    const s = i.pollStatus;
+    if (!s?.lastAt) return 'checks a URL · not checked yet';
+    return `checks a URL · ${s.status === 'failed' ? 'last check failed' : 'last checked'} ${fmtDateTime(s.lastAt)}`;
+  }
+  return i.lastMessageAt ? `last message ${fmtDateTime(i.lastMessageAt)}` : 'no messages yet';
+}
 const current = computed(() => integrations.value.find((i) => i.key === selected.value) ?? null);
 
 async function load() {
@@ -63,9 +72,11 @@ async function pick(key: string) {
   selected.value = key;
 }
 
-function saved(out: { integration: { key: string; name: string; inboundUrl: string }; inboundSecret?: string | null } | null) {
+function saved(out: { integration: { key: string; name: string; inboundUrl: string; mode: string }; inboundSecret?: string | null; created?: boolean } | null) {
   dialog.value = null;
-  if (out?.inboundSecret) {
+  if (out?.integration.mode === 'poll') {
+    toast(out.created ? `${out.integration.name} is set up. The first check runs within a minute.` : 'Changes saved.');
+  } else if (out?.inboundSecret) {
     secret.value = {
       title: `${out.integration.name} is set up`,
       intro: 'Give the sending system the inbound URL and this secret. It signs every message with it (Standard Webhooks).',
@@ -113,7 +124,9 @@ async function remove(integ: Integration) {
 
 async function setActive(integ: Integration, active: boolean) {
   if (!active && !await confirmDialog({
-    title: `Deactivate "${integ.name}"?`, message: 'Its messages will be refused (401) until it is activated again.', okLabel: 'Deactivate integration', danger: true,
+    title: `Deactivate "${integ.name}"?`,
+    message: integ.mode === 'poll' ? 'Fieldline stops checking its URL until it is activated again.' : 'Its messages will be refused (401) until it is activated again.',
+    okLabel: 'Deactivate integration', danger: true,
   })) return;
   try {
     await api.put('/integrations/{key}', { path: { key: integ.key }, body: { adapter: integ.adapter, name: integ.name, active } });
@@ -134,7 +147,7 @@ async function setActive(integ: Integration, active: boolean) {
             <button type="button" :aria-current="i.key === selected" @click="pick(i.key)">
               <span class="name">{{ i.name }}</span>
               <span class="meta">{{ i.key }} · {{ presetName(i) }}</span>
-              <span class="meta">{{ i.lastMessageAt ? `last message ${fmtDateTime(i.lastMessageAt)}` : 'no messages yet' }}</span>
+              <span class="meta">{{ listStatus(i) }}</span>
               <span class="counts">
                 <span v-if="!i.active" class="pill off">inactive</span>
                 <span v-for="s in (['processed', 'ignored', 'failed'] as const)" :key="s" class="pill" :class="{ [s]: i.last24h?.[s] }" title="last 24 hours">{{ i.last24h?.[s] ?? 0 }} {{ s }}</span>

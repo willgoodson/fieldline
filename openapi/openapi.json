@@ -33099,7 +33099,10 @@
                           "active",
                           "inboundUrl",
                           "createdAt",
-                          "updatedAt"
+                          "updatedAt",
+                          "mode",
+                          "poll",
+                          "pollStatus"
                         ],
                         "properties": {
                           "key": {
@@ -33157,6 +33160,222 @@
                               },
                               {
                                 "type": "string"
+                              }
+                            ]
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "push",
+                              "poll"
+                            ],
+                            "description": "push: receives signed messages at inboundUrl; poll: checks a URL"
+                          },
+                          "poll": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "url",
+                                  "intervalMinutes",
+                                  "format",
+                                  "itemsPath",
+                                  "messageId",
+                                  "type",
+                                  "typeExpr",
+                                  "headers",
+                                  "auth"
+                                ],
+                                "description": "The URL check: GET `url` every `intervalMinutes`, read the items and run each new one through the mapping as `{type, data: item}`",
+                                "properties": {
+                                  "url": {
+                                    "type": "string"
+                                  },
+                                  "intervalMinutes": {
+                                    "type": "integer"
+                                  },
+                                  "format": {
+                                    "type": "string",
+                                    "enum": [
+                                      "json",
+                                      "csv"
+                                    ]
+                                  },
+                                  "itemsPath": {
+                                    "type": "string",
+                                    "description": "JSON: where the list of items is, as a path (`data.orders`) or an expression over `response`; empty when the answer is the list"
+                                  },
+                                  "messageId": {
+                                    "type": "string",
+                                    "description": "Expression over `item` giving each item's message id; an id already in the log is skipped"
+                                  },
+                                  "type": {
+                                    "type": "string",
+                                    "description": "The message type of every item (when typeExpr is empty)"
+                                  },
+                                  "typeExpr": {
+                                    "type": "string",
+                                    "description": "Expression over `item` giving its message type"
+                                  },
+                                  "headers": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    },
+                                    "description": "Extra request headers (not secret; use auth for credentials)"
+                                  },
+                                  "auth": {
+                                    "anyOf": [
+                                      {
+                                        "type": "null"
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "bearer",
+                                              "basic"
+                                            ]
+                                          },
+                                          "username": {
+                                            "type": "string"
+                                          },
+                                          "token": {
+                                            "type": "string",
+                                            "description": "Always `********`: the secret is never returned"
+                                          },
+                                          "password": {
+                                            "type": "string",
+                                            "description": "Always `********`: the secret is never returned"
+                                          }
+                                        }
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            ]
+                          },
+                          "pollStatus": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "lastAt",
+                                  "status",
+                                  "error",
+                                  "nextAt",
+                                  "failures",
+                                  "counts",
+                                  "running"
+                                ],
+                                "properties": {
+                                  "lastAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "null"
+                                      },
+                                      {
+                                        "type": "string"
+                                      }
+                                    ]
+                                  },
+                                  "status": {
+                                    "anyOf": [
+                                      {
+                                        "type": "null"
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "ok",
+                                          "failed"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "error": {
+                                    "anyOf": [
+                                      {
+                                        "type": "null"
+                                      },
+                                      {
+                                        "type": "string",
+                                        "description": "Why the last check failed, in words"
+                                      }
+                                    ]
+                                  },
+                                  "nextAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "null"
+                                      },
+                                      {
+                                        "type": "string"
+                                      }
+                                    ]
+                                  },
+                                  "failures": {
+                                    "type": "integer",
+                                    "description": "Failed checks in a row; each doubles the wait (up to 6 hours)"
+                                  },
+                                  "counts": {
+                                    "anyOf": [
+                                      {
+                                        "type": "null"
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "fetched",
+                                          "new",
+                                          "seen",
+                                          "processed",
+                                          "ignored",
+                                          "failed",
+                                          "skipped"
+                                        ],
+                                        "properties": {
+                                          "fetched": {
+                                            "type": "integer"
+                                          },
+                                          "new": {
+                                            "type": "integer"
+                                          },
+                                          "seen": {
+                                            "type": "integer"
+                                          },
+                                          "processed": {
+                                            "type": "integer"
+                                          },
+                                          "ignored": {
+                                            "type": "integer"
+                                          },
+                                          "failed": {
+                                            "type": "integer"
+                                          },
+                                          "skipped": {
+                                            "type": "integer"
+                                          }
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  "running": {
+                                    "type": "boolean"
+                                  }
+                                }
                               }
                             ]
                           }
@@ -33253,7 +33472,7 @@
         "tags": [
           "integrations"
         ],
-        "description": "Creating one also creates its service API client and returns the inbound signing secret once. `adapter` is `generic` (the configurable mapping; `config` is the whole mapping) or a template key (`bss`, `onecall`, `gis`): a new integration then starts from that template, and a `config` without `messages` is read as settings laid over the template's own, as before. Stored integrations use `generic`. The config is checked on save: a config with problems answers 422 `invalid_config` with `details.problems` ([{ path, message }]).",
+        "description": "Creating one also creates its service API client and returns the inbound signing secret once. `adapter` is `generic` (the configurable mapping; `config` is the whole mapping) or a template key (`bss`, `onecall`, `gis`): a new integration then starts from that template, and a `config` without `messages` is read as settings laid over the template's own, as before. Stored integrations use `generic`. The config is checked on save: a config with problems answers 422 `invalid_config` with `details.problems` ([{ path, message }]). `mode: poll` makes it check a URL instead (`poll` settings; required unless already stored); a problem with them answers 422 `invalid_poll` with `details.problems`.",
         "requestBody": {
           "required": true,
           "content": {
@@ -33279,6 +33498,96 @@
                   },
                   "active": {
                     "type": "boolean"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "push",
+                      "poll"
+                    ],
+                    "description": "push (the default for a new integration): it receives signed messages; poll: Fieldline checks `poll.url`. Left out keeps the stored mode."
+                  },
+                  "poll": {
+                    "type": "object",
+                    "required": [
+                      "url",
+                      "messageId"
+                    ],
+                    "additionalProperties": false,
+                    "description": "The URL check's settings. `auth` left out keeps the stored credential; null removes it; a token or password of `********` keeps the stored secret.",
+                    "properties": {
+                      "url": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "intervalMinutes": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1440,
+                        "default": 5
+                      },
+                      "format": {
+                        "type": "string",
+                        "enum": [
+                          "json",
+                          "csv"
+                        ],
+                        "default": "json"
+                      },
+                      "itemsPath": {
+                        "type": "string"
+                      },
+                      "messageId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "type": {
+                        "type": "string"
+                      },
+                      "typeExpr": {
+                        "type": "string"
+                      },
+                      "headers": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Extra request headers (not secret; use auth for credentials)"
+                      },
+                      "auth": {
+                        "anyOf": [
+                          {
+                            "type": "null"
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "kind"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "none",
+                                  "bearer",
+                                  "basic"
+                                ]
+                              },
+                              "token": {
+                                "type": "string"
+                              },
+                              "username": {
+                                "type": "string"
+                              },
+                              "password": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
                   }
                 },
                 "additionalProperties": false
@@ -33324,7 +33633,10 @@
                         "active",
                         "inboundUrl",
                         "createdAt",
-                        "updatedAt"
+                        "updatedAt",
+                        "mode",
+                        "poll",
+                        "pollStatus"
                       ],
                       "properties": {
                         "key": {
@@ -33384,6 +33696,222 @@
                               "type": "string"
                             }
                           ]
+                        },
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "push",
+                            "poll"
+                          ],
+                          "description": "push: receives signed messages at inboundUrl; poll: checks a URL"
+                        },
+                        "poll": {
+                          "anyOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "object",
+                              "required": [
+                                "url",
+                                "intervalMinutes",
+                                "format",
+                                "itemsPath",
+                                "messageId",
+                                "type",
+                                "typeExpr",
+                                "headers",
+                                "auth"
+                              ],
+                              "description": "The URL check: GET `url` every `intervalMinutes`, read the items and run each new one through the mapping as `{type, data: item}`",
+                              "properties": {
+                                "url": {
+                                  "type": "string"
+                                },
+                                "intervalMinutes": {
+                                  "type": "integer"
+                                },
+                                "format": {
+                                  "type": "string",
+                                  "enum": [
+                                    "json",
+                                    "csv"
+                                  ]
+                                },
+                                "itemsPath": {
+                                  "type": "string",
+                                  "description": "JSON: where the list of items is, as a path (`data.orders`) or an expression over `response`; empty when the answer is the list"
+                                },
+                                "messageId": {
+                                  "type": "string",
+                                  "description": "Expression over `item` giving each item's message id; an id already in the log is skipped"
+                                },
+                                "type": {
+                                  "type": "string",
+                                  "description": "The message type of every item (when typeExpr is empty)"
+                                },
+                                "typeExpr": {
+                                  "type": "string",
+                                  "description": "Expression over `item` giving its message type"
+                                },
+                                "headers": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "string"
+                                  },
+                                  "description": "Extra request headers (not secret; use auth for credentials)"
+                                },
+                                "auth": {
+                                  "anyOf": [
+                                    {
+                                      "type": "null"
+                                    },
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "kind"
+                                      ],
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "bearer",
+                                            "basic"
+                                          ]
+                                        },
+                                        "username": {
+                                          "type": "string"
+                                        },
+                                        "token": {
+                                          "type": "string",
+                                          "description": "Always `********`: the secret is never returned"
+                                        },
+                                        "password": {
+                                          "type": "string",
+                                          "description": "Always `********`: the secret is never returned"
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        "pollStatus": {
+                          "anyOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "object",
+                              "required": [
+                                "lastAt",
+                                "status",
+                                "error",
+                                "nextAt",
+                                "failures",
+                                "counts",
+                                "running"
+                              ],
+                              "properties": {
+                                "lastAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "null"
+                                    },
+                                    {
+                                      "type": "string"
+                                    }
+                                  ]
+                                },
+                                "status": {
+                                  "anyOf": [
+                                    {
+                                      "type": "null"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "ok",
+                                        "failed"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "error": {
+                                  "anyOf": [
+                                    {
+                                      "type": "null"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "description": "Why the last check failed, in words"
+                                    }
+                                  ]
+                                },
+                                "nextAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "null"
+                                    },
+                                    {
+                                      "type": "string"
+                                    }
+                                  ]
+                                },
+                                "failures": {
+                                  "type": "integer",
+                                  "description": "Failed checks in a row; each doubles the wait (up to 6 hours)"
+                                },
+                                "counts": {
+                                  "anyOf": [
+                                    {
+                                      "type": "null"
+                                    },
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "fetched",
+                                        "new",
+                                        "seen",
+                                        "processed",
+                                        "ignored",
+                                        "failed",
+                                        "skipped"
+                                      ],
+                                      "properties": {
+                                        "fetched": {
+                                          "type": "integer"
+                                        },
+                                        "new": {
+                                          "type": "integer"
+                                        },
+                                        "seen": {
+                                          "type": "integer"
+                                        },
+                                        "processed": {
+                                          "type": "integer"
+                                        },
+                                        "ignored": {
+                                          "type": "integer"
+                                        },
+                                        "failed": {
+                                          "type": "integer"
+                                        },
+                                        "skipped": {
+                                          "type": "integer"
+                                        }
+                                      }
+                                    }
+                                  ]
+                                },
+                                "running": {
+                                  "type": "boolean"
+                                }
+                              }
+                            }
+                          ]
                         }
                       }
                     },
@@ -33428,7 +33956,10 @@
                         "active",
                         "inboundUrl",
                         "createdAt",
-                        "updatedAt"
+                        "updatedAt",
+                        "mode",
+                        "poll",
+                        "pollStatus"
                       ],
                       "properties": {
                         "key": {
@@ -33486,6 +34017,222 @@
                             },
                             {
                               "type": "string"
+                            }
+                          ]
+                        },
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "push",
+                            "poll"
+                          ],
+                          "description": "push: receives signed messages at inboundUrl; poll: checks a URL"
+                        },
+                        "poll": {
+                          "anyOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "object",
+                              "required": [
+                                "url",
+                                "intervalMinutes",
+                                "format",
+                                "itemsPath",
+                                "messageId",
+                                "type",
+                                "typeExpr",
+                                "headers",
+                                "auth"
+                              ],
+                              "description": "The URL check: GET `url` every `intervalMinutes`, read the items and run each new one through the mapping as `{type, data: item}`",
+                              "properties": {
+                                "url": {
+                                  "type": "string"
+                                },
+                                "intervalMinutes": {
+                                  "type": "integer"
+                                },
+                                "format": {
+                                  "type": "string",
+                                  "enum": [
+                                    "json",
+                                    "csv"
+                                  ]
+                                },
+                                "itemsPath": {
+                                  "type": "string",
+                                  "description": "JSON: where the list of items is, as a path (`data.orders`) or an expression over `response`; empty when the answer is the list"
+                                },
+                                "messageId": {
+                                  "type": "string",
+                                  "description": "Expression over `item` giving each item's message id; an id already in the log is skipped"
+                                },
+                                "type": {
+                                  "type": "string",
+                                  "description": "The message type of every item (when typeExpr is empty)"
+                                },
+                                "typeExpr": {
+                                  "type": "string",
+                                  "description": "Expression over `item` giving its message type"
+                                },
+                                "headers": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "string"
+                                  },
+                                  "description": "Extra request headers (not secret; use auth for credentials)"
+                                },
+                                "auth": {
+                                  "anyOf": [
+                                    {
+                                      "type": "null"
+                                    },
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "kind"
+                                      ],
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "bearer",
+                                            "basic"
+                                          ]
+                                        },
+                                        "username": {
+                                          "type": "string"
+                                        },
+                                        "token": {
+                                          "type": "string",
+                                          "description": "Always `********`: the secret is never returned"
+                                        },
+                                        "password": {
+                                          "type": "string",
+                                          "description": "Always `********`: the secret is never returned"
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        "pollStatus": {
+                          "anyOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "object",
+                              "required": [
+                                "lastAt",
+                                "status",
+                                "error",
+                                "nextAt",
+                                "failures",
+                                "counts",
+                                "running"
+                              ],
+                              "properties": {
+                                "lastAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "null"
+                                    },
+                                    {
+                                      "type": "string"
+                                    }
+                                  ]
+                                },
+                                "status": {
+                                  "anyOf": [
+                                    {
+                                      "type": "null"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "ok",
+                                        "failed"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "error": {
+                                  "anyOf": [
+                                    {
+                                      "type": "null"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "description": "Why the last check failed, in words"
+                                    }
+                                  ]
+                                },
+                                "nextAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "null"
+                                    },
+                                    {
+                                      "type": "string"
+                                    }
+                                  ]
+                                },
+                                "failures": {
+                                  "type": "integer",
+                                  "description": "Failed checks in a row; each doubles the wait (up to 6 hours)"
+                                },
+                                "counts": {
+                                  "anyOf": [
+                                    {
+                                      "type": "null"
+                                    },
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "fetched",
+                                        "new",
+                                        "seen",
+                                        "processed",
+                                        "ignored",
+                                        "failed",
+                                        "skipped"
+                                      ],
+                                      "properties": {
+                                        "fetched": {
+                                          "type": "integer"
+                                        },
+                                        "new": {
+                                          "type": "integer"
+                                        },
+                                        "seen": {
+                                          "type": "integer"
+                                        },
+                                        "processed": {
+                                          "type": "integer"
+                                        },
+                                        "ignored": {
+                                          "type": "integer"
+                                        },
+                                        "failed": {
+                                          "type": "integer"
+                                        },
+                                        "skipped": {
+                                          "type": "integer"
+                                        }
+                                      }
+                                    }
+                                  ]
+                                },
+                                "running": {
+                                  "type": "boolean"
+                                }
+                              }
                             }
                           ]
                         }
@@ -34942,6 +35689,903 @@
             }
           },
           "404": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/integrations/{key}/poll-now": {
+      "post": {
+        "summary": "Check a polling integration's URL now",
+        "description": "Fetches the URL, runs each new item through the mapping (logged like a received message) and records the check. 409 `not_polling` for an integration that receives messages, `integration_inactive`, or `poll_running` while a check is in progress. A failed fetch answers 200 with `status: failed` and a readable `error`.",
+        "tags": [
+          "integrations"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]*$"
+            },
+            "in": "path",
+            "name": "key",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "error",
+                    "counts",
+                    "messages",
+                    "nextAt"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "failed"
+                      ]
+                    },
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "counts": {
+                      "type": "object",
+                      "required": [
+                        "fetched",
+                        "new",
+                        "seen",
+                        "processed",
+                        "ignored",
+                        "failed",
+                        "skipped"
+                      ],
+                      "properties": {
+                        "fetched": {
+                          "type": "integer"
+                        },
+                        "new": {
+                          "type": "integer"
+                        },
+                        "seen": {
+                          "type": "integer"
+                        },
+                        "processed": {
+                          "type": "integer"
+                        },
+                        "ignored": {
+                          "type": "integer"
+                        },
+                        "failed": {
+                          "type": "integer"
+                        },
+                        "skipped": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "messages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "integration",
+                          "messageId",
+                          "type",
+                          "status",
+                          "attempts",
+                          "jobId",
+                          "result",
+                          "error",
+                          "payload",
+                          "receivedAt",
+                          "processedAt",
+                          "jobNumber",
+                          "reference"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "integration": {
+                            "type": "string"
+                          },
+                          "messageId": {
+                            "type": "string",
+                            "description": "The sender's webhook-id"
+                          },
+                          "type": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "processed",
+                              "ignored",
+                              "failed"
+                            ]
+                          },
+                          "attempts": {
+                            "type": "integer"
+                          },
+                          "jobId": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "result": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "object",
+                                "additionalProperties": {}
+                              }
+                            ]
+                          },
+                          "error": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "object",
+                                "additionalProperties": {}
+                              }
+                            ]
+                          },
+                          "payload": {},
+                          "receivedAt": {
+                            "type": "string"
+                          },
+                          "processedAt": {
+                            "type": "string"
+                          },
+                          "jobNumber": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ],
+                            "description": "Number of the job the message touched"
+                          },
+                          "reference": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ],
+                            "description": "The external id (or job number) the mapping reads from the message, for the log"
+                          }
+                        }
+                      },
+                      "description": "The messages this check logged (at most 50)"
+                    },
+                    "nextAt": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/integrations/{key}/poll-preview": {
+      "post": {
+        "summary": "Fetch a polling integration's URL once and show what each item would do",
+        "description": "Nothing is saved, changed or logged. `poll` tests draft settings (a credential of `********` uses the stored one), `config` a draft mapping. Up to 20 items come back; each new one with a dry run. A failed fetch answers 200 with a readable `error`.",
+        "tags": [
+          "integrations"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]*$"
+            },
+            "in": "path",
+            "name": "key",
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "poll": {
+                    "type": "object",
+                    "required": [
+                      "url",
+                      "messageId"
+                    ],
+                    "additionalProperties": false,
+                    "description": "The URL check's settings. `auth` left out keeps the stored credential; null removes it; a token or password of `********` keeps the stored secret.",
+                    "properties": {
+                      "url": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "intervalMinutes": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1440,
+                        "default": 5
+                      },
+                      "format": {
+                        "type": "string",
+                        "enum": [
+                          "json",
+                          "csv"
+                        ],
+                        "default": "json"
+                      },
+                      "itemsPath": {
+                        "type": "string"
+                      },
+                      "messageId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "type": {
+                        "type": "string"
+                      },
+                      "typeExpr": {
+                        "type": "string"
+                      },
+                      "headers": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Extra request headers (not secret; use auth for credentials)"
+                      },
+                      "auth": {
+                        "anyOf": [
+                          {
+                            "type": "null"
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "kind"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "none",
+                                  "bearer",
+                                  "basic"
+                                ]
+                              },
+                              "token": {
+                                "type": "string"
+                              },
+                              "username": {
+                                "type": "string"
+                              },
+                              "password": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "config": {
+                    "type": "object",
+                    "additionalProperties": {},
+                    "description": "Test this mapping instead of the saved one"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "fetched",
+                    "new",
+                    "seen",
+                    "items"
+                  ],
+                  "properties": {
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "fetched": {
+                      "type": "integer"
+                    },
+                    "new": {
+                      "type": "integer"
+                    },
+                    "seen": {
+                      "type": "integer"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "index",
+                          "messageId",
+                          "type",
+                          "seen",
+                          "data",
+                          "error",
+                          "dryRun"
+                        ],
+                        "properties": {
+                          "index": {
+                            "type": "integer"
+                          },
+                          "messageId": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "type": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "seen": {
+                            "type": "boolean",
+                            "description": "Its message id is already in the log, so a check would skip it"
+                          },
+                          "data": {
+                            "type": "object",
+                            "additionalProperties": {}
+                          },
+                          "error": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "dryRun": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "type",
+                                  "matched",
+                                  "status",
+                                  "jobId",
+                                  "result",
+                                  "error",
+                                  "values",
+                                  "operations"
+                                ],
+                                "properties": {
+                                  "type": {
+                                    "anyOf": [
+                                      {
+                                        "type": "null"
+                                      },
+                                      {
+                                        "type": "string"
+                                      }
+                                    ]
+                                  },
+                                  "matched": {
+                                    "type": "boolean",
+                                    "description": "A message type in the config handles it"
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "processed",
+                                      "ignored",
+                                      "failed"
+                                    ],
+                                    "description": "What the message would be logged as"
+                                  },
+                                  "jobId": {
+                                    "anyOf": [
+                                      {
+                                        "type": "null"
+                                      },
+                                      {
+                                        "type": "string"
+                                      }
+                                    ]
+                                  },
+                                  "result": {
+                                    "anyOf": [
+                                      {
+                                        "type": "null"
+                                      },
+                                      {
+                                        "type": "object",
+                                        "additionalProperties": {}
+                                      }
+                                    ]
+                                  },
+                                  "error": {
+                                    "anyOf": [
+                                      {
+                                        "type": "null"
+                                      },
+                                      {
+                                        "type": "object",
+                                        "additionalProperties": {}
+                                      }
+                                    ]
+                                  },
+                                  "values": {
+                                    "type": "object",
+                                    "additionalProperties": {},
+                                    "description": "The message type's named values (`let`)"
+                                  },
+                                  "operations": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "required": [
+                                        "step",
+                                        "op",
+                                        "label",
+                                        "status",
+                                        "summary"
+                                      ],
+                                      "properties": {
+                                        "step": {
+                                          "type": "integer"
+                                        },
+                                        "op": {
+                                          "type": "string"
+                                        },
+                                        "label": {
+                                          "type": "string"
+                                        },
+                                        "status": {
+                                          "type": "string",
+                                          "enum": [
+                                            "run",
+                                            "skipped",
+                                            "stopped",
+                                            "refused",
+                                            "failed"
+                                          ]
+                                        },
+                                        "summary": {
+                                          "type": "string"
+                                        },
+                                        "values": {
+                                          "type": "object",
+                                          "additionalProperties": {},
+                                          "description": "The values the step evaluated"
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "409": {
             "description": "RFC 9457 problem details",
             "content": {
               "application/json": {

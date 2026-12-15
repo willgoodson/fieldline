@@ -1,7 +1,7 @@
 package transforms
 
 // The `template.v1` transform builds a payload from data, not code: its config holds a JSON body whose strings may
-// contain {{ expressions }}, plus optional extra HTTP headers. Chat and automation presets (presets.json) and email
+// contain {{ expressions }}, plus optional extra HTTP headers and a body format (JSON, form fields or text). Chat and automation presets (presets.json) and email
 // subjects and bodies all use it, so one small language covers every outbound shape.
 //
 // An expression is a dotted path into the context, then optional filters: {{ job.number }},
@@ -10,12 +10,15 @@ package transforms
 //
 // The context: event (id, type, subject, time, sequence), actor, data (the event's data), job (the job as
 // GET /jobs/{id} shows it now, or null), summary (one plain line describing the event), address (the job's address
-// on one line), link (the job's page, when a base URL is known) and config (the transform config itself).
+// on one line), link (the job's page, when a base URL is known), config (the transform config itself) and secret (the
+// destination's secret credential, for an API that wants it in the body; masked wherever a payload is shown).
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -406,15 +409,39 @@ func applyFilter(name string, v, arg any) (any, error) {
 
 // Rendered is a template's output for one event.
 type Rendered struct {
-	Body    any               // the JSON body (webhooks)
+	Body    any               // the body: JSON, form fields or text, as Format says
+	Format  string            // json (default), form or text
 	Headers map[string]string // extra HTTP headers
 	Subject string            // email subject
 	Text    string            // email body
 }
 
+// Body formats a template can send. json is the default; form is application/x-www-form-urlencoded (Twilio and other
+// older APIs); text sends the rendered text as it is (ntfy's plain publish, plain-text receivers).
+const (
+	FormatJSON = "json"
+	FormatForm = "form"
+	FormatText = "text"
+)
+
 // reserved headers a template may not set: the signature, and what the HTTP client sets itself.
 var reservedHeaders = map[string]bool{"webhook-id": true, "webhook-timestamp": true, "webhook-signature": true,
 	"content-length": true, "host": true, "transfer-encoding": true, "connection": true}
+
+// credentialHeaders hold credentials, so they belong in the subscription's sealed `auth`, never in the template
+// (which is stored and shown in plain text).
+var credentialHeaders = map[string]bool{"authorization": true, "proxy-authorization": true}
+
+// ReservedHeader says why a header name cannot be set by a template or as a credential header ("" when it can).
+func ReservedHeader(name string) string {
+	switch k := strings.ToLower(strings.TrimSpace(name)); {
+	case reservedHeaders[k]:
+		return fmt.Sprintf("header %s is set by Fieldline and cannot be changed", name)
+	case credentialHeaders[k]:
+		return fmt.Sprintf("header %s holds a credential, so it is not kept in the template's plain-text headers: put it in the credentials (auth) instead, where it is stored encrypted", name)
+	}
+	return ""
+}
 
 // CheckTemplateConfig reports a template config that can never render, so a mistake shows when saving.
 func CheckTemplateConfig(config map[string]any) error {
@@ -427,8 +454,8 @@ func CheckTemplateConfig(config map[string]any) error {
 			if _, ok := v.(string); !ok {
 				return fmt.Errorf("header %s must be a text", k)
 			}
-			if reservedHeaders[strings.ToLower(k)] {
-				return fmt.Errorf("header %s is set by Fieldline and cannot be changed", k)
+			if why := ReservedHeader(k); why != "" {
+				return errors.New(why)
 			}
 		}
 	}
@@ -439,20 +466,53 @@ func CheckTemplateConfig(config map[string]any) error {
 			}
 		}
 	}
+	format, err := formatOf(config)
+	if err != nil {
+		return err
+	}
+	if body, ok := config["body"]; ok {
+		switch _, isObj := body.(map[string]any); {
+		case format == FormatForm && !isObj:
+			return fmt.Errorf("a form body must be an object of field names to values, like {\"Body\": \"{{ summary }}\"}")
+		case format == FormatText:
+			if _, ok := body.(string); !ok {
+				return fmt.Errorf("a text body must be one text, like \"{{ summary }}\"")
+			}
+		}
+	}
 	// Render against an empty context: catches unclosed braces, bad paths and unknown filters.
-	_, err := RenderTemplate(config, map[string]any{})
+	_, err = RenderTemplate(config, map[string]any{})
 	return err
+}
+
+func formatOf(config map[string]any) (string, error) {
+	v, ok := config["format"]
+	if !ok || v == nil {
+		return FormatJSON, nil
+	}
+	s, _ := v.(string)
+	switch s {
+	case FormatJSON, FormatForm, FormatText:
+		return s, nil
+	}
+	return "", fmt.Errorf("format must be json, form or text")
 }
 
 // RenderTemplate renders a template.v1 config against a context.
 func RenderTemplate(config map[string]any, vars map[string]any) (*Rendered, error) {
-	out := &Rendered{Headers: map[string]string{}}
+	format, err := formatOf(config)
+	if err != nil {
+		return nil, err
+	}
+	out := &Rendered{Headers: map[string]string{}, Format: format}
 	body, ok := config["body"]
 	if !ok {
 		// No body: the summary and link, which most JSON receivers can show.
 		body = map[string]any{"text": "{{ summary }}{{ link | prefix: \"\n\" }}"}
+		if format == FormatText {
+			body = "{{ summary }}{{ link | prefix: \"\n\" }}"
+		}
 	}
-	var err error
 	if out.Body, err = RenderValue(body, vars); err != nil {
 		return nil, err
 	}
@@ -482,11 +542,54 @@ func RenderTemplate(config map[string]any, vars map[string]any) (*Rendered, erro
 	return out, nil
 }
 
+// Encode is the HTTP body and content type of a rendered payload. A form body is the object's members as fields,
+// in key order: texts as they are, numbers and booleans as text, an array as the field repeated, other values as
+// JSON, and null left out.
+func Encode(r *Rendered) ([]byte, string, error) {
+	switch r.Format {
+	case FormatForm:
+		var b strings.Builder
+		add := func(k string, v any) {
+			if b.Len() > 0 {
+				b.WriteByte('&')
+			}
+			b.WriteString(url.QueryEscape(k))
+			b.WriteByte('=')
+			b.WriteString(url.QueryEscape(Text(v)))
+		}
+		fields, ok := r.Body.(Obj)
+		if !ok {
+			return nil, "", fmt.Errorf("a form body must be an object of field names to values")
+		}
+		for _, kv := range fields {
+			switch v := kv.V.(type) {
+			case nil:
+			case []any:
+				for _, x := range v {
+					if x != nil {
+						add(kv.K, x)
+					}
+				}
+			default:
+				add(kv.K, v)
+			}
+		}
+		return []byte(b.String()), "application/x-www-form-urlencoded", nil
+	case FormatText:
+		return []byte(Text(r.Body)), "text/plain; charset=utf-8", nil
+	}
+	b, err := Marshal(r.Body)
+	return b, "application/json", err
+}
+
 // Render runs a subscription's transform for an event: the template's full output, or a built-in transform's body.
-// nil means the transform skips this event.
-func Render(ctx context.Context, q db.Querier, key string, e events.Row, config map[string]any) (*Rendered, error) {
+// nil means the transform skips this event. secret is what {{ secret }} reads: the destination's credential when
+// sending, a mask when showing (see webhooks.Auth).
+func Render(ctx context.Context, q db.Querier, key string, e events.Row, config map[string]any, secret string) (*Rendered, error) {
 	if key == TemplateKey {
-		return RenderTemplate(config, Context(ctx, q, e, config))
+		vars := Context(ctx, q, e, config)
+		vars["secret"] = secret
+		return RenderTemplate(config, vars)
 	}
 	t := Get(key)
 	if t == nil {
@@ -496,7 +599,7 @@ func Render(ctx context.Context, q db.Querier, key string, e events.Row, config 
 	if err != nil || obj == nil {
 		return nil, err
 	}
-	return &Rendered{Body: obj, Headers: map[string]string{}}, nil
+	return &Rendered{Body: obj, Format: FormatJSON, Headers: map[string]string{}}, nil
 }
 
 func applyTemplate(ctx context.Context, q db.Querier, e events.Row, config map[string]any) (Obj, error) {

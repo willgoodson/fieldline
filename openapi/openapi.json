@@ -8831,7 +8831,59 @@
                   },
                   "transformConfig": {
                     "type": "object",
-                    "additionalProperties": {}
+                    "additionalProperties": {},
+                    "description": "template.v1: body (any JSON; for format form an object of fields, for format text one text), format (json, form or text; default json), headers (extra non-secret headers; Authorization belongs in auth), subject and text (email), baseUrl"
+                  },
+                  "auth": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "type"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "bearer",
+                              "basic",
+                              "header",
+                              "secret"
+                            ],
+                            "description": "bearer: Authorization: Bearer <token>. basic: HTTP Basic with username and password. header: <name>: [<prefix> ]<value>, e.g. Authorization: GenieKey <key> or X-Api-Key: <key>. secret: no header; the template reads the value as {{ secret }} (e.g. PagerDuty's routing_key)."
+                          },
+                          "token": {
+                            "type": "string",
+                            "description": "bearer"
+                          },
+                          "username": {
+                            "type": "string",
+                            "description": "basic"
+                          },
+                          "password": {
+                            "type": "string",
+                            "description": "basic"
+                          },
+                          "name": {
+                            "type": "string",
+                            "description": "header: the header name"
+                          },
+                          "prefix": {
+                            "type": "string",
+                            "description": "header: an optional word before the value, such as GenieKey or Token"
+                          },
+                          "value": {
+                            "type": "string",
+                            "description": "header and secret"
+                          }
+                        }
+                      }
+                    ],
+                    "description": "Secret credentials for the receiver's API, stored encrypted and never returned. Leave out to keep the saved ones, null to remove them, or give a new object to replace them. Not for mailto: destinations."
                   }
                 }
               }
@@ -8856,7 +8908,8 @@
                     "transformConfig",
                     "targetKey",
                     "createdAt",
-                    "secret"
+                    "secret",
+                    "auth"
                   ],
                   "properties": {
                     "id": {
@@ -8912,6 +8965,79 @@
                     },
                     "secret": {
                       "type": "string"
+                    },
+                    "auth": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "type",
+                            "name",
+                            "prefix",
+                            "last4",
+                            "usernameLast4"
+                          ],
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "enum": [
+                                "bearer",
+                                "basic",
+                                "header",
+                                "secret"
+                              ]
+                            },
+                            "name": {
+                              "anyOf": [
+                                {
+                                  "type": "null"
+                                },
+                                {
+                                  "type": "string"
+                                }
+                              ],
+                              "description": "The header the credential is sent in (null for secret)"
+                            },
+                            "prefix": {
+                              "anyOf": [
+                                {
+                                  "type": "null"
+                                },
+                                {
+                                  "type": "string"
+                                }
+                              ],
+                              "description": "The word before the value: Bearer, Basic, GenieKey…"
+                            },
+                            "last4": {
+                              "anyOf": [
+                                {
+                                  "type": "null"
+                                },
+                                {
+                                  "type": "string"
+                                }
+                              ],
+                              "description": "The secret's last 4 characters, for recognising it; null when it is shorter than 12 characters"
+                            },
+                            "usernameLast4": {
+                              "anyOf": [
+                                {
+                                  "type": "null"
+                                },
+                                {
+                                  "type": "string"
+                                }
+                              ],
+                              "description": "basic: the same for the user name"
+                            }
+                          }
+                        }
+                      ],
+                      "description": "Saved credentials, write-only: only that they are set, their type and header, and at most the last 4 characters. Null when there are none."
                     }
                   }
                 }
@@ -9064,7 +9190,8 @@
                           "transform",
                           "transformConfig",
                           "targetKey",
-                          "createdAt"
+                          "createdAt",
+                          "auth"
                         ],
                         "properties": {
                           "id": {
@@ -9117,6 +9244,79 @@
                           "createdAt": {
                             "type": "string",
                             "format": "date-time"
+                          },
+                          "auth": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "type",
+                                  "name",
+                                  "prefix",
+                                  "last4",
+                                  "usernameLast4"
+                                ],
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "enum": [
+                                      "bearer",
+                                      "basic",
+                                      "header",
+                                      "secret"
+                                    ]
+                                  },
+                                  "name": {
+                                    "anyOf": [
+                                      {
+                                        "type": "null"
+                                      },
+                                      {
+                                        "type": "string"
+                                      }
+                                    ],
+                                    "description": "The header the credential is sent in (null for secret)"
+                                  },
+                                  "prefix": {
+                                    "anyOf": [
+                                      {
+                                        "type": "null"
+                                      },
+                                      {
+                                        "type": "string"
+                                      }
+                                    ],
+                                    "description": "The word before the value: Bearer, Basic, GenieKey…"
+                                  },
+                                  "last4": {
+                                    "anyOf": [
+                                      {
+                                        "type": "null"
+                                      },
+                                      {
+                                        "type": "string"
+                                      }
+                                    ],
+                                    "description": "The secret's last 4 characters, for recognising it; null when it is shorter than 12 characters"
+                                  },
+                                  "usernameLast4": {
+                                    "anyOf": [
+                                      {
+                                        "type": "null"
+                                      },
+                                      {
+                                        "type": "string"
+                                      }
+                                    ],
+                                    "description": "basic: the same for the user name"
+                                  }
+                                }
+                              }
+                            ],
+                            "description": "Saved credentials, write-only: only that they are set, their type and header, and at most the last 4 characters. Null when there are none."
                           }
                         }
                       }
@@ -9304,7 +9504,59 @@
                   },
                   "transformConfig": {
                     "type": "object",
-                    "additionalProperties": {}
+                    "additionalProperties": {},
+                    "description": "template.v1: body (any JSON; for format form an object of fields, for format text one text), format (json, form or text; default json), headers (extra non-secret headers; Authorization belongs in auth), subject and text (email), baseUrl"
+                  },
+                  "auth": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "type"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "bearer",
+                              "basic",
+                              "header",
+                              "secret"
+                            ],
+                            "description": "bearer: Authorization: Bearer <token>. basic: HTTP Basic with username and password. header: <name>: [<prefix> ]<value>, e.g. Authorization: GenieKey <key> or X-Api-Key: <key>. secret: no header; the template reads the value as {{ secret }} (e.g. PagerDuty's routing_key)."
+                          },
+                          "token": {
+                            "type": "string",
+                            "description": "bearer"
+                          },
+                          "username": {
+                            "type": "string",
+                            "description": "basic"
+                          },
+                          "password": {
+                            "type": "string",
+                            "description": "basic"
+                          },
+                          "name": {
+                            "type": "string",
+                            "description": "header: the header name"
+                          },
+                          "prefix": {
+                            "type": "string",
+                            "description": "header: an optional word before the value, such as GenieKey or Token"
+                          },
+                          "value": {
+                            "type": "string",
+                            "description": "header and secret"
+                          }
+                        }
+                      }
+                    ],
+                    "description": "Secret credentials for the receiver's API, stored encrypted and never returned. Leave out to keep the saved ones, null to remove them, or give a new object to replace them. Not for mailto: destinations."
                   }
                 },
                 "additionalProperties": false
@@ -9339,7 +9591,8 @@
                     "transform",
                     "transformConfig",
                     "targetKey",
-                    "createdAt"
+                    "createdAt",
+                    "auth"
                   ],
                   "properties": {
                     "id": {
@@ -9392,6 +9645,79 @@
                     "createdAt": {
                       "type": "string",
                       "format": "date-time"
+                    },
+                    "auth": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "type",
+                            "name",
+                            "prefix",
+                            "last4",
+                            "usernameLast4"
+                          ],
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "enum": [
+                                "bearer",
+                                "basic",
+                                "header",
+                                "secret"
+                              ]
+                            },
+                            "name": {
+                              "anyOf": [
+                                {
+                                  "type": "null"
+                                },
+                                {
+                                  "type": "string"
+                                }
+                              ],
+                              "description": "The header the credential is sent in (null for secret)"
+                            },
+                            "prefix": {
+                              "anyOf": [
+                                {
+                                  "type": "null"
+                                },
+                                {
+                                  "type": "string"
+                                }
+                              ],
+                              "description": "The word before the value: Bearer, Basic, GenieKey…"
+                            },
+                            "last4": {
+                              "anyOf": [
+                                {
+                                  "type": "null"
+                                },
+                                {
+                                  "type": "string"
+                                }
+                              ],
+                              "description": "The secret's last 4 characters, for recognising it; null when it is shorter than 12 characters"
+                            },
+                            "usernameLast4": {
+                              "anyOf": [
+                                {
+                                  "type": "null"
+                                },
+                                {
+                                  "type": "string"
+                                }
+                              ],
+                              "description": "basic: the same for the user name"
+                            }
+                          }
+                        }
+                      ],
+                      "description": "Saved credentials, write-only: only that they are set, their type and header, and at most the last 4 characters. Null when there are none."
                     }
                   }
                 }
@@ -35204,7 +35530,8 @@
                           "transformConfig",
                           "active",
                           "subscriptionId",
-                          "createdAt"
+                          "createdAt",
+                          "auth"
                         ],
                         "properties": {
                           "key": {
@@ -35239,6 +35566,79 @@
                           },
                           "createdAt": {
                             "type": "string"
+                          },
+                          "auth": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "type",
+                                  "name",
+                                  "prefix",
+                                  "last4",
+                                  "usernameLast4"
+                                ],
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "enum": [
+                                      "bearer",
+                                      "basic",
+                                      "header",
+                                      "secret"
+                                    ]
+                                  },
+                                  "name": {
+                                    "anyOf": [
+                                      {
+                                        "type": "null"
+                                      },
+                                      {
+                                        "type": "string"
+                                      }
+                                    ],
+                                    "description": "The header the credential is sent in (null for secret)"
+                                  },
+                                  "prefix": {
+                                    "anyOf": [
+                                      {
+                                        "type": "null"
+                                      },
+                                      {
+                                        "type": "string"
+                                      }
+                                    ],
+                                    "description": "The word before the value: Bearer, Basic, GenieKey…"
+                                  },
+                                  "last4": {
+                                    "anyOf": [
+                                      {
+                                        "type": "null"
+                                      },
+                                      {
+                                        "type": "string"
+                                      }
+                                    ],
+                                    "description": "The secret's last 4 characters, for recognising it; null when it is shorter than 12 characters"
+                                  },
+                                  "usernameLast4": {
+                                    "anyOf": [
+                                      {
+                                        "type": "null"
+                                      },
+                                      {
+                                        "type": "string"
+                                      }
+                                    ],
+                                    "description": "basic: the same for the user name"
+                                  }
+                                }
+                              }
+                            ],
+                            "description": "Saved credentials, write-only: only that they are set, their type and header, and at most the last 4 characters. Null when there are none."
                           }
                         }
                       }
@@ -35365,10 +35765,62 @@
                   },
                   "transformConfig": {
                     "type": "object",
-                    "additionalProperties": {}
+                    "additionalProperties": {},
+                    "description": "template.v1: body (any JSON; for format form an object of fields, for format text one text), format (json, form or text; default json), headers (extra non-secret headers; Authorization belongs in auth), subject and text (email), baseUrl"
                   },
                   "active": {
                     "type": "boolean"
+                  },
+                  "auth": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "type"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "bearer",
+                              "basic",
+                              "header",
+                              "secret"
+                            ],
+                            "description": "bearer: Authorization: Bearer <token>. basic: HTTP Basic with username and password. header: <name>: [<prefix> ]<value>, e.g. Authorization: GenieKey <key> or X-Api-Key: <key>. secret: no header; the template reads the value as {{ secret }} (e.g. PagerDuty's routing_key)."
+                          },
+                          "token": {
+                            "type": "string",
+                            "description": "bearer"
+                          },
+                          "username": {
+                            "type": "string",
+                            "description": "basic"
+                          },
+                          "password": {
+                            "type": "string",
+                            "description": "basic"
+                          },
+                          "name": {
+                            "type": "string",
+                            "description": "header: the header name"
+                          },
+                          "prefix": {
+                            "type": "string",
+                            "description": "header: an optional word before the value, such as GenieKey or Token"
+                          },
+                          "value": {
+                            "type": "string",
+                            "description": "header and secret"
+                          }
+                        }
+                      }
+                    ],
+                    "description": "Secret credentials for the receiver's API, stored encrypted and never returned. Leave out to keep the saved ones, null to remove them, or give a new object to replace them. Not for mailto: destinations."
                   }
                 },
                 "additionalProperties": false
@@ -35409,7 +35861,8 @@
                         "transformConfig",
                         "active",
                         "subscriptionId",
-                        "createdAt"
+                        "createdAt",
+                        "auth"
                       ],
                       "properties": {
                         "key": {
@@ -35444,6 +35897,79 @@
                         },
                         "createdAt": {
                           "type": "string"
+                        },
+                        "auth": {
+                          "anyOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "object",
+                              "required": [
+                                "type",
+                                "name",
+                                "prefix",
+                                "last4",
+                                "usernameLast4"
+                              ],
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "bearer",
+                                    "basic",
+                                    "header",
+                                    "secret"
+                                  ]
+                                },
+                                "name": {
+                                  "anyOf": [
+                                    {
+                                      "type": "null"
+                                    },
+                                    {
+                                      "type": "string"
+                                    }
+                                  ],
+                                  "description": "The header the credential is sent in (null for secret)"
+                                },
+                                "prefix": {
+                                  "anyOf": [
+                                    {
+                                      "type": "null"
+                                    },
+                                    {
+                                      "type": "string"
+                                    }
+                                  ],
+                                  "description": "The word before the value: Bearer, Basic, GenieKey…"
+                                },
+                                "last4": {
+                                  "anyOf": [
+                                    {
+                                      "type": "null"
+                                    },
+                                    {
+                                      "type": "string"
+                                    }
+                                  ],
+                                  "description": "The secret's last 4 characters, for recognising it; null when it is shorter than 12 characters"
+                                },
+                                "usernameLast4": {
+                                  "anyOf": [
+                                    {
+                                      "type": "null"
+                                    },
+                                    {
+                                      "type": "string"
+                                    }
+                                  ],
+                                  "description": "basic: the same for the user name"
+                                }
+                              }
+                            }
+                          ],
+                          "description": "Saved credentials, write-only: only that they are set, their type and header, and at most the last 4 characters. Null when there are none."
                         }
                       }
                     },
@@ -35483,7 +36009,8 @@
                         "transformConfig",
                         "active",
                         "subscriptionId",
-                        "createdAt"
+                        "createdAt",
+                        "auth"
                       ],
                       "properties": {
                         "key": {
@@ -35518,6 +36045,79 @@
                         },
                         "createdAt": {
                           "type": "string"
+                        },
+                        "auth": {
+                          "anyOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "object",
+                              "required": [
+                                "type",
+                                "name",
+                                "prefix",
+                                "last4",
+                                "usernameLast4"
+                              ],
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "bearer",
+                                    "basic",
+                                    "header",
+                                    "secret"
+                                  ]
+                                },
+                                "name": {
+                                  "anyOf": [
+                                    {
+                                      "type": "null"
+                                    },
+                                    {
+                                      "type": "string"
+                                    }
+                                  ],
+                                  "description": "The header the credential is sent in (null for secret)"
+                                },
+                                "prefix": {
+                                  "anyOf": [
+                                    {
+                                      "type": "null"
+                                    },
+                                    {
+                                      "type": "string"
+                                    }
+                                  ],
+                                  "description": "The word before the value: Bearer, Basic, GenieKey…"
+                                },
+                                "last4": {
+                                  "anyOf": [
+                                    {
+                                      "type": "null"
+                                    },
+                                    {
+                                      "type": "string"
+                                    }
+                                  ],
+                                  "description": "The secret's last 4 characters, for recognising it; null when it is shorter than 12 characters"
+                                },
+                                "usernameLast4": {
+                                  "anyOf": [
+                                    {
+                                      "type": "null"
+                                    },
+                                    {
+                                      "type": "string"
+                                    }
+                                  ],
+                                  "description": "basic: the same for the user name"
+                                }
+                              }
+                            }
+                          ],
+                          "description": "Saved credentials, write-only: only that they are set, their type and header, and at most the last 4 characters. Null when there are none."
                         }
                       }
                     },
@@ -40637,11 +41237,11 @@
     },
     "/webhooks/presets": {
       "get": {
-        "summary": "Ready-made templates for chat rooms, automation tools and email",
+        "summary": "Ready-made templates for chat, alerting, SMS and push, email, automation tools and APIs",
         "tags": [
           "webhooks"
         ],
-        "description": "Presets are data: a URL hint and a `template.v1` config. Start a webhook subscription or an action target from one, then edit the template freely. Needs webhooks:manage or admin:config.",
+        "description": "Presets are data: a URL (or a hint), the credential the receiver needs, and a `template.v1` config. Start a webhook subscription or an action target from one, then edit the template freely. Nothing stores which preset was used. Needs webhooks:manage or admin:config.",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -40665,10 +41265,13 @@
                             "type": "string",
                             "enum": [
                               "chat",
+                              "alerting",
+                              "messaging",
+                              "email",
                               "automation",
-                              "email"
+                              "developer"
                             ],
-                            "description": "chat: a chat room incoming webhook; automation: a workflow tool; email: a mailto: target"
+                            "description": "chat: a chat room incoming webhook; alerting: paging and on-call tools; messaging: SMS and push; email: a mailto: target; automation: workflow tools; developer: generic JSON and REST APIs"
                           },
                           "description": {
                             "type": "string"
@@ -40695,6 +41298,65 @@
                           "transformConfig": {
                             "type": "object",
                             "additionalProperties": {}
+                          },
+                          "url": {
+                            "type": "string",
+                            "description": "The receiver's address when it is the same for everyone (\"\" when each user has their own)"
+                          },
+                          "credentials": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "type",
+                                  "required",
+                                  "name",
+                                  "prefix",
+                                  "label",
+                                  "usernameLabel",
+                                  "help"
+                                ],
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "enum": [
+                                      "bearer",
+                                      "basic",
+                                      "header",
+                                      "secret"
+                                    ]
+                                  },
+                                  "required": {
+                                    "type": "boolean",
+                                    "description": "false: optional (only some receivers need it)"
+                                  },
+                                  "name": {
+                                    "type": "string",
+                                    "description": "header: the header name"
+                                  },
+                                  "prefix": {
+                                    "type": "string",
+                                    "description": "header: the word before the value"
+                                  },
+                                  "label": {
+                                    "type": "string",
+                                    "description": "What the secret value is called, such as API key"
+                                  },
+                                  "usernameLabel": {
+                                    "type": "string",
+                                    "description": "basic: what the user name is called, such as Account SID"
+                                  },
+                                  "help": {
+                                    "type": "string",
+                                    "description": "Where to find it"
+                                  }
+                                }
+                              }
+                            ],
+                            "description": "The credential (auth) the receiver needs; null when none"
                           }
                         },
                         "required": [
@@ -40706,7 +41368,9 @@
                           "urlPrefix",
                           "eventTypes",
                           "transform",
-                          "transformConfig"
+                          "transformConfig",
+                          "url",
+                          "credentials"
                         ]
                       }
                     }
@@ -40845,6 +41509,72 @@
                   "transformConfig": {
                     "type": "object",
                     "additionalProperties": {}
+                  },
+                  "auth": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "type"
+                        ],
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "bearer",
+                              "basic",
+                              "header",
+                              "secret"
+                            ]
+                          },
+                          "name": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "prefix": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "last4": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "usernameLast4": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          }
+                        },
+                        "additionalProperties": true
+                      }
+                    ],
+                    "description": "The credential's shape (as the auth of a subscription shows it), to preview its header masked. Secret values are not needed and never shown."
                   }
                 },
                 "description": "The same fields as a subscription or target; others (name, active) are ignored"

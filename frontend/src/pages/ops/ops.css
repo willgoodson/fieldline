@@ -132,3 +132,13 @@ dialog.ops-dialog :where(form, fieldset, label, .form-row, pre, .copy-row) { min
 .ops-form .form-row { align-items: start; }
 .ops-form label { align-content: start; }
 @media (max-width: 600px) { .ops-form .form-row { grid-template-columns: minmax(0, 1fr); } }
+
+/* Credentials: one step away unless the preset needs them; saved ones show only "Set · ends in 1234". */
+.credentials { display: grid; }
+.credentials fieldset { display: grid; gap: var(--stack); padding: var(--space-2) var(--space-3) var(--space-3); }
+.credentials .add-credentials { justify-self: start; padding-left: 0; padding-right: 0; }
+.cred-saved { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.cred-saved p { margin: 0; overflow-wrap: anywhere; }
+.cred-saved .removed strong { text-decoration: line-through; color: var(--muted); }
+.cred-actions { display: flex; gap: var(--space-2); }
+.cred-note { margin: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }

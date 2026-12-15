@@ -211,6 +211,7 @@ type claimed struct {
 	secret         string
 	transform      *string
 	config         map[string]any
+	authSealed     *string
 	event          events.Row
 }
 
@@ -233,7 +234,7 @@ func DeliverOnce(ctx context.Context, pool *db.Pool, opts WorkerOptions, log *sl
      UPDATE webhook_deliveries d SET next_attempt_at = now() + make_interval(secs => $2)
      FROM due, webhook_subscriptions s, events e
      WHERE d.id = due.id AND s.id = d.subscription_id AND e.seq = d.event_seq
-     RETURNING d.id, d.subscription_id, d.attempts, s.url, s.secret, s.transform, s.transform_config,
+     RETURNING d.id, d.subscription_id, d.attempts, s.url, s.secret, s.transform, s.transform_config, s.auth_sealed,
                e.seq, e.id, e.type, e.subject, e.job_id, e.actor, e.request_id, e.data, e.occurred_at`,
 		opts.BatchSize, leaseSeconds)
 	if err != nil {
@@ -244,7 +245,7 @@ func DeliverOnce(ctx context.Context, pool *db.Pool, opts WorkerOptions, log *sl
 		var c claimed
 		var cfg []byte
 		e := &c.event
-		if err := rows.Scan(&c.id, &c.subscriptionID, &c.attempts, &c.url, &c.secret, &c.transform, &cfg,
+		if err := rows.Scan(&c.id, &c.subscriptionID, &c.attempts, &c.url, &c.secret, &c.transform, &cfg, &c.authSealed,
 			&e.Seq, &e.ID, &e.Type, &e.Subject, &e.JobID, &e.Actor, &e.RequestID, &e.Data, &e.OccurredAt); err != nil {
 			rows.Close()
 			return 0, err
@@ -284,11 +285,15 @@ func DeliverOnce(ctx context.Context, pool *db.Pool, opts WorkerOptions, log *sl
 func deliver(ctx context.Context, pool *db.Pool, opts WorkerOptions, log *slog.Logger, d claimed) error {
 	var status *int
 	var errMsg *string
-	if email.IsMailto(d.url) {
+	auth, authErr := OpenAuth(d.authSealed)
+	if authErr != nil {
+		m := authErr.Error()
+		errMsg = &m
+	} else if email.IsMailto(d.url) {
 		res, _ := SendEmail(ctx, pool, d.url, d.transform, d.event, d.config, opts.RequestTimeout)
 		status, errMsg = res.Status, res.Error
 	} else if d.transform != nil && *d.transform != "" {
-		rendered, err := transforms.Render(ctx, pool, *d.transform, d.event, d.config)
+		rendered, err := transforms.Render(ctx, pool, *d.transform, d.event, d.config, auth.Secret())
 		if err != nil {
 			m := "transform failed: " + err.Error()
 			errMsg = &m
@@ -296,19 +301,26 @@ func deliver(ctx context.Context, pool *db.Pool, opts WorkerOptions, log *slog.L
 			_, err := pool.Exec(ctx, `UPDATE webhook_deliveries SET status = 'skipped', attempts = $2, last_error = NULL WHERE id = $1`, d.id, d.attempts+1)
 			return err
 		} else {
-			res, err := SendRendered(ctx, d.url, d.secret, d.event.ID, rendered, opts.RequestTimeout)
+			res, err := SendRendered(ctx, d.url, d.secret, d.event.ID, rendered, auth, opts.RequestTimeout)
 			if err != nil {
-				return err
+				m := "transform failed: " + err.Error()
+				errMsg = &m
+			} else {
+				status, errMsg = res.Status, res.Error
 			}
-			status, errMsg = res.Status, res.Error
 		}
 	} else {
 		payload, err := CloudEventJSON(d.event)
 		if err != nil {
 			return err
 		}
-		res := PostSigned(ctx, d.url, d.secret, d.event.ID, payload, "application/cloudevents+json", opts.RequestTimeout)
+		res := PostSignedWith(ctx, d.url, d.secret, d.event.ID, payload, "application/cloudevents+json", auth.Headers(), opts.RequestTimeout)
 		status, errMsg = res.Status, res.Error
+	}
+	if errMsg != nil {
+		// A receiver may echo what it was sent: the delivery log and the server log never hold the credential.
+		m := auth.Scrub(*errMsg)
+		errMsg = &m
 	}
 	attempts := d.attempts + 1
 	if status != nil && *status >= 200 && *status < 300 {

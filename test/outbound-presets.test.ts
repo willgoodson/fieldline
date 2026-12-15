@@ -48,11 +48,18 @@ describe('chat and automation presets (template.v1), preview and test send', () 
     const res = await admin.req('GET', '/webhooks/presets');
     expect(res.statusCode).toBe(200);
     const keys = res.json().items.map((p: { key: string }) => p.key);
-    expect(keys).toEqual(expect.arrayContaining(['slack', 'teams', 'google-chat', 'discord', 'json', 'zapier', 'make', 'n8n']));
+    expect(keys).toEqual(expect.arrayContaining(['slack', 'teams', 'google-chat', 'discord', 'mattermost', 'pagerduty', 'opsgenie', 'twilio-sms', 'ntfy', 'email', 'automation', 'json', 'rest']));
+    // Zapier, Make and n8n took the same flat JSON: one automation preset now.
+    expect(keys).not.toEqual(expect.arrayContaining(['zapier']));
     for (const p of res.json().items) {
-      expect(p).toMatchObject({ transform: 'template.v1', urlHint: expect.any(String), transformConfig: expect.any(Object) });
-      expect(['chat', 'automation', 'email']).toContain(p.category);
+      expect(p).toMatchObject({ transform: 'template.v1', urlHint: expect.any(String), url: expect.any(String), transformConfig: expect.any(Object) });
+      expect(['chat', 'alerting', 'messaging', 'email', 'automation', 'developer']).toContain(p.category);
     }
+    const byKey = Object.fromEntries(res.json().items.map((p: { key: string }) => [p.key, p]));
+    expect(byKey.opsgenie.credentials).toMatchObject({ type: 'header', name: 'Authorization', prefix: 'GenieKey', required: true });
+    expect(byKey['twilio-sms']).toMatchObject({ credentials: { type: 'basic', required: true }, transformConfig: { format: 'form' } });
+    expect(byKey.pagerduty).toMatchObject({ url: 'https://events.pagerduty.com/v2/enqueue', credentials: { type: 'secret' } });
+    expect(byKey.slack.credentials).toBeNull();
     expect((await configOnly.req('GET', '/webhooks/presets')).statusCode).toBe(200);
     expect((await contractor.req('GET', '/webhooks/presets')).statusCode).toBe(403);
     expect((await tech.req('GET', '/webhooks/presets')).statusCode).toBe(403);
@@ -106,7 +113,7 @@ describe('chat and automation presets (template.v1), preview and test send', () 
   });
 
   it('delivers rendered, signed payloads with template headers, and test sends the rendered message', async () => {
-    const zapier = await preset('zapier');
+    const zapier = await preset('automation');
     const sub = (await admin.req('POST', '/webhooks', {
       name: 'Zap', url: `${base}/zap`, eventTypes: ['job.updated'], transform: 'template.v1',
       transformConfig: { ...zapier.transformConfig, headers: { 'X-Team': 'ops-{{ job.priority }}' } },

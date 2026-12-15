@@ -6,7 +6,7 @@ Proposals for further outbound and identity integrations. Nothing on this page i
 - **Reuse what exists.** Webhook subscriptions and action targets, the `template.v1` payload templates, secrets sealed like the SMTP password, the delivery log with retries, and the `Send test` preview.
 - **Every feature ships with its API, UI, tests and docs.**
 
-What is built today: chat and automation presets (Slack, Teams, Google Chat, Discord, Zapier, Make, n8n, generic JSON), email through an SMTP server, calendar feeds (iCalendar links), and CSV import and export of jobs. Inbound integrations are covered separately.
+What is built today: presets for chat (Slack, Teams, Google Chat, Discord, Mattermost), alerting (PagerDuty, Opsgenie), SMS and push (Twilio, ntfy), automation platforms and generic JSON or REST APIs; encrypted credentials for outbound HTTP (bearer, Basic, API key header, or a secret in the body); form-encoded and plain-text bodies; email through an SMTP server, calendar feeds (iCalendar links), and CSV import and export of jobs. Inbound integrations are covered separately.
 
 ## 1. Text messages (SMS) through any HTTP provider
 
@@ -20,6 +20,8 @@ What is built today: chat and automation presets (Slack, Teams, Google Chat, Dis
 - The provider's API key is stored as a sealed target secret and sent as a header, never shown again.
 
 **Open questions.** Consent and opt-out for site contacts (STOP handling is inbound); per-message cost, so a rate limit per target; whether people get a phone field for crew texts.
+
+**Status.** Partly built: the Twilio SMS preset, form-encoded bodies (`format: "form"`) and sealed credentials. Still open: phone-number normalization, a site-contact phone field and more SMS providers.
 
 **Effort.** Small: about one preset file, one transform option, and a phone field.
 
@@ -79,8 +81,8 @@ What is built today: chat and automation presets (Slack, Teams, Google Chat, Dis
 
 ## Suggested order
 
-1. Target auth (OAuth2 client credentials), since items 1 and 2 need it.
-2. SMS presets.
+1. Target auth: OAuth2 client credentials (static keys, Basic and bearer tokens are built).
+2. More SMS presets and phone-number normalization.
 3. Map layers.
 4. OIDC sign-in.
 5. Accounting and ERP push (batching and write-back).

@@ -5,6 +5,8 @@ import { api, type Answer } from '@/shared/api';
 import AppDialog from '@/shared/components/AppDialog.vue';
 import { parseConfig } from './config';
 import { apiErrors, checkDestination, checkKey, fieldAttrs, KEY_RULE, useErrors, type Errors } from './formErrors';
+import CredentialsFields from './CredentialsFields.vue';
+import { applyPreset, authBody, authPreview, checkCredentials, credentialHeaderError, fromSaved, useCredentials } from './credentials';
 import type { Target } from './TargetsTab.vue';
 import TransformFields, { type Transform } from './TransformFields.vue';
 import PayloadPreview from './PayloadPreview.vue';
@@ -26,13 +28,18 @@ const form = reactive({
 const busy = ref(false);
 const formEl = ref<HTMLFormElement | null>(null);
 const preset = ref<Preset | null>(null);
+const saved = (existing && t?.auth) || null;
+const cred = useCredentials();
+fromSaved(cred, saved);
 const { errors, state, set, focusFirst, recheck } = useErrors();
 
 function usePreset(p: Preset) {
   preset.value = p;
   if (!form.name.trim()) form.name = p.name;
+  if (p.url && !form.url.trim()) form.url = p.url;
   form.transform = p.transform;
   form.config = JSON.stringify(p.transformConfig, null, 2);
+  applyPreset(cred, p.credentials);
 }
 const urlWarning = computed(() => {
   const p = preset.value;
@@ -42,17 +49,19 @@ const urlWarning = computed(() => {
 const previewBody = () => ({
   url: form.url.trim(), targetKey: form.key.trim() || 'target', transform: form.transform || null,
   transformConfig: form.transform ? parseConfig(form.config, 'Transform config') : {},
+  auth: authPreview(cred, saved, form.url),
 });
 
 function check(): Errors {
   const k = form.key.trim();
   let config = '';
-  try { if (form.transform) parseConfig(form.config, 'The config'); } catch (err) { config = `${(err as Error).message}.`; }
+  try { if (form.transform) config = credentialHeaderError(parseConfig(form.config, 'The config')); } catch (err) { config = `${(err as Error).message}.`; }
   return {
     key: t?.key ? '' : checkKey(k) || (props.taken?.includes(k) ? `The key "${k}" is already set up. Edit that target instead.` : ''),
     name: form.name.trim() ? '' : 'Enter a name people will recognise, such as Billing system.',
     url: checkDestination(form.url),
     transformConfig: config,
+    ...checkCredentials(cred, saved, preset.value?.credentials ?? null, form.url),
   };
 }
 
@@ -62,7 +71,7 @@ async function save() {
   busy.value = true;
   try {
     const k = form.key.trim();
-    const body = { name: form.name.trim(), url: form.url.trim(), transform: form.transform || null, transformConfig: form.transform ? parseConfig(form.config, 'Transform config') : {} };
+    const body = { name: form.name.trim(), url: form.url.trim(), transform: form.transform || null, transformConfig: form.transform ? parseConfig(form.config, 'Transform config') : {}, auth: authBody(cred, saved, form.url) };
     emit('saved', (await api.put('/action-targets/{key}', { path: { key: k }, body })).data);
   } catch (err) {
     const out = apiErrors(err, { '/name': 'Name', '/url': 'URL', '/key': 'Key', '/transformConfig': 'Config' });
@@ -97,6 +106,7 @@ async function save() {
         <span v-if="errors.url" :id="`${uid}-url-err`" class="field-error">{{ errors.url }}</span>
         <span v-else-if="preset" :id="`${uid}-url-hint`" class="field-hint">{{ urlWarning || preset.description }}</span>
       </label>
+      <CredentialsFields :state="cred" :saved="saved" :need="preset?.credentials ?? null" :errors="errors" :uid="uid" :url="form.url" />
       <TransformFields
         v-model:transform="form.transform" v-model:config="form.config" :transforms="transforms" :error="errors.transformConfig" :uid="uid"
         none-label="None: send the job.sent / job.notified event as a CloudEvent" none-text="The receiver gets the workflow event itself."

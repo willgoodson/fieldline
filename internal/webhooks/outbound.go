@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/willgoodson/fieldline/internal/app"
@@ -15,14 +16,14 @@ import (
 	"github.com/willgoodson/fieldline/internal/transforms"
 )
 
-// SendRendered delivers a transform's output: a signed JSON POST to an http(s) URL. The error is only for failures
-// on our side; a receiver's failure is in the result.
-func SendRendered(ctx context.Context, url, secret, webhookID string, r *transforms.Rendered, timeout time.Duration) (PostResult, error) {
-	b, err := transforms.Marshal(r.Body)
+// SendRendered delivers a transform's output: a signed POST to an http(s) URL, as JSON, form fields or text, with
+// the destination's credential (auth, may be nil) in its headers. The error is only for failures on our side (a body
+// that cannot be encoded); a receiver's failure is in the result.
+func SendRendered(ctx context.Context, url, secret, webhookID string, r *transforms.Rendered, auth *Auth, timeout time.Duration) (PostResult, error) {
+	b, contentType, err := transforms.Encode(r)
 	if err != nil {
 		return PostResult{}, err
 	}
-	contentType := "application/json"
 	headers := map[string]string{}
 	for k, v := range r.Headers {
 		if http.CanonicalHeaderKey(k) == "Content-Type" {
@@ -31,7 +32,31 @@ func SendRendered(ctx context.Context, url, secret, webhookID string, r *transfo
 		}
 		headers[k] = v
 	}
+	// The credential wins over a template header of the same name.
+	for k, v := range auth.Headers() {
+		for h := range headers {
+			if strings.EqualFold(h, k) {
+				delete(headers, h)
+			}
+		}
+		headers[k] = v
+	}
 	return PostSignedWith(ctx, url, secret, webhookID, string(b), contentType, headers, timeout), nil
+}
+
+// renderBoth renders a template twice from one context: with the credential, to send, and with it masked, to show.
+func renderBoth(ctx context.Context, q db.Querier, e events.Row, config map[string]any, auth *Auth) (send, show *transforms.Rendered, err error) {
+	vars := transforms.Context(ctx, q, e, config)
+	vars["secret"] = auth.Secret()
+	if send, err = transforms.RenderTemplate(config, vars); err != nil {
+		return nil, nil, err
+	}
+	if auth == nil {
+		return send, send, nil
+	}
+	vars["secret"] = MaskedSecret(auth)
+	show, err = transforms.RenderTemplate(config, vars)
+	return send, show, err
 }
 
 // renderEmail renders an event for a mailto: subscription: its template, or the default subject and text.
@@ -189,6 +214,7 @@ func registerOutbound(rt *httpx.Router, a *app.App) {
 			TargetKey       *string         `json:"targetKey"`
 			Transform       *string         `json:"transform"`
 			TransformConfig json.RawMessage `json:"transformConfig"`
+			Auth            *AuthView       `json:"auth"`
 		}
 		if err := httpx.Bind(r, &in); err != nil {
 			return err
@@ -223,6 +249,10 @@ func registerOutbound(rt *httpx.Router, a *app.App) {
 			out.ContentType, out.Payload, out.Subject = "text/plain; charset=utf-8", r.Text, &r.Subject
 			return httpx.JSON(w, http.StatusOK, out)
 		}
+		// The credential's header is shown masked: a preview never holds a secret.
+		for k, v := range MaskedHeaders(in.Auth) {
+			out.Headers[k] = v
+		}
 		if in.Transform == nil || *in.Transform == "" {
 			out.ContentType = "application/cloudevents+json"
 			if out.Payload, err = CloudEventJSON(e); err != nil {
@@ -230,7 +260,14 @@ func registerOutbound(rt *httpx.Router, a *app.App) {
 			}
 			return httpx.JSON(w, http.StatusOK, out)
 		}
-		rendered, err := transforms.Render(r.Context(), pool, *in.Transform, e, cfg)
+		masked := ""
+		if in.Auth != nil {
+			masked = Mask
+			if in.Auth.Last4 != nil {
+				masked = "••••" + *in.Auth.Last4
+			}
+		}
+		rendered, err := transforms.Render(r.Context(), pool, *in.Transform, e, cfg, masked)
 		if err != nil {
 			m := "transform failed: " + err.Error()
 			out.Error = &m
@@ -240,17 +277,19 @@ func registerOutbound(rt *httpx.Router, a *app.App) {
 			out.Skipped = true
 			return httpx.JSON(w, http.StatusOK, out)
 		}
-		out.ContentType = "application/json"
+		b, contentType, err := transforms.Encode(rendered)
+		if err != nil {
+			m := "transform failed: " + err.Error()
+			out.Error = &m
+			return httpx.JSON(w, http.StatusOK, out)
+		}
+		out.ContentType = contentType
 		for k, v := range rendered.Headers {
 			if http.CanonicalHeaderKey(k) == "Content-Type" {
 				out.ContentType = v
-			} else {
+			} else if _, set := out.Headers[k]; !set {
 				out.Headers[k] = v
 			}
-		}
-		b, err := transforms.Marshal(rendered.Body)
-		if err != nil {
-			return fmt.Errorf("preview: %w", err)
 		}
 		out.Payload = string(b)
 		return httpx.JSON(w, http.StatusOK, out)

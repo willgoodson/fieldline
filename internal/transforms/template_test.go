@@ -104,9 +104,10 @@ func TestDefaultsAndSummary(t *testing.T) {
 
 // Every preset must be a valid template, and render with an empty context (no job, no link).
 func TestPresets(t *testing.T) {
-	if len(Presets()) < 8 {
-		t.Fatalf("want the chat and automation presets, got %d", len(Presets()))
+	if len(Presets()) < 12 {
+		t.Fatalf("want the chat, alerting, messaging, automation and developer presets, got %d", len(Presets()))
 	}
+	categories := map[string]bool{"chat": true, "alerting": true, "messaging": true, "email": true, "automation": true, "developer": true}
 	seen := map[string]bool{}
 	for _, p := range Presets() {
 		if seen[p.Key] || p.Name == "" || p.URLHint == "" || p.Transform != TemplateKey {
@@ -123,5 +124,82 @@ func TestPresets(t *testing.T) {
 		if _, err := RenderTemplate(cfg, vars); err != nil {
 			t.Errorf("preset %s: %v", p.Key, err)
 		}
+		if !categories[p.Category] {
+			t.Errorf("preset %s: category %q", p.Key, p.Category)
+		}
+		// A template that reads {{ secret }} must ask for a credential, and a header credential must name its header.
+		if c := p.Credentials; strings.Contains(string(p.TransformConfig), "{{ secret }}") && (c == nil || !c.Required) {
+			t.Errorf("preset %s reads {{ secret }} but needs no credential", p.Key)
+		} else if c != nil && (c.Label == "" || c.Type == "header" && c.Name == "" || c.Type == "basic" && c.UsernameLabel == "") {
+			t.Errorf("preset %s: credentials %+v", p.Key, c)
+		}
+	}
+	for _, gone := range []string{"zapier", "make", "n8n"} {
+		if seen[gone] {
+			t.Errorf("preset %s is merged into automation", gone)
+		}
+	}
+}
+
+func TestTemplateRefusesCredentialHeaders(t *testing.T) {
+	for _, h := range []string{"Authorization", "authorization", "Proxy-Authorization"} {
+		err := CheckTemplateConfig(map[string]any{"headers": map[string]any{h: "Bearer abc"}})
+		if err == nil || !strings.Contains(err.Error(), "credentials (auth)") {
+			t.Errorf("%s: %v", h, err)
+		}
+	}
+	if err := CheckTemplateConfig(map[string]any{"headers": map[string]any{"X-Team": "ops"}}); err != nil {
+		t.Error(err)
+	}
+	if err := CheckTemplateConfig(map[string]any{"headers": map[string]any{"Webhook-Signature": "x"}}); err == nil || !strings.Contains(err.Error(), "set by Fieldline") {
+		t.Error(err)
+	}
+}
+
+func TestFormats(t *testing.T) {
+	for _, bad := range []map[string]any{
+		{"format": "xml"},
+		{"format": "form", "body": "{{ summary }}"},
+		{"format": "text", "body": map[string]any{"a": "b"}},
+	} {
+		if err := CheckTemplateConfig(bad); err == nil {
+			t.Errorf("accepted %v", bad)
+		}
+	}
+	v := map[string]any{"summary": "WO-1 Drop: SLA breached & late", "secret": "s3cr3t", "job": map[string]any{"n": float64(2), "tags": []any{"a", "b"}}}
+
+	// Form fields: key order, escaping, numbers as text, arrays repeated, null left out, objects as JSON.
+	r, err := RenderTemplate(map[string]any{"format": "form", "body": map[string]any{
+		"To": "+15551234567", "Body": "{{ summary }}", "N": "{{ job.n }}", "Tag": "{{ job.tags }}", "Gone": "{{ job.missing }}", "Job": "{{ job }}", "Key": "{{ secret }}",
+	}}, v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, ct, err := Encode(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ct != "application/x-www-form-urlencoded" {
+		t.Error(ct)
+	}
+	want := "Body=WO-1+Drop%3A+SLA+breached+%26+late&Job=%7B%22n%22%3A2%2C%22tags%22%3A%5B%22a%22%2C%22b%22%5D%7D&Key=s3cr3t&N=2&Tag=a&Tag=b&To=%2B15551234567"
+	if string(b) != want {
+		t.Errorf("form body\n got %s\nwant %s", b, want)
+	}
+
+	// Text: as it is.
+	r, _ = RenderTemplate(map[string]any{"format": "text", "body": "{{ summary }}"}, v)
+	if b, ct, _ := Encode(r); string(b) != "WO-1 Drop: SLA breached & late" || ct != "text/plain; charset=utf-8" {
+		t.Errorf("%s %s", b, ct)
+	}
+	r, _ = RenderTemplate(map[string]any{"format": "text"}, v)
+	if b, _, _ := Encode(r); string(b) != "WO-1 Drop: SLA breached & late" {
+		t.Errorf("default text body %q", b)
+	}
+
+	// JSON stays the default.
+	r, _ = RenderTemplate(map[string]any{"body": map[string]any{"k": "{{ secret }}"}}, v)
+	if b, ct, _ := Encode(r); string(b) != `{"k":"s3cr3t"}` || ct != "application/json" {
+		t.Errorf("%s %s", b, ct)
 	}
 }

@@ -40,6 +40,17 @@ GIS adapters are now templates that fill in such a mapping and do what the adapt
 - **Error texts** of failed messages changed. They now name the field (`data.responses is required`) and carry
   `details.step`. Mapping errors use the code `mapping_failed`. Ignore reasons are the same as before.
 
+## Outbound credentials and presets
+
+- **Migration `014_outbound_credentials.sql`** (runs on start) adds `auth` and `auth_sealed` to webhook
+  subscriptions. On start, an `Authorization` header kept in plain text in a template's `headers` is moved into the
+  new encrypted credentials. Nothing to do; those webhooks keep sending the same header.
+- **Templates refuse `Authorization` in `headers`** (400 `invalid_template`). Send it as `auth` instead (see
+  [Store credentials for an API](wiki/operations.md#store-credentials-for-an-api)).
+- **Presets**: `zapier`, `make` and `n8n` are merged into `automation`, and `json` moved to the `developer` category.
+  Presets are copied into a subscription when picked, so saved webhooks are unchanged. New: `mattermost`,
+  `pagerduty`, `opsgenie`, `twilio-sms`, `ntfy` and `rest`. Presets now carry `url` and `credentials`.
+
 ## Environment variables
 
 `JMS_*` is now `FIELDLINE_*` (`FIELDLINE_PORT`, `_HOST`, `_TOKEN_SECRET`, `_TOKEN_TTL_SECONDS`, `_REFRESH_TTL_DAYS`,

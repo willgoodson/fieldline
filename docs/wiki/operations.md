@@ -157,8 +157,8 @@ A webhook subscription pushes events to a URL.
 
 1. Open **Outbound webhooks**.
 2. Select **Add subscription…**.
-3. Optional: in **Start from a template**, pick a chat room (Slack, Microsoft Teams, Google Chat, Discord) or an automation tool (generic JSON, Zapier, Make, n8n). This fills in the name, suggested event types and a payload template. The URL box shows what the receiver's URL looks like.
-4. Enter a **Name** and a **URL**.
+3. Optional: in **Start from a template**, pick a receiver (see [Presets](#presets)). This fills in the name, suggested event types and a payload template, and the URL when it is the same for everyone. Otherwise the URL box shows what the receiver's URL looks like.
+4. Enter a **Name** and a **URL**. If the preset needs credentials, a **Credentials** section asks for them (see [Store credentials for an API](#store-credentials-for-an-api)). For a receiver without a preset, select **Add credentials…**.
 5. In **Event types**, enter types separated by commas, such as `job.*, task.completed`. Or open **Pick from the list**: events are grouped by what they are about (job, task, hold…), each with a plain name and its type, and **Filter** narrows the list (try `hold` or `completed`). Each group's **all** box picks the whole prefix, such as `job.*`. `*` matches everything.
 6. Under **Payload**, keep the CloudEvent default, or pick a transform. Transform config is JSON.
 7. Optional: select **Preview payload** to see what would be sent for the newest matching event. Nothing is sent.
@@ -181,14 +181,49 @@ The dialogs check what you type before saving and show what to fix under each fi
 
 Deliveries are signed with Standard Webhooks headers and retried. Receivers should de-duplicate on `webhook-id`. See [API](api.md#receive-webhooks).
 
+### Presets
+
+Presets are templates, not separate integrations: each one fills in a URL, the credential the receiver needs and a `template.v1` payload, and everything stays editable. Nothing remembers which preset you started from.
+
+| Group | Preset | URL | Credentials | Notes |
+|---|---|---|---|---|
+| Chat | Slack, Microsoft Teams, Google Chat, Discord, Mattermost | The channel's incoming webhook URL | None (the URL is the secret) | Teams uses a Workflows webhook. Mattermost takes Slack-style Markdown. |
+| Alerting and paging | PagerDuty | `https://events.pagerduty.com/v2/enqueue` | **Integration key** of an Events API v2 integration, stored as a secret and sent in the body as `routing_key` | Triggers an alert. Repeats for the same job and event type share a `dedup_key`, so they group into one alert. |
+| Alerting and paging | Opsgenie | `https://api.opsgenie.com/v2/alerts` (EU: `https://api.eu.opsgenie.com/v2/alerts`) | **API key** of an API integration, sent as `Authorization: GenieKey …` | Creates a P3 alert. Atlassian has announced the end of Opsgenie; the preset works as long as the API does. |
+| SMS, push and email | Twilio SMS | `https://api.twilio.com/2010-04-01/Accounts/<Account SID>/Messages.json` | **Account SID** and **Auth token** (HTTP Basic) | Form-encoded body. Set `To` and `From` (E.164, like `+15551234567`) in the template. |
+| SMS, push and email | ntfy push | `https://ntfy.sh/` or your own server | Optional **access token** (Bearer) | JSON publish. Set `topic` in the template. |
+| SMS, push and email | Email | `mailto:` addresses | None | Through the SMTP server in **Email**. |
+| Automation | Automation platform (Zapier, Make, n8n, Power Automate…) | The tool's webhook trigger URL | None, or **Add credentials…** if the trigger checks a header | Flat fields that any tool can map. Replaces the separate Zapier, Make and n8n presets, which sent the same thing. |
+| Developer | Generic JSON | Your receiver | None; verify the Standard Webhooks signature | The event, summary, link and job. |
+| Developer | Generic REST API (Bearer token) | The API's endpoint | **Token**, sent as `Authorization: Bearer …` | Change the body to what the API expects. |
+
+The payload shapes follow each provider's public API documentation, with only common fields. Check a new receiver with **Send test event** before relying on it.
+
+## Store credentials for an API
+
+Many APIs want a key before they accept a request. Give it under **Credentials**, not in the template: credentials are stored encrypted, and the API and the screens show only that they are set and their last 4 characters (`Set · ends in 1234`). They never appear in previews, test results, delivery errors or logs; if a receiver repeats a key in its error answer, Fieldline replaces it with `••••••`.
+
+| Kind | Sent as | For |
+|---|---|---|
+| Bearer token | `Authorization: Bearer <token>` | Most REST APIs, ntfy |
+| User name and password (HTTP Basic) | `Authorization: Basic …` | Twilio (Account SID and Auth token) and older APIs |
+| API key in a header | `<header>: [<prefix> ]<key>`, such as `Authorization: GenieKey <key>` or `X-Api-Key: <key>` | Opsgenie, APIs with their own key header |
+| Secret the template uses | Wherever the template puts `{{ secret }}` | APIs that want the key in the body, such as PagerDuty's `routing_key` |
+
+- To change saved credentials, open **Edit…**, select **Replace** and enter the new values. **Remove** deletes them when you save.
+- An `Authorization` header typed into the template's `headers` is refused, with a pointer to **Credentials**. Templates from before this change that had one were moved into encrypted credentials when the server started.
+- Email (`mailto:`) destinations take no credentials.
+- Credentials are encrypted with a key derived from `FIELDLINE_TOKEN_SECRET`. If that secret changes, deliveries fail with "stored credentials cannot be decrypted" until you enter the credentials again.
+- API: `auth` on `POST /webhooks`, `PATCH /webhooks/{id}` and `PUT /action-targets/{key}`, such as `{"type": "bearer", "token": "…"}`, `{"type": "basic", "username": "…", "password": "…"}`, `{"type": "header", "name": "Authorization", "prefix": "GenieKey", "value": "…"}` or `{"type": "secret", "value": "…"}`. Leave `auth` out to keep the saved credentials, or send `null` to remove them. Reads return only `type`, `name`, `prefix`, `last4` and `usernameLast4`.
+
 ## Set up action targets
 
 Workflows name a target by key in their **Send to…** and **Notify people** actions. A target says where that key delivers.
 
 1. Open **Action targets**.
 2. Select **Add target…**.
-3. Optional: pick a chat room or automation tool in **Start from a template**.
-4. Enter the **Key** that workflows use (lowercase letters, digits, `-` and `_`, starting with a letter, such as `billing`), a **Name** and the **URL**.
+3. Optional: pick a receiver in **Start from a template**, such as a chat room, PagerDuty or Twilio SMS (see [Presets](#presets)).
+4. Enter the **Key** that workflows use (lowercase letters, digits, `-` and `_`, starting with a letter, such as `billing`), a **Name** and the **URL**, and the **Credentials** if the receiver needs them.
 5. Pick a **Payload** transform if the receiver needs one. **Preview payload** shows a workflow notification rendered with it.
 6. Select **Add target**.
 7. Copy the signing secret. The dialog also says whether a published workflow already names the key; if none does, add a **Send to…** or **Notify people** step with that target in the workflow editor and publish it.
@@ -229,7 +264,8 @@ The **Template: your own payload** transform (`template.v1`) builds the body fro
 ```
 
 - `body` is any JSON. Texts in it may hold `{{ expressions }}`. A text that is only one expression keeps the value's type: `"{{ job }}"` sends the whole job object.
-- `headers` adds HTTP headers. The signature headers (`webhook-id`, `webhook-timestamp`, `webhook-signature`) cannot be changed. A `Content-Type` header replaces `application/json`.
+- `format` says how the body is sent: `json` (the default), `form` (`application/x-www-form-urlencoded`: the body is an object of fields; numbers become text, a list repeats the field, `null` leaves it out, an object is sent as JSON text) or `text` (the body is one text, sent as `text/plain`).
+- `headers` adds HTTP headers for things that are not secret. The signature headers (`webhook-id`, `webhook-timestamp`, `webhook-signature`) cannot be changed, and `Authorization` belongs in [credentials](#store-credentials-for-an-api). A `Content-Type` header replaces the format's own.
 - `baseUrl` is the address used for job links. Without it, `FIELDLINE_PUBLIC_URL` is used; with neither, `link` is empty.
 - `subject` and `text` are used when the URL is an email address (see [Send email](#send-email)).
 
@@ -245,6 +281,7 @@ What a template can read:
 | `data` | The event's own data. |
 | `actor` | Who made the change: `actor.name`, `actor.role`. |
 | `config` | The template config itself, for your own settings. |
+| `secret` | The destination's secret credential, for an API that wants it in the body or a header of its own. Shown as `••••` in previews and test results. |
 
 Filters follow a `|`: `default: "text"` (when empty), `upper`, `lower`, `json`, `truncate: 140`, `prefix: "text"` and `suffix: "text"` (added only when the value is not empty), and `date` (`2 Jan 2026 14:05 UTC`). For example `{{ link | prefix: "\n<" | suffix: "|Open job>" }}` writes a Slack link only when there is one.
 

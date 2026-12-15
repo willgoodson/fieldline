@@ -118,7 +118,8 @@ var registry = map[string]*Transform{
 		Key:  TemplateKey,
 		Name: "Template: your own payload",
 		Description: "Builds the payload from a template in the config instead of code, for chat rooms, automation tools and email. " +
-			"Config: `body` (any JSON; texts may hold {{ expressions }} such as {{ summary }}, {{ job.number }}, {{ link }}), `headers` (extra HTTP headers), " +
+			"Config: `body` (any JSON; texts may hold {{ expressions }} such as {{ summary }}, {{ job.number }}, {{ link }}), `format` (json, form or text), " +
+			"`headers` (extra non-secret HTTP headers; credentials go in the destination's auth and a template reads a body secret as {{ secret }}), " +
 			"`subject` and `text` (for email), `baseUrl` (for job links). Start from a preset in GET /webhooks/presets.",
 		EventTypes: []string{},
 		Apply:      applyTemplate,

@@ -141,7 +141,7 @@ describe('secret credentials for outbound webhooks and action targets', () => {
       auth: { type: 'basic', username: SID, password: AUTH_TOKEN },
     });
     expect(put.statusCode).toBe(201);
-    expect(put.json().target.auth).toEqual({ type: 'basic', name: 'Authorization', prefix: 'Basic', last4: '5678', usernameLast4: 'cdef' });
+    expect(put.json().target.auth).toEqual({ type: 'basic', name: 'Authorization', prefix: 'Basic', last4: '5678', usernameLast4: SID.slice(-4) });
     expect(put.body).not.toContain(AUTH_TOKEN);
     expect((await admin.req('GET', '/action-targets')).body).not.toContain(AUTH_TOKEN);
 

@@ -34,7 +34,8 @@ Pick a workflow on the left. Each shows its version and status, for example `v3 
 ### Visual editor
 
 - **Add stage** adds a stage. Drag stages to move them.
-- Drag from the round handle on a stage's right edge onto another stage to add a transition.
+- **Add transition…** opens a small form: pick **From** and **To**, and optionally a **Step name**. For **To**, **New stage…** adds a stage as well, with its name and **Department**. New stages are placed clear of the others. You can also drag from the round handle on a stage's right edge onto another stage.
+- Select a stage and use the arrow keys to move it (Shift for bigger steps).
 - **Workflow settings** sets the **Initial stage** and the actions that run when a job is created.
 - Select a stage or a transition to edit it on the right.
 
@@ -122,7 +123,7 @@ Use **Edit job type…** to change one. **Switch off job type…** stops new job
 
 The same builder is used for job types and forms. The **Fields** view has:
 
-- **Add field**. Expand a field to set its **Label**, **Key**, **Type**, **Required** and **Help text**.
+- **Add field**. The new field opens with its **Label** box focused; the **Key** follows the label until you change it. Expand a field to set its **Label**, **Key**, **Type**, **Required** and **Help text**.
 - Types: **Text**, **Long text**, **Number**, **Whole number**, **Yes / no**, **Choice**, **Date**, **Date and time**, **Table of rows**.
 - **Choice** takes **Add option** rows. **Table of rows** takes **Add column**.
 - ↑ and ↓ reorder. **Remove field** deletes.

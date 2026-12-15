@@ -134,6 +134,8 @@ button.quiet.danger:hover:not(:disabled) { background: var(--danger-bg); }
 #drawer .row-actions { display: inline-flex; gap: 4px; flex: none; }
 #drawer .done { text-decoration: line-through; color: var(--muted); }
 #drawer .small, .small { font-size: 12px; }
+#drawer #drawer-body button.small { min-height: 32px; }
+@media (pointer: coarse) { #drawer #drawer-body button.small { min-height: var(--tap-min); } }
 #drawer .drawer-links { margin: 0; font-size: var(--text-md); }
 #drawer details.disclosure > summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
 #drawer details.disclosure > summary::-webkit-details-marker { display: none; }
@@ -191,6 +193,32 @@ button.quiet.danger:hover:not(:disabled) { background: var(--danger-bg); }
 .addr-suggest li { padding: 8px 12px; cursor: pointer; font-size: var(--text-md); color: var(--ink); }
 .addr-suggest li.active, .addr-suggest li:hover { background: var(--accent-soft); }
 
+/* Read-only people see the job but no controls; one quiet line says why. */
+#drawer .readonly-note { margin: 0 0 -8px; }
+
+/* Undo for the last booking move: a small bar of the board's own, bottom left, clear of the toasts in the middle. */
+.undo-live { position: fixed; left: var(--space-4); bottom: calc(env(safe-area-inset-bottom, 0px) + var(--space-4)); z-index: 1500; }
+.undo-bar { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); background: var(--panel-raised); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-2); font-size: var(--text-md); max-width: min(560px, calc(100vw - 2 * var(--space-4))); }
+.undo-bar button { min-height: 32px; }
+.undo-bar .icon { width: 32px; padding: 0; color: var(--muted); }
+
+/* Small actions on cards, the schedule and the drawer: at least 32px to hit on desktop, 44px on touch. */
+.card .book, .route-btn, #drawer .holds button, #drawer .row-actions button, .next-steps .quiet-steps button { min-height: 32px; }
+.route-btn { padding: 4px 8px; }
+.card .book { right: 6px; bottom: 6px; padding: 4px 12px; }
+@media (pointer: coarse) {
+  .card .book, .route-btn, #drawer .holds button, #drawer .row-actions button, .next-steps .quiet-steps button, .undo-bar button { min-height: var(--tap-min); }
+  .undo-bar .icon { width: var(--tap-min); }
+}
+
+/* T&M review: the whole first cell ticks the row's box. */
+.review-table td.pick { padding: 0; width: 44px; }
+.review-check { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-width: 44px; min-height: 40px; cursor: pointer; }
+.review-check input { width: 18px; height: 18px; margin: 0; }
+.review-tools .review-check { justify-content: flex-start; min-width: 0; }
+.review-table .nowrap { white-space: nowrap; }
+@media (pointer: coarse) { .review-check { min-height: var(--tap-min); } .review-check input { width: 24px; height: 24px; } }
+
 /* Narrow screens: the page scrolls; the queue comes first, then the schedule or map at a usable height. */
 @media (max-width: 900px) {
   .board-app { height: auto; min-height: 100vh; }
@@ -208,6 +236,7 @@ button.quiet.danger:hover:not(:disabled) { background: var(--danger-bg); }
   #drawer > header { padding-left: 16px; }
   #drawer #drawer-body { padding: 0 16px 24px; }
   #drawer .drawer-tabs { margin: 0 -16px; padding: 0 8px; }
+  .undo-live { left: var(--space-3); right: var(--space-3); }
   .board-toolbar button, .board-toolbar select, .board-toolbar input, .queue-head select, .route-btn, .held > summary,
   .view-toggle button, #drawer .drawer-tabs button, #drawer button, .hold-form input { min-height: var(--tap-min); }
   .week-nav .icon { width: var(--tap-min); }

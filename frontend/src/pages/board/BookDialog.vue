@@ -7,7 +7,7 @@ import AppDialog from '@/shared/components/AppDialog.vue';
 import { describeError } from '@/shared/problem';
 import { toast } from '@/shared/toast';
 import { confirmOrgMove } from './orgMove';
-import { fmtTime, sameDay, stageDept, ymd, type CardJob, type CrewRow, type ScheduleItem } from './util';
+import { addDays, fmtTime, sameDay, sensibleStart, stageDept, ymd, type CardJob, type CrewRow, type ScheduleItem } from './util';
 
 type BookJob = { id: string; number: string; title: string; stage?: CardJob['stage'] };
 const props = defineProps<{ open: boolean; job: BookJob | null; crews: CrewRow[]; items: ScheduleItem[]; crewId?: string; day: Date }>();
@@ -48,19 +48,23 @@ const clash = computed(() => {
   const to = from + (Number(hours.value.replace(',', '.')) || 0) * 3_600_000;
   return dayItems.value.some((i) => new Date(i.windowStart).getTime() < to && new Date(i.windowEnd).getTime() > from);
 });
-/** Start after the crew's last booking that day (8:00 on a free day). */
-function firstFreeStart(): string {
+const pickedDay = () => { const [y, mo, d] = date.value.split('-').map(Number) as [number, number, number]; return new Date(y, mo - 1, d); };
+/** Start after the crew's last booking that day, and never in the past (8:00 on a free day). Null when the day is full. */
+function freeStart(): string | null {
   const last = dayItems.value.at(-1);
-  if (!last) return '08:00';
-  const end = new Date(last.windowEnd);
-  if (end.getHours() >= 18) return '08:00';
-  return `${String(end.getHours()).padStart(2, '0')}:${String(end.getMinutes()).padStart(2, '0')}`;
+  const end = last ? new Date(last.windowEnd) : null;
+  return sensibleStart(pickedDay(), end ? end.getHours() * 60 + end.getMinutes() : undefined);
 }
+/** The day is full after their last booking: the next free slot from now (or 8:00) and let the overlap note speak. */
+const firstFreeStart = () => freeStart() ?? sensibleStart(pickedDay()) ?? '08:00';
 
 watch(() => props.open, (open) => {
   if (!open) return;
-  crewId.value = props.crewId ?? suggested.value[0]?.id ?? props.crews[0]?.id ?? '';
+  // Only a crew in the job's department is picked for you; otherwise the dispatcher chooses.
+  crewId.value = props.crewId ?? suggested.value[0]?.id ?? '';
   date.value = ymd(props.day);
+  // Late in the day: suggest the next morning rather than a time that has already gone.
+  if (sameDay(props.day, new Date()) && !freeStart()) date.value = ymd(addDays(props.day, 1));
   start.value = firstFreeStart();
   hours.value = '3';
   notes.value = '';
@@ -125,6 +129,7 @@ async function submit() {
       <p v-if="!crews.length" class="muted">There are no active crews yet. <a href="/people/#crews">Add crews in People</a>.</p>
       <label>Crew
         <select v-model="crewId" name="crewId" required>
+          <option value="" disabled>Choose a crew</option>
           <optgroup v-if="suggested.length" :label="`${cap(humanize(dept))} crews`"><option v-for="c in suggested" :key="c.id" :value="c.id">{{ c.name }}</option></optgroup>
           <optgroup v-if="suggested.length" label="Other crews"><option v-for="c in others" :key="c.id" :value="c.id">{{ c.name }}</option></optgroup>
           <template v-else><option v-for="c in crews" :key="c.id" :value="c.id">{{ c.name }}</option></template>

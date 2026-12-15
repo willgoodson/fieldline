@@ -7,12 +7,14 @@ import { describeError } from '@/shared/problem';
 import { toast } from '@/shared/toast';
 import type { FullJob } from './util';
 
-const props = defineProps<{ job: FullJob }>();
+const props = defineProps<{ job: FullJob; canWrite: boolean }>();
 const emit = defineEmits<{ changed: [] }>();
 type Hold = NonNullable<FullJob['holds']>[number];
 
 // Known types first (workflow guards match on the exact key); a new key is still allowed for one-offs.
+// The list shows labels ("Locate pending"); what is typed or picked is stored as its key (locate_pending).
 const KNOWN = ['locate_pending', 'permit_pending', 'customer_unavailable', 'no_access', 'material_backorder', 'weather', 'safety_issue', 'needs_engineering', 'other'];
+const label = (k: string) => cap(humanize(k));
 const open = computed(() => (props.job.holds ?? []).filter((h) => h.open));
 const adding = ref(false);
 const type = ref('');
@@ -59,7 +61,7 @@ const expected = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString
   <section class="section holds">
     <div class="section-head">
       <h3>Holds</h3>
-      <button v-if="!adding" class="small quiet" type="button" @click="startAdding">Put on hold…</button>
+      <button v-if="canWrite && !adding" class="small quiet" type="button" @click="startAdding">Put on hold…</button>
     </div>
     <ul v-if="open.length" class="plain-list">
       <li v-for="h in open" :key="h.id" class="row hold-row">
@@ -68,13 +70,13 @@ const expected = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString
           <div v-if="h.reason" class="small">{{ h.reason }}</div>
           <div class="muted small">Since {{ relTime(h.createdAt) }}<template v-if="h.expectedClearAt"> · expected to clear {{ expected(h.expectedClearAt) }}</template></div>
         </div>
-        <button class="small" type="button" @click="clear(h)">Clear hold</button>
+        <button v-if="canWrite" class="small" type="button" :aria-label="`Clear hold: ${label(h.type)}`" @click="clear(h)">Clear hold</button>
       </li>
     </ul>
     <p v-else-if="!adding" class="muted small">No open holds.</p>
     <form v-if="adding" class="hold-form" @submit.prevent="put" @keydown.esc.stop="stopAdding">
       <label>Hold type
-        <input ref="typeBox" v-model="type" name="type" list="hold-types" placeholder="Pick or type" required pattern="[A-Za-z][A-Za-z0-9_ ]*">
+        <input ref="typeBox" v-model="type" name="type" list="hold-types" placeholder="Pick or type, e.g. Locate pending" required pattern="[A-Za-z][A-Za-z0-9_ ]*">
       </label>
       <label><span>Reason <span class="muted">(optional)</span></span>
         <input v-model="reason" name="reason" placeholder="e.g. 811 ticket due Thursday">
@@ -87,6 +89,6 @@ const expected = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString
         <button class="small" type="submit" :disabled="busy">{{ busy ? 'Saving…' : 'Put on hold' }}</button>
       </div>
     </form>
-    <datalist id="hold-types"><option v-for="k in KNOWN" :key="k" :value="k">{{ cap(humanize(k)) }}</option></datalist>
+    <datalist id="hold-types"><option v-for="k in KNOWN" :key="k" :value="label(k)" /></datalist>
   </section>
 </template>

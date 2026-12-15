@@ -6,7 +6,7 @@ import { askFields } from '@/shared/dialogs';
 import { cap, humanize } from '@/shared/format';
 import { describeError } from '@/shared/problem';
 import { toast } from '@/shared/toast';
-import { REVIEWERS, type UsageEntry } from './util';
+import { fmtWorkDate, REVIEWERS, type UsageEntry } from './util';
 
 const props = defineProps<{ usage: UsageEntry[]; role: string }>();
 const emit = defineEmits<{ changed: [] }>();
@@ -37,7 +37,7 @@ async function review(u: UsageEntry, decision: 'approve' | 'reject') {
         <div>
           <strong>{{ cap(humanize(u.code)) }}</strong> × {{ u.quantity }} {{ u.unit }}
           <div class="muted small">
-            {{ u.workDate }}{{ u.worker ? ` · ${u.worker}` : '' }} ·
+            {{ fmtWorkDate(u.workDate) }}{{ u.worker ? ` · ${u.worker}` : '' }} ·
             <span :class="u.status === 'rejected' ? 'bad' : u.status === 'approved' ? 'ok' : ''">{{ cap(humanize(u.status)) }}</span>
             <template v-if="u.reviewNote"> · “{{ u.reviewNote }}”</template>
           </div>

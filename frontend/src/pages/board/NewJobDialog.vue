@@ -146,7 +146,8 @@ watch(() => props.open, async (open) => {
     return;
   }
   if (!types.value.length) { toast('No job types yet: add one under Workflows → Job types.', 'warn'); emit('close'); return; }
-  jobType.value = types.value[0]!.key;
+  // No silent default: a wrong job type picks the wrong workflow. With only one type there is nothing to choose.
+  jobType.value = types.value.length === 1 ? types.value[0]!.key : '';
   await nextTick();
   initMap();
 });
@@ -183,7 +184,7 @@ async function submit() {
       <p class="form-section">What</p>
       <label>Title <input v-model="title" name="title" required maxlength="300" placeholder="e.g. Fiber cut at 5th &amp; Lamar"></label>
       <div class="form-row">
-        <label>Job type <select v-model="jobType" name="jobType" required><option v-for="t in types" :key="t.key" :value="t.key">{{ t.name }}</option></select></label>
+        <label>Job type <select v-model="jobType" name="jobType" required><option value="" disabled>Choose a job type</option><option v-for="t in types" :key="t.key" :value="t.key">{{ t.name }}</option></select></label>
         <label>Priority
           <select v-model="priority" name="priority"><option value="">Job type default</option><option value="emergency">Emergency</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select>
         </label>

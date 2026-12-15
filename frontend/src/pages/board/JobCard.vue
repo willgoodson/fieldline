@@ -7,8 +7,8 @@ import { cap, fmtDateTime, humanize } from '@/shared/format';
 import { typeLabel } from './labels';
 import { fmtTime, slaInfo, type CardJob, type ScheduleItem } from './util';
 
-const props = defineProps<{ job: CardJob; assignment?: ScheduleItem; selected: boolean }>();
-const emit = defineEmits<{ open: [jobId: string]; book: [job: CardJob] }>();
+const props = defineProps<{ job: CardJob; assignment?: ScheduleItem; selected: boolean; canWrite: boolean }>();
+const emit = defineEmits<{ open: [jobId: string]; book: [job: CardJob]; move: [item: ScheduleItem] }>();
 
 const stageName = computed(() => (typeof props.job.stage === 'string' ? props.job.stage : props.job.stage.name));
 const sla = computed(() => slaInfo(props.job));
@@ -40,7 +40,7 @@ function dragEnd(e: DragEvent) {
 
 <template>
   <li
-    class="card" :class="[`prio-${job.priority}`, { selected, booking: !!assignment, held: job.onHold }]" tabindex="0" draggable="true"
+    class="card" :class="[`prio-${job.priority}`, { selected, booking: !!assignment, held: job.onHold }]" tabindex="0" :draggable="canWrite"
     :data-job-id="job.id" :title="tip" :aria-label="`${job.number}: ${job.title}`"
     @click="emit('open', job.id)" @keydown.enter.self="emit('open', job.id)" @dragstart="dragStart" @dragend="dragEnd"
   >
@@ -56,6 +56,7 @@ function dragEnd(e: DragEvent) {
       <span v-if="holdText" class="chip hold">{{ holdText }}</span>
       <span v-if="assignment && assignment.status !== 'scheduled'" class="chip" :class="`status-${assignment.status}`">{{ cap(humanize(assignment.status)) }}</span>
     </div>
-    <button v-if="!assignment" class="small book" type="button" :aria-label="`Book a crew for ${job.number}`" @click.stop="emit('book', job)">Book crew…</button>
+    <button v-if="canWrite && !assignment" class="small book" type="button" :aria-label="`Book a crew for ${job.number}`" @click.stop="emit('book', job)">Book crew…</button>
+    <button v-else-if="canWrite && assignment && assignment.status === 'scheduled'" class="small book move" type="button" :aria-label="`Move booking for ${job.number}`" @click.stop="emit('move', assignment)">Move…</button>
   </li>
 </template>

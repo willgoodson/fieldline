@@ -3,15 +3,21 @@
 import { computed, ref } from 'vue';
 import { cap, humanize } from '@/shared/format';
 import { deptLabel } from './labels';
-import { addDays, sameDay, ymd, type CrewRow, type ScheduleItem } from './util';
+import { addDays, sameDay, ymd, type CardJob, type CrewRow, type ScheduleItem } from './util';
 import JobCard from './JobCard.vue';
 
-const props = defineProps<{ weekStart: Date; crews: CrewRow[]; items: ScheduleItem[]; q: string; selectedJobId: string | null }>();
-const emit = defineEmits<{ open: [jobId: string]; drop: [e: DragEvent, crewId: string, day: Date]; route: [crew: CrewRow, day: Date] }>();
+const props = defineProps<{ weekStart: Date; crews: CrewRow[]; items: ScheduleItem[]; q: string; selectedJobId: string | null; canWrite: boolean; mayChange: (job: CardJob) => boolean }>();
+const emit = defineEmits<{ open: [jobId: string]; drop: [e: DragEvent, crewId: string, day: Date]; route: [crew: CrewRow, day: Date]; move: [item: ScheduleItem] }>();
 
 const days = computed(() => Array.from({ length: 7 }, (_, i) => addDays(props.weekStart, i)));
 const today = new Date();
 const dropKey = ref('');
+/** Cells take drops only from people who can move bookings. */
+function onOver(e: DragEvent, key: string) {
+  if (!props.canWrite) return;
+  e.preventDefault();
+  dropKey.value = key;
+}
 
 // The internal org is whichever org most crews belong to; contractor crews get a badge.
 const utilityOrgId = computed(() => {
@@ -66,13 +72,13 @@ const dayName = (d: Date) => d.toLocaleDateString([], { weekday: 'short' });
         v-for="d in days" :key="`${crew.id}-${ymd(d)}`" class="cell"
         :class="{ weekend: isWeekend(d), today: sameDay(d, today), drop: dropKey === `${crew.id}-${ymd(d)}` }"
         :data-crew-id="crew.id" :data-date="ymd(d)"
-        @dragover.prevent="dropKey = `${crew.id}-${ymd(d)}`" @dragleave="dropKey = ''" @drop.prevent="dropKey = ''; emit('drop', $event, crew.id, d)"
+        @dragover="onOver($event, `${crew.id}-${ymd(d)}`)" @dragleave="dropKey = ''" @drop.prevent="dropKey = ''; emit('drop', $event, crew.id, d)"
       >
         <ul v-if="itemsFor(crew.id, d).length" class="cell-cards">
-          <JobCard v-for="i in itemsFor(crew.id, d)" :key="i.id" :job="i.job" :assignment="i" :selected="selectedJobId === i.job.id" @open="emit('open', $event)" />
+          <JobCard v-for="i in itemsFor(crew.id, d)" :key="i.id" :job="i.job" :assignment="i" :selected="selectedJobId === i.job.id" :can-write="mayChange(i.job)" @open="emit('open', $event)" @move="emit('move', $event)" />
         </ul>
         <button
-          v-if="itemsFor(crew.id, d).filter((i) => i.status === 'scheduled').length >= 2" type="button" class="route-btn"
+          v-if="canWrite && itemsFor(crew.id, d).filter((i) => i.status === 'scheduled').length >= 2" type="button" class="route-btn"
           :aria-label="`Plan route for ${crew.name}, ${d.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}`"
           title="Suggest an order for this day that cuts travel" @click="emit('route', crew, d)"
         >Plan route…</button>

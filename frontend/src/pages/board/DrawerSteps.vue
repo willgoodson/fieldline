@@ -12,16 +12,25 @@ import { toast } from '@/shared/toast';
 import { isCancelStep, type FullJob } from './util';
 
 type Step = NonNullable<FullJob['transitions']>[number];
-const props = defineProps<{ job: FullJob; schema: JsonSchema | null; booked: boolean }>();
+const props = defineProps<{ job: FullJob; schema: JsonSchema | null; booked: boolean; canBook: boolean; canMove: boolean }>();
 const emit = defineEmits<{ changed: []; book: [] }>();
 
 const steps = computed(() => props.job.transitions ?? []);
 const runnable = (t: Step) => t.allowed || !!fieldsStepNeeds(t);
-const main = computed(() => steps.value.filter((t) => !isCancelStep(t) && runnable(t)));
+/** The same order as the job page: steps that can run now first, then those that only need fields filled in. */
+const main = computed(() => steps.value.filter((t) => !isCancelStep(t) && runnable(t)).sort((a, b) => Number(b.allowed) - Number(a.allowed)));
 const waiting = computed(() => steps.value.filter((t) => !isCancelStep(t) && !runnable(t)));
 const quiet = computed(() => steps.value.filter((t) => isCancelStep(t)));
-/** Without a crew, booking one is the thing to do (it is usually what the blocked steps wait for). */
-const bookLeads = computed(() => !props.booked && !main.value.length);
+/** Like the job page, only a step that can run right now is the main action. */
+const lead = computed(() => (main.value[0]?.allowed ? main.value[0] : null));
+/** Without a crew and with no step ready to run, booking one is the thing to do (it is usually what the steps wait for). */
+const bookLeads = computed(() => props.canBook && !props.booked && !lead.value);
+
+/** "Scheduled date and Crew lead": the fields a step asks for, as a list in words. */
+const listWords = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
+const asksFor = (t: Step) => listWords(stepFieldSpecs(fieldsStepNeeds(t) ?? [], props.schema).map((f) => f.label));
+/** Why a step can't run yet, in plain words ("Scheduled date filled in" rather than "Needs: Scheduled date"). */
+const why = (t: Step) => t.failures.map((f) => failureText(f, props.schema).replace(/^Needs: (.*)$/, (_, x: string) => `needs ${listWords(x.split(', '))} filled in`)).join('; ');
 
 async function run(t: Step) {
   let input: Record<string, unknown> | undefined;
@@ -49,20 +58,23 @@ const label = (t: Step) => (fieldsStepNeeds(t) ? `${t.name}…` : t.name);
   <section class="section next-steps">
     <h3>Next step</h3>
     <template v-if="steps.length || !booked">
-      <div class="step-actions">
-        <button v-if="bookLeads" class="primary" type="button" @click="emit('book')">Book crew…</button>
-        <button v-for="(t, i) in main" :key="t.key" :class="{ primary: i === 0 && !bookLeads }" type="button" @click="run(t)">{{ label(t) }}</button>
-        <button v-if="!booked && !bookLeads" type="button" @click="emit('book')">Book crew…</button>
-      </div>
-      <p v-for="t in main.filter((s) => fieldsStepNeeds(s))" :key="`n-${t.key}`" class="muted small">{{ t.name }} asks for: {{ t.failures.map((f) => failureText(f, schema)).join('; ') }}</p>
+      <template v-if="canMove || canBook">
+        <div class="step-actions">
+          <button v-if="bookLeads" class="primary" type="button" @click="emit('book')">Book crew…</button>
+          <template v-if="canMove"><button v-for="t in main" :key="t.key" :class="{ primary: t === lead }" type="button" @click="run(t)">{{ label(t) }}</button></template>
+          <button v-if="canBook && !booked && !bookLeads" type="button" @click="emit('book')">Book crew…</button>
+        </div>
+        <template v-if="canMove"><p v-for="t in main.filter((s) => fieldsStepNeeds(s))" :key="`n-${t.key}`" class="muted small">{{ t.name }} first asks you to fill in {{ asksFor(t) }}.</p></template>
+      </template>
+      <p v-else-if="main.length" class="muted small">Ready next: {{ main.map((t) => t.name).join(', ') }}.</p>
       <details v-if="waiting.length" class="waiting" :open="!main.length && booked">
         <summary class="muted small">{{ waiting.length === 1 ? `${waiting[0]!.name} is waiting` : `${waiting.length} steps are waiting` }}</summary>
         <ul class="why">
-          <li v-for="t in waiting" :key="t.key"><strong>{{ t.name }}</strong>: {{ t.failures.map((f) => failureText(f, schema)).join('; ') }}</li>
+          <li v-for="t in waiting" :key="t.key"><strong>{{ t.name }}</strong>: {{ why(t) }}</li>
         </ul>
       </details>
-      <div v-if="quiet.length" class="quiet-steps">
-        <button v-for="t in quiet" :key="t.key" class="small quiet danger" type="button" :disabled="!runnable(t)" :title="runnable(t) ? '' : t.failures.map((f) => failureText(f, schema)).join('; ')" @click="run(t)">{{ t.name }}…</button>
+      <div v-if="canMove && quiet.length" class="quiet-steps">
+        <button v-for="t in quiet" :key="t.key" class="small quiet danger" type="button" :disabled="!runnable(t)" :title="runnable(t) ? '' : why(t)" @click="run(t)">{{ t.name }}…</button>
       </div>
     </template>
     <p v-else class="muted small">This job is finished.</p>

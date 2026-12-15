@@ -29,10 +29,12 @@ function load(schema: unknown, ui: unknown): Model {
   return m;
 }
 
-const issues = computed(() => problems(model.value.fields));
+/** A field just added and not yet typed into: it isn't a problem until the person has had a chance to fill it in. */
+const untouched = (f: BField) => f === lastAdded.value && !f.key && !f.label?.trim() && !f._keyTouched;
+const issues = computed(() => problems(model.value.fields.filter((f) => !untouched(f))));
 const specs = computed(() => {
   if (issues.value.length) return null;
-  const { schema, ui } = modelToSchema(model.value);
+  const { schema, ui } = modelToSchema({ ...model.value, fields: model.value.fields.filter((f) => !untouched(f)) });
   return fieldsFromSchema(schema, withUi ? ui : {});
 });
 const rawOf = (name: string, spec: NonNullable<typeof specs.value>[number]): RawValue => previewRaws[name] ?? rawFrom(spec, undefined);
@@ -41,7 +43,8 @@ function addField() {
   const f = newField('text', '');
   f._open = true;
   model.value.fields.push(f);
-  lastAdded.value = f;
+  // The reactive copy, so the card can tell it is the new one (and focus its Label box).
+  lastAdded.value = model.value.fields[model.value.fields.length - 1]!;
   emit('change');
 }
 

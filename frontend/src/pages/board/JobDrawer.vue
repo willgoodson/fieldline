@@ -3,7 +3,7 @@
 // It loads the job itself and reloads after any change; `changed` tells the board to reload too.
 import { computed, ref, shallowRef, watch } from 'vue';
 import { api, ifMatch, type Answer } from '@/shared/api';
-import { useMe } from '@/shared/app';
+import { ownsDepartment, useCan, useMe } from '@/shared/app';
 import NotesThread from '@/shared/components/NotesThread.vue';
 import { confirmDialog, askFields } from '@/shared/dialogs';
 import { fieldsFromSchema, type JsonSchema } from '@/shared/fields';
@@ -16,6 +16,7 @@ import DrawerHolds from './DrawerHolds.vue';
 import DrawerSteps from './DrawerSteps.vue';
 import DrawerUsage from './DrawerUsage.vue';
 import TabBar from '@/shared/components/TabBar.vue';
+import type { MoveTarget } from './MoveDialog.vue';
 import { slaInfo, type Assignment, type CrewRow, type FullJob, type UsageEntry } from './util';
 
 type JobTypeFull = Answer<'/job-types/{key}', 'get'>;
@@ -23,8 +24,21 @@ type Task = NonNullable<FullJob['tasks']>[number];
 type HistoryEvent = Answer<'/jobs/{id}/history', 'get'>['events'][number];
 
 const props = defineProps<{ jobId: string; crews: CrewRow[] }>();
-const emit = defineEmits<{ close: []; changed: []; book: [job: FullJob] }>();
+const emit = defineEmits<{ close: []; changed: []; book: [job: FullJob]; move: [booking: MoveTarget & { version: number }] }>();
 const me = useMe();
+// What this person may change; the API refuses the rest, so those controls are not shown at all.
+const can = useCan();
+// A department lead changes only jobs that are with one of their departments; others they can view.
+const owned = computed(() => ownsDepartment(me, job.value?.stage.department));
+const canWrite = computed(() => can('jobs:write') && owned.value);
+const canMove = computed(() => can('jobs:transition') && owned.value);
+/** Why nothing here can be changed, in one quiet line (empty when something can). */
+const readOnlyNote = computed(() => {
+  if (canWrite.value || canMove.value) return '';
+  if (!owned.value && job.value?.stage.department) return `View only: this job is with ${deptLabel(job.value.stage.department)}, not your department.`;
+  return 'Read-only access';
+});
+const heading = ref<HTMLElement | null>(null);
 
 const jobTypes = new Map<string, Promise<JobTypeFull | null>>();
 /** The job type (with its field schema), fetched once per page load. */
@@ -98,7 +112,13 @@ async function load(quiet = false) {
   }
 }
 watch(() => props.jobId, () => { tab.value = 'overview'; void load(); }, { immediate: true });
-defineExpose({ reload: () => load(true) });
+defineExpose({ reload: () => load(true), focusHeading: () => heading.value?.focus() });
+
+function move(a: Assignment) {
+  const j = job.value;
+  if (!j) return;
+  emit('move', { id: a.id, crewId: a.crewId, windowStart: a.windowStart, windowEnd: a.windowEnd, version: a.version, job: { id: j.id, number: j.number, title: j.title, department: j.stage.department ?? null } });
+}
 
 /** After a change here: reload the drawer and tell the board. */
 function changed() {
@@ -153,7 +173,7 @@ async function editDetails() {
     <header>
       <div class="drawer-head">
         <span class="drawer-num">{{ job?.number ?? 'Job' }}</span>
-        <h2 id="drawer-title">{{ job?.title ?? (loading ? 'Loading…' : 'Job') }}</h2>
+        <h2 id="drawer-title" ref="heading" tabindex="-1">{{ job?.title ?? (loading ? 'Loading…' : 'Job') }}</h2>
         <div v-if="job" class="drawer-chips">
           <span class="chip prio" :class="`prio-${job.priority}`">{{ cap(job.priority) }}</span>
           <span class="chip">{{ job.stage.name }}</span>
@@ -170,7 +190,8 @@ async function editDetails() {
         <TabBar v-model="tab" :tabs="tabs" label="Job sections" class="drawer-tabs" />
 
         <template v-if="tab === 'overview'">
-          <DrawerSteps :job="job" :schema="schema" :booked="live.length > 0" @changed="changed" @book="emit('book', job)" />
+          <p v-if="readOnlyNote" id="drawer-readonly" class="muted small readonly-note">{{ readOnlyNote }}</p>
+          <DrawerSteps :job="job" :schema="schema" :booked="live.length > 0" :can-book="canWrite" :can-move="canMove" @changed="changed" @book="emit('book', job)" />
 
           <section v-if="assignments.length" class="section">
             <h3>Crew</h3>
@@ -181,13 +202,16 @@ async function editDetails() {
                   <div class="muted small">{{ fmtWindow(a.windowStart, a.windowEnd) }}<template v-if="a.status !== 'scheduled'"> · {{ cap(humanize(a.status)) }}</template></div>
                   <div v-if="a.notes" class="muted small">{{ a.notes }}</div>
                 </div>
-                <button v-if="['scheduled', 'en_route'].includes(a.status)" class="small quiet danger" type="button" @click="cancelAssignment(a)">Cancel booking…</button>
+                <span v-if="canWrite && ['scheduled', 'en_route'].includes(a.status)" class="row-actions">
+                  <button v-if="a.status === 'scheduled'" class="small" type="button" :aria-label="`Move booking: ${crewName(a.crewId)}, ${fmtWindow(a.windowStart, a.windowEnd)}`" @click="move(a)">Move…</button>
+                  <button class="small quiet danger" type="button" @click="cancelAssignment(a)">Cancel booking…</button>
+                </span>
               </li>
             </ul>
-            <button v-if="live.length" class="small" type="button" @click="emit('book', job)">Book another crew…</button>
+            <button v-if="canWrite && live.length" class="small" type="button" @click="emit('book', job)">Book another crew…</button>
           </section>
 
-          <DrawerHolds :job="job" @changed="changed" />
+          <DrawerHolds :job="job" :can-write="canWrite" @changed="changed" />
 
           <section class="section">
             <h3>About</h3>
@@ -205,7 +229,7 @@ async function editDetails() {
             <summary><h3>Job details</h3> <span class="muted small">{{ filled.length }} of {{ specs.length }} filled</span></summary>
             <dl v-if="filled.length" class="kv"><template v-for="f in filled" :key="f.name"><dt>{{ f.label }}</dt><dd>{{ show(f, customData[f.name]) }}</dd></template></dl>
             <p v-else class="muted small">Nothing filled in yet. Steps ask for these when they need them.</p>
-            <button class="small" type="button" @click="editDetails">Edit details…</button>
+            <button v-if="canWrite" class="small" type="button" @click="editDetails">Edit details…</button>
           </details>
 
           <details v-if="job.tasks?.length" class="section disclosure" :open="openTasks > 0">
@@ -216,7 +240,7 @@ async function editDetails() {
                   <span :class="{ done: t.status === 'done' }">{{ t.title }}</span>
                   <div class="muted small">{{ cap(humanize(t.status)) }} · {{ deptLabel(t.department) }}</div>
                 </div>
-                <span class="row-actions"><button v-for="[status, label] in NEXT_TASK[t.status] ?? []" :key="status" class="small" type="button" @click="setTaskStatus(t, status)">{{ label }}</button></span>
+                <span v-if="can('jobs:write') && ownsDepartment(me, t.department)" class="row-actions"><button v-for="[status, label] in NEXT_TASK[t.status] ?? []" :key="status" class="small" type="button" @click="setTaskStatus(t, status)">{{ label }}</button></span>
               </li>
             </ul>
           </details>

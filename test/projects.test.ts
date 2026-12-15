@@ -47,7 +47,7 @@ describe('Phase 3: build projects, dependencies, time & materials', () => {
       projectId = created.json().id;
       expect(created.json().stage).toMatchObject({ key: 'design', department: 'engineering' });
 
-      expect(failures(await go(dispatcher, projectId, 'submit_permits'))).toEqual(['missing required fields: homes_passed, route_feet']);
+      expect(failures(await go(dispatcher, projectId, 'submit_permits'))).toEqual(['Missing required fields: Homes passed, Route feet']);
       const ok = await go(dispatcher, projectId, 'submit_permits', { homes_passed: 412, route_feet: 9800 });
       expect(ok.json().stage.key).toBe('permitting');
       const tasks = (await dispatcher.req('GET', `/jobs/${projectId}?include=tasks`)).json().tasks;

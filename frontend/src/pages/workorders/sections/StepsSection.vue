@@ -31,7 +31,7 @@ async function run(t: Step) {
   let input: Record<string, unknown> | undefined;
   const missing = needs(t);
   if (missing?.length) {
-    const values = await askFields(t.name, stepFieldSpecs(missing, props.schema), { initial: props.job.customData, intro: 'These are saved on the job as part of this step.', okLabel: t.name });
+    const values = await askFields(isCancel(t) ? `${t.name} this job` : t.name, stepFieldSpecs(missing, props.schema), { initial: props.job.customData, intro: 'These are saved on the job as part of this step.', okLabel: isCancel(t) ? `${t.name} job` : t.name });
     if (!values) return;
     input = values;
   }

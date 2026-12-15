@@ -79,7 +79,7 @@ button.quiet.danger:hover:not(:disabled) { background: var(--danger-bg); }
 .card .book { position: absolute; right: 8px; bottom: 8px; opacity: 0; pointer-events: none; transition: opacity var(--motion-short); background: var(--panel); }
 .card:hover .book, .card:focus-within .book, .card.selected .book { opacity: 1; pointer-events: auto; }
 @media (hover: none) {
-  .card .book { position: static; opacity: 1; pointer-events: auto; margin-top: 8px; min-height: 44px; padding: 8px 16px; font-size: 14px; }
+  .card .book { position: static; opacity: 1; pointer-events: auto; margin-top: 8px; font-size: 14px; }
 }
 
 /* Board grid */
@@ -206,6 +206,9 @@ button.quiet.danger:hover:not(:disabled) { background: var(--danger-bg); }
 .card .book, .route-btn, #drawer .holds button, #drawer .row-actions button, .next-steps .quiet-steps button { min-height: 32px; }
 .route-btn { padding: 4px 8px; }
 .card .book { right: 6px; bottom: 6px; padding: 4px 12px; }
+@media (hover: none) {
+  .card .book { min-height: var(--tap-min); padding: 8px 16px; }
+}
 @media (pointer: coarse) {
   .card .book, .route-btn, #drawer .holds button, #drawer .row-actions button, .next-steps .quiet-steps button, .undo-bar button { min-height: var(--tap-min); }
   .undo-bar .icon { width: var(--tap-min); }

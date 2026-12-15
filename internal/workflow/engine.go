@@ -213,7 +213,7 @@ func checkGuard(g Guard, ctx *GuardContext) *GuardFailure {
 			}
 		}
 		if len(missing) > 0 {
-			return fail("missing required fields: "+strings.Join(missing, ", "), map[string]any{"missing": missing})
+			return fail("Missing required fields: "+strings.Join(ctx.Labels.FieldNames(missing), ", "), map[string]any{"missing": missing})
 		}
 	case "requiredInput":
 		missing := []string{}
@@ -224,7 +224,7 @@ func checkGuard(g Guard, ctx *GuardContext) *GuardFailure {
 			}
 		}
 		if len(missing) > 0 {
-			return fail("transition input must include: "+strings.Join(missing, ", "), map[string]any{"missing": missing})
+			return fail("Needs: "+strings.Join(ctx.Labels.FieldNames(missing), ", "), map[string]any{"missing": missing})
 		}
 	case "noOpenHolds":
 		blocking := []string{}

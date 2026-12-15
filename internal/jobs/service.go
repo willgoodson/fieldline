@@ -124,6 +124,15 @@ func normalizeContact(c *SiteContact) *SiteContact {
 	return out
 }
 
+// onCancelled runs in the transaction that moves a job to a cancelled stage. Packages that hang work off a job
+// (scheduling's crew bookings) register here, since they import jobs and not the other way round.
+var onCancelled []func(ctx context.Context, c Ctx, tx pgx.Tx, jobID string) error
+
+// OnCancelled registers work to run when a job is cancelled, in the same transaction.
+func OnCancelled(f func(ctx context.Context, c Ctx, tx pgx.Tx, jobID string) error) {
+	onCancelled = append(onCancelled, f)
+}
+
 func (c Ctx) emit(ctx context.Context, tx pgx.Tx, typ, jobID string, data map[string]any) error {
 	_, err := events.Emit(ctx, tx, events.New{Type: typ, JobID: jobID, Actor: c.Principal.Actor(), RequestID: c.RequestID, Data: data})
 	return err
@@ -995,6 +1004,11 @@ func TransitionJob(ctx context.Context, c Ctx, jobID string, req TransitionInput
 			}
 		}
 		if to.Category == workflow.CategoryCancelled {
+			for _, hook := range onCancelled {
+				if err := hook(ctx, c, tx, jobID); err != nil {
+					return nil, err
+				}
+			}
 			if err := c.emit(ctx, tx, "job.cancelled", jobID, map[string]any{"job": View(final), "comment": req.Comment}); err != nil {
 				return nil, err
 			}

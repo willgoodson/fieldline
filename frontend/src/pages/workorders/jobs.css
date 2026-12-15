@@ -159,6 +159,9 @@ details.more-about .kv { margin-top: 8px; font-size: var(--text-md); }
 .hold-form input { width: 100%; }
 .hold-form menu { display: flex; justify-content: flex-end; gap: 8px; margin: 0; padding: 0; }
 @media (pointer: coarse) {
+  /* The list's search row, filters and Import / Export are thumb-sized too. */
+  .filters .main-row button, .filters select, .filters input:not([type="checkbox"]), #import-csv, #export-csv { min-height: var(--tap-min); }
+  .status-row label { min-height: var(--tap-min); display: inline-flex; align-items: center; }
   .job-view button.small, .job-view button.link-button { min-height: 40px; padding: 8px 12px; font-size: 14px; }
   details.sub summary { padding: 8px 0; }
 }

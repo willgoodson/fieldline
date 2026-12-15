@@ -42,6 +42,20 @@ describe('dispatch: moving work between companies, and T&M lists', () => {
     expect((await contractor.req('PATCH', `/assignments/${a.id}`, { reassignOrg: true }, { 'if-match': `"${moved.json().assignment.version}"` })).statusCode).toBe(403);
   });
 
+  it('cancelling a job cancels its bookings that have not started, and leaves a crew on site alone', async () => {
+    const job = await newJob();
+    const later = (await dispatcher.req('POST', `/jobs/${job.id}/assignments`, { crewId: crewA, ...slot(48, 2) })).json().assignment;
+    const now = (await dispatcher.req('POST', `/jobs/${job.id}/assignments`, { crewId: crewB, ...slot(1, 2) })).json().assignment;
+    await env.db.query(`UPDATE assignments SET status = 'on_site' WHERE id = $1`, [now.id]);
+    const res = await dispatcher.req('POST', `/jobs/${job.id}/transitions`, { transition: 'cancel', input: { cancel_reason: 'customer withdrew' } });
+    expect(res.statusCode).toBe(200);
+    const { rows } = await env.db.query('SELECT id, status FROM assignments WHERE job_id = $1', [job.id]);
+    const status = Object.fromEntries(rows.map((r: { id: string; status: string }) => [r.id, r.status]));
+    expect(status).toEqual({ [later.id]: 'cancelled', [now.id]: 'on_site' });
+    const ev = await env.db.query(`SELECT data FROM events WHERE job_id = $1 AND type = 'assignment.cancelled'`, [job.id]);
+    expect(ev.rows.map((r: { data: { assignment: { id: string } } }) => r.data.assignment.id)).toEqual([later.id]);
+  });
+
   it('an in-house tech sees their own and their crew\'s T&M, newest first; reviewers see everything', async () => {
     const today = new Date().toISOString().slice(0, 10);
     const jobA = await newJob();

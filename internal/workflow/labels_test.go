@@ -34,4 +34,14 @@ func TestGuardReasonsUseLabels(t *testing.T) {
 	if got := checkGuard(g, testCtx(nil)); got == nil || got.Message != "Install method must be Aerial or Existing conduit" {
 		t.Fatalf("fieldIn failure without labels = %+v", got)
 	}
+
+	// Missing inputs read in words: the schema's title when known, else the humanized key.
+	in := Guard{Type: "requiredInput", Fields: []string{"cancel_reason", "install_method"}}
+	if got := checkGuard(in, testCtx(func(c *GuardContext) { c.Labels = labels })); got == nil || got.Message != "Needs: Cancel reason, Install method" || got.Details["missing"] == nil {
+		t.Fatalf("requiredInput failure = %+v", got)
+	}
+	rf := Guard{Type: "requiredFields", Fields: []string{"homes_passed"}}
+	if got := checkGuard(rf, testCtx(nil)); got == nil || got.Message != "Missing required fields: Homes passed" {
+		t.Fatalf("requiredFields failure = %+v", got)
+	}
 }

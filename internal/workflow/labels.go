@@ -47,6 +47,15 @@ func (l *Labels) Field(path string) string {
 	return humanizeKey(parts[len(parts)-1])
 }
 
+// FieldNames is Field for each path, in order: "cancel_reason" reads as "Cancel reason" when the schema has no title.
+func (l *Labels) FieldNames(paths []string) []string {
+	out := make([]string, len(paths))
+	for i, p := range paths {
+		out[i] = l.Field(p)
+	}
+	return out
+}
+
 // Option is the label of one value of a custom field.
 func (l *Labels) Option(path string, v any) string {
 	s := jsString(v)

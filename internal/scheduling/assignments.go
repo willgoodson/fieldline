@@ -159,6 +159,38 @@ func emit(ctx context.Context, c Ctx, tx pgx.Tx, typ, jobID string, data map[str
 	return err
 }
 
+// A cancelled job keeps no live crew bookings: those not yet on site are cancelled with it, so they leave the crew's
+// calendar, the board and calendar feeds. A crew already on site is left alone; they close the visit themselves.
+func init() {
+	jobs.OnCancelled(func(ctx context.Context, c Ctx, tx pgx.Tx, jobID string) error {
+		rows, err := tx.Query(ctx, `UPDATE assignments SET status = 'cancelled', version = version + 1, updated_at = now()
+         WHERE job_id = $1 AND status IN ('scheduled', 'en_route') RETURNING `+assignmentColumns, jobID)
+		if err != nil {
+			return err
+		}
+		var cancelled []*AssignmentRow
+		for rows.Next() {
+			a, err := scanAssignment(rows)
+			if err != nil {
+				rows.Close()
+				return err
+			}
+			cancelled = append(cancelled, a)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		for _, a := range cancelled {
+			if err := emit(ctx, c, tx, "assignment.cancelled", jobID, map[string]any{"assignment": ViewOfAssignment(a),
+				"changes": map[string]any{"status": map[string]any{"to": "cancelled"}}, "conflicts": []Conflict{}, "reason": "job cancelled"}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // CreateAssignmentInput is the body of POST /jobs/{id}/assignments.
 type CreateAssignmentInput struct {
 	CrewID           string  `json:"crewId"`

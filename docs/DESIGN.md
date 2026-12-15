@@ -98,7 +98,12 @@ Rules:
 
 **Inbound integrations**
 
-- An integration is a row plus a `service` API client. An adapter turns a message into the same calls the REST API makes, so guards, scoping and audit all apply.
+- An integration is a row plus a `service` API client. Its mapping (config) turns a message into the same calls the REST API makes, so guards, scoping and audit all apply.
+- The mapping is data, not code: per message type, expected fields, named values, steps (find or upsert a job by external ref or number, update fields, run a transition, cancel, add or clear a hold, add a note, create or complete tasks, stop) and a result. Values are expressions in the one mapping language (`internal/transforms/expr.go`, the expr language).
+- The mapping is checked on save. A problem has a JSON pointer to the field, so the editor shows it in place.
+- Steps are idempotent: jobs are matched by external ref, holds and tasks are not repeated, notes carry a client id, and only changed fields are sent. Replays rely on this.
+- BSS, one-call and GIS are templates (`internal/integrations/presets/*.json`), not adapters. A template only fills in a new mapping.
+- A dry run executes the mapping with reads only: it looks jobs up and evaluates guards, and writes nothing.
 - Inbound messages use the same signing, with one secret per integration.
 - Failures on data or state are stored as `failed` and answered with 422, so a replay runs them again. Failures on our side answer 5xx and are not stored.
 

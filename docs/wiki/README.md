@@ -14,6 +14,7 @@ New here? Start with [Getting started](getting-started.md). It takes you from in
 - [People and crews](people-and-crews.md): companies, departments, people, passwords, sign-in codes, sessions, crews.
 - [Workflows and forms](workflows-and-forms.md): workflows, job types, forms, T&M codes.
 - [Operations](operations.md): SLA reports, file storage, integrations, webhooks, action targets, address lookup, settings.
+- [Inbound integrations](integrations.md): templates, mapping messages to job steps, testing a message, replay.
 - [Admin tasks](admin-tasks.md): backups, upgrading, roles.
 
 ## Developers

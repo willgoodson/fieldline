@@ -1,8 +1,8 @@
 // The "Now" card: the single next thing to do on a job, worked out from the data (booking status, the workflow's
 // transitions and why each is blocked, the job's tasks and the evidence still missing), never from the job type.
 //
-// Order: On my way → I'm on site → safety checklist → checklist → missing photos and forms → the workflow step
-// (for example "Start install" or "Submit for QA") → Finish visit. Right after "I'm on site" the job's start step
+// Order: On my way → Check in at site → safety checklist → checklist → missing photos and forms → the workflow step
+// (for example "Start install" or "Submit for QA") → Finish visit. Right after "Check in at site" the job's start step
 // comes up on its own when it is allowed, because nothing before it is missing.
 import { failureText, fieldsStepNeeds, type GuardFailure, type JsonSchema } from '@/shared/fields';
 import { humanize } from '@/shared/format';
@@ -13,7 +13,7 @@ import type { Assignment, Booking, FormSubmission, FullJob, Task, Template, Tran
 /** The booking statuses a crew moves through. */
 export const BOOKING_FLOW: Record<string, { to: string; label: string }> = {
   scheduled: { to: 'en_route', label: 'On my way' },
-  en_route: { to: 'on_site', label: "I'm on site" },
+  en_route: { to: 'on_site', label: 'Check in at site' },
   on_site: { to: 'completed', label: 'Finish visit' },
 };
 
@@ -70,6 +70,15 @@ export type NowAction =
   | { type: 'transition'; t: Transition }
   | { type: 'none' };
 export interface Phase { label: string; done: boolean; now: boolean }
+
+// Jobs whose "Photos & forms" phase has shown, so the phase stays once the last photo is in and the count does not shrink.
+const PHASES_KEY = 'fieldline.field.phases';
+const seenPhases = (): Record<string, string[]> => { try { return JSON.parse(localStorage.getItem(PHASES_KEY) ?? '{}') as Record<string, string[]>; } catch { return {}; } };
+const phaseSeen = (jobId: string, key: string): boolean => !!seenPhases()[jobId]?.includes(key);
+function rememberPhase(jobId: string, key: string): void {
+  if (phaseSeen(jobId, key)) return;
+  try { localStorage.setItem(PHASES_KEY, JSON.stringify({ ...seenPhases(), [jobId]: [...(seenPhases()[jobId] ?? []), key] })); } catch { /* storage full: the count may shrink, nothing else */ }
+}
 export interface NowStep { action: NowAction; label: string; hint: string; phases: Phase[] }
 
 /** What to do next. */
@@ -89,55 +98,55 @@ export function nextStep(o: {
   const queuedStep = queued.find((c) => c.type === 'transition');
   const safetyDone = forms.some((f) => isSafetyTemplate(templates.find((x) => x.key === f.templateKey), f.templateKey));
 
-  // The strip of phases under the button: what is done, what is now, what is left.
-  const atSite = ['on_site', 'completed'].includes(booking?.status ?? '');
-  const phases: { label: string; done: boolean }[] = [];
-  if (booking) {
-    phases.push({ label: 'On my way', done: booking.status !== 'scheduled' });
-    phases.push({ label: 'On site', done: atSite });
-  }
-  if (safety.length || safetyDone) phases.push({ label: 'Safety', done: !safety.length });
-  if (mineTotal) phases.push({ label: `Checklist ${mineTotal - open.length}/${mineTotal}`, done: !open.length });
-  if (other.length) phases.push({ label: 'Photos & forms', done: false });
-  const nextName = (runnable ?? steps[0])?.name;
-  if (nextName) phases.push({ label: nextName, done: false });
-  if (booking) phases.push({ label: 'Finish visit', done: false });
+  // The strip of phases under the button. The list is fixed by what the job has (a booking, a safety form, my checklist
+  // items, evidence, workflow steps), never by what is left right now, so "Step 3 of 6" keeps its size and only moves
+  // forward. Everything before the current phase counts as done.
+  const phases: { key: string; label: string }[] = [];
+  if (booking) phases.push({ key: 'travel', label: 'On my way' }, { key: 'site', label: 'On site' });
+  if (safety.length || safetyDone || templates.some((x) => isSafetyTemplate(x))) phases.push({ key: 'safety', label: 'Safety' });
+  if (mineTotal) phases.push({ key: 'checklist', label: 'Checklist' });
+  if (other.length) rememberPhase(job.id, 'photos');
+  if (other.length || phaseSeen(job.id, 'photos')) phases.push({ key: 'photos', label: 'Photos & forms' });
+  phases.push({ key: 'steps', label: (runnable ?? steps[0])?.name ?? 'Job steps' });
+  if (booking) phases.push({ key: 'finish', label: 'Finish visit' });
 
   const out = (action: NowAction, label: string, hint: string, now?: string): NowStep => {
-    const i = phases.findIndex((p) => !p.done && (now === undefined || p.label.startsWith(now)));
-    return { action, label, hint, phases: phases.map((p, j) => ({ ...p, now: j === i })) };
+    const i = Math.max(0, phases.findIndex((p) => p.key === now));
+    return { action, label, hint, phases: phases.map((p, j) => ({ label: p.label, done: j < i, now: j === i })) };
   };
+  // Nothing for me here (or it is all done): no progress strip, so it never reads "2 of 2 · last step".
+  const idle = (label: string, hint: string): NowStep => ({ action: { type: 'none' }, label, hint, phases: [] });
   const closedWord = job.stage.category === 'done' ? 'closed' : 'cancelled';
 
-  if (queuedStep) return out({ type: 'none' }, `${queuedStep.label} is saved`, 'It is sent automatically when you have signal; the next step shows after that.');
-  if (booking?.status === 'scheduled') return out({ type: 'booking', booking, to: 'en_route' }, 'On my way', 'Tells dispatch you are heading to this job.', 'On my way');
-  if (booking?.status === 'en_route') return out({ type: 'booking', booking, to: 'on_site' }, "I'm on site", 'Tap when you arrive.', 'On site');
+  if (queuedStep) return out({ type: 'none' }, `${queuedStep.label} is saved`, 'It is sent automatically when you have signal; the next step shows after that.', 'steps');
+  if (booking?.status === 'scheduled') return out({ type: 'booking', booking, to: 'en_route' }, 'On my way', 'Tells dispatch you are heading to this job.', 'travel');
+  if (booking?.status === 'en_route') return out({ type: 'booking', booking, to: 'on_site' }, 'Check in at site', 'Tap when you arrive. Tells dispatch you are at the address.', 'site');
   if (closed) {
-    return booking ? out({ type: 'booking', booking, to: 'completed' }, 'Finish visit', `This job is ${humanize(closedWord)}. Finish your visit.`, 'Finish visit')
-      : out({ type: 'none' }, 'Nothing to do', `This job is ${closedWord}.`);
+    return booking ? out({ type: 'booking', booking, to: 'completed' }, 'Finish visit', `This job is ${humanize(closedWord)}. Finish your visit.`, 'finish')
+      : idle('Nothing to do', `This job is ${closedWord}.`);
   }
   const s = safety[0];
   if (s) {
-    return s.template ? out({ type: 'form', template: s.template }, `Fill “${s.template.name}”`, `Needed before “${s.step.name}”.`, 'Safety')
+    return s.template ? out({ type: 'form', template: s.template }, `Fill “${s.template.name}”`, `Needed before “${s.step.name}”.`, 'safety')
       : out({ type: 'none' }, humanize(s.key), 'This form is not available for this job type; ask dispatch.');
   }
-  if (open.length) return out({ type: 'checklist' }, `Checklist: ${open.length} left`, open.slice(0, 3).map((t) => t.title).join(' · '), 'Checklist');
+  if (open.length) return out({ type: 'checklist' }, `Checklist: ${open.length} left`, open.slice(0, 3).map((t) => t.title).join(' · '), 'checklist');
   const e = other[0];
   if (e) {
     if (e.kind === 'form') {
-      return e.template ? out({ type: 'form', template: e.template }, `Fill “${e.template.name}”`, `Needed before “${e.step.name}”.`, 'Photos')
+      return e.template ? out({ type: 'form', template: e.template }, `Fill “${e.template.name}”`, `Needed before “${e.step.name}”.`, 'photos')
         : out({ type: 'none' }, humanize(e.key), 'This form is not available for this job type; ask dispatch.');
     }
     const label = e.fileKind === 'photo' ? 'Take photo' : `Add ${humanize(e.fileKind)}`;
-    return out({ type: 'file', fileKind: e.fileKind, tag: e.tag }, label, `${e.message.replace(/^./, (c) => c.toUpperCase())} · needed before “${e.step.name}”.`, 'Photos');
+    return out({ type: 'file', fileKind: e.fileKind, tag: e.tag }, label, `${e.message.replace(/^./, (c) => c.toUpperCase())} · needed before “${e.step.name}”.`, 'photos');
   }
   if (runnable) {
     const needs = fieldsStepNeeds(runnable);
     return out({ type: 'transition', t: runnable }, needs ? `${runnable.name}…` : runnable.name,
-      needs ? `Asks for: ${runnable.failures.map((f) => failureText(f as GuardFailure, schema).replace(/^Needs: /, '')).join(', ')}.` : 'Everything it needs is in.', runnable.name);
+      needs ? `Asks for: ${runnable.failures.map((f) => failureText(f as GuardFailure, schema).replace(/^Needs: /, '')).join(', ')}.` : 'Everything it needs is in.', 'steps');
   }
-  if (booking?.status === 'on_site') return out({ type: 'booking', booking, to: 'completed' }, 'Finish visit', 'Nothing else for you on this job right now. Tells dispatch the crew is done here.', 'Finish visit');
+  if (booking?.status === 'on_site') return out({ type: 'booking', booking, to: 'completed' }, 'Finish visit', 'Nothing else for you on this job right now. Tells dispatch the crew is done here.', 'finish');
   const blocked = steps[0];
-  return out({ type: 'none' }, 'Nothing for you right now',
+  return idle('Nothing for you right now',
     blocked ? `“${blocked.name}” is waiting on: ${blocked.failures.map((f) => failureText(f as GuardFailure, schema)).join('; ')}.` : 'The next step on this job belongs to the office or another team.');
 }

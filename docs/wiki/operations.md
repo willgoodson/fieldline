@@ -100,9 +100,9 @@ What to know before you rely on it:
 
 The **SLA** tab re-reads itself every 60 seconds while the page is visible.
 
-**Due soon or overdue** lists open work whose stage SLA runs out in the window. Pick **Within** 2 h, 8 h, 24 h or 3 days. Most urgent is first. Jobs on hold have a stopped clock and are listed last. Select a job number to open it on the board.
+**Due soon or overdue** lists open work whose stage SLA runs out in the window. Pick **Within** 2 h, 8 h, 24 h or 3 days. Most urgent is first. Jobs on hold have a stopped clock and are listed last. Stages, departments and priorities show their names, not keys. Select a job number to open it on the board.
 
-**Performance** summarizes finished stage stints. Pick **Last** 7, 30 or 90 days, and group **by** department, stage or job type. Columns are stints, breached, breach rate, median working time, 90th percentile and average on hold.
+**Performance** summarizes finished stage stints. Pick **Last** 7, 30 or 90 days, and group **by** department, stage or job type (shown by name). Columns are stints, breached, breach rate, median working time, 90th percentile and average on hold.
 
 - Working time leaves out time on hold.
 - Breach rate counts only stages that have an SLA.

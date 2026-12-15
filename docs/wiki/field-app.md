@@ -8,14 +8,14 @@ The side panel has four tabs:
 
 - **Today**: your crew's bookings for today, in route order. The date heading says how many stops are left. The next unfinished stop is a big **Next stop** card with its booking button and **Directions**. The rest follow under **Later today**, and finished or cancelled stops under **Done**. Each card has its stop number, the same as on the map.
 - **Upcoming**: bookings in the next 7 days, grouped by day.
-- **Open jobs**: open jobs for your crew or company that are not booked. Use **Filter by job # or title** and the stage filter (**All stages**, **Not started**, **In progress**, **Waiting on review**).
+- **Open jobs**: open jobs for your crew or company that are not booked to you (they may be booked to another crew). Use **Filter by job # or title** and the stage filter (**All stages**, **Not started**, **In progress**, **Waiting on review**).
 - **T&M**: your time and material entries.
 
 **Refresh** reloads. The page also refreshes every minute. Your crew or company name shows under Today's date (on a computer, also in the top bar).
 
 Cards stay plain. They show a coloured edge only for high and emergency priority, and a tag only for **Emergency**, **On hold**, or a due time that is close or past.
 
-If you are on no crew, nothing is booked to you. Ask an admin to add you to a crew.
+If you are on no crew, Today says so: nothing can be booked to you. Ask your admin to add you to a crew.
 
 Select a card to open the job. **← Jobs** returns.
 
@@ -42,18 +42,18 @@ A job always opens on **Work**.
 The **Next stop** card on Today and the **Next step** card on the job show one booking button. Tap it as you go:
 
 1. **On my way**. Dispatch sees you are heading there.
-2. **I'm on site**. Tap on arrival.
+2. **Check in at site**. Tap on arrival. This is the booking check-in; a workflow step with a similar name, such as **Arrived on site**, is a separate job step that comes later.
 3. **Finish visit**. Tap when you are done.
 
 A finished stop moves under **Done** with a ✓. Other stops have no button on the list: open the job to use them. The booking is also under **More**, then **Crew booking**.
 
 ## Follow the Next step card
 
-The **Next step** card on the job shows the one next thing to do. Tap its button. A bar below it shows how far along you are: green parts are done and the blue part is now. The caption says, for example, **Step 2 of 5 · then Checklist**.
+The **Next step** card on the job shows the one next thing to do. Tap its button. A bar below it shows how far along you are: green parts are done and the blue part is now. The caption says, for example, **Step 2 of 5 · then Checklist**. The number of steps is worked out once from what the job has (booking, safety form, checklist, photos and forms, workflow steps), so it stays the same and only moves forward. When there is nothing left for you, the bar is hidden.
 
 The order is:
 
-1. **On my way**, then **I'm on site**.
+1. **On my way**, then **Check in at site**.
 2. The safety form, if the job needs one.
 3. The checklist.
 4. Photos and forms the next step needs.
@@ -67,7 +67,7 @@ The hint under the button says what it is for. A step that needs input opens a d
 1. On the **Work** tab, under **Checklist**, tick each item as you finish it. When the Next step card says **Checklist: n left**, tapping it opens the Work tab at the first open item.
 2. The header shows how many are done.
 
-Items for other departments are greyed out. You can't tick them. A tick with no signal shows **Saved · waiting for signal**.
+Items for other departments are greyed out and say **For** and the department's name. You can't tick them. A ticked item says **Done · tap to untick**; tap it to untick. A tick with no signal shows **Saved · waiting for signal**.
 
 ## Take photos and add documents
 
@@ -115,9 +115,11 @@ On the **Notes** tab, write in **Add a note** and select **Post note**. Notes ar
 ## Record time and materials
 
 1. On the **More** tab, under **Time & materials**, select **Add entry**.
-2. Pick the **Code**. The **Unit** fills in.
+2. Pick the **Code** (it starts on **Choose…**). The **Unit** fills in.
 3. Enter **Quantity** and **Work date**. Optional: **Crew**, **Worker** and **Notes**.
-4. Select **Save changes**.
+4. Select **Add entry**. A missing required field shows a message under it.
+
+With no signal the entry waits on the phone. It shows in the list with **Waiting for signal**, and **Saved on this phone** on the job lists it with every other change that is waiting.
 
 Statuses are submitted, approved and rejected. A rejected entry shows the reviewer's note. Select **Fix entry…** to correct it and send it back. **Edit entry…** and **Delete entry…** work until approved.
 

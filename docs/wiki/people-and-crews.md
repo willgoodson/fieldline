@@ -18,7 +18,7 @@ Companies come first. Contractors must belong to a contractor company.
 
 1. Open the **Companies** tab.
 2. Select **Add company…**.
-3. Enter the **Name**. The **Key** fills in. It can't change later.
+3. Enter the **Name**. The **Key** is under **Advanced**; it can't change later.
 4. Set **Kind** to **Contractor** or **Internal (your own company)**.
 5. Select **Add company**.
 
@@ -98,7 +98,7 @@ On the row, select **More**, then **Deactivate person…**. The person can't sig
 1. On the crew card, select **+ Add person**.
 2. Pick a name, then select **Add to crew**.
 
-The list shows active people from the crew's company. Technicians see jobs booked to their crews. A crew with no members reaches no one in the field app.
+The list shows active field technicians (including contractor technicians) from the crew's company; office roles are not listed. A toast confirms who was added. Technicians see jobs booked to their crews. A crew with no members reaches no one in the field app.
 
 Each member has a **More** menu:
 

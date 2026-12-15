@@ -40,3 +40,7 @@
   table.grid.people-table td:empty { display: none; }
   table.grid.people-table .row-actions button { min-height: var(--tap-min); }
 }
+/* The code is centred, so its Link label and address are too. */
+.setup-dialog .code-link-row { grid-template-columns: 1fr; text-align: center; justify-items: center; }
+/* Inline form errors (under the field, replacing the browser bubble) */
+.field-error { color: var(--danger-ink); font-size: var(--text-sm); }

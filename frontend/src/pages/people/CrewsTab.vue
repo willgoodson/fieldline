@@ -19,16 +19,18 @@ const addingTo = ref<string | null>(null);
 const vFocus = { mounted: (el: HTMLElement) => el.focus() };
 function startAdd(c: CrewRow) { picks[c.id] = ''; addingTo.value = c.id; }
 
+const FIELD_ROLES = ['technician', 'contractor'];
 const deptName = (k: string) => props.departments.find((d) => d.key === k)?.name ?? k;
 const orgName = (id: string) => props.orgs.find((o) => o.id === id)?.name ?? '—';
 const sorted = computed(() => [...props.crews].sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name)));
 const candidates = (c: CrewRow) => {
   const members = new Set(c.members.map((m) => m.clientId));
-  return props.people.filter((p) => p.active && !members.has(p.id) && (p.orgId === c.orgId || !p.orgId)).sort((a, b) => a.name.localeCompare(b.name));
+  // Only field roles from the crew's own company: office roles (admin, dispatcher, lead, read only) don't work from a crew.
+  return props.people.filter((p) => p.active && !members.has(p.id) && FIELD_ROLES.includes(p.role) && p.orgId === c.orgId).sort((a, b) => a.name.localeCompare(b.name));
 };
 
-async function setMember(c: CrewRow, clientId: string, isLead: boolean) {
-  if (await attempt(() => api.put('/crews/{id}/members/{clientId}', { path: { id: c.id, clientId }, body: { isLead } }))) emit('changed');
+async function setMember(c: CrewRow, clientId: string, isLead: boolean, done?: string) {
+  if (await attempt(() => api.put('/crews/{id}/members/{clientId}', { path: { id: c.id, clientId }, body: { isLead } }), done)) emit('changed');
 }
 
 async function removeMember(c: CrewRow, m: Member) {
@@ -55,7 +57,7 @@ function addPicked(c: CrewRow) {
   if (!id) return;
   picks[c.id] = '';
   addingTo.value = null;
-  void setMember(c, id, false);
+  void setMember(c, id, false, `${props.people.find((p) => p.id === id)?.name ?? 'Person'} added to ${c.name}`);
 }
 </script>
 
@@ -95,7 +97,7 @@ function addPicked(c: CrewRow) {
         <template v-if="canPeople">
           <form v-if="addingTo === c.id" class="add-member" @submit.prevent="addPicked(c)" @keydown.esc="addingTo = null">
             <select v-model="picks[c.id]" v-focus :aria-label="`Person to add to ${c.name}`" required>
-              <option value="" disabled>{{ candidates(c).length ? 'Pick a person' : 'No one else in this company' }}</option>
+              <option value="" disabled>{{ candidates(c).length ? 'Pick a person' : 'No field technicians left to add' }}</option>
               <option v-for="p in candidates(c)" :key="p.id" :value="p.id">{{ p.name }} · {{ roleLabel(p.role) }}</option>
             </select>
             <button type="button" @click="addingTo = null">Cancel</button>

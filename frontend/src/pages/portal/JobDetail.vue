@@ -234,7 +234,7 @@ function onPartKey(e: KeyboardEvent) {
       <section v-if="waiting.cmds.length || waiting.files.length" class="waiting-box" aria-label="Waiting for signal">
         <p><strong>Saved on this phone</strong> · sent automatically when you have signal.</p>
         <ul class="waiting">
-          <li v-for="c in waiting.cmds" :key="c.id">{{ c.label }}</li>
+          <li v-for="c in waiting.cmds" :key="c.id">{{ c.label ?? humanize(c.type) }}</li>
           <li v-for="f in waiting.files" :key="f.id">{{ f.kind === 'photo' ? 'Photo' : humanize(f.kind) }} {{ f.name }}</li>
         </ul>
       </section>
@@ -310,7 +310,7 @@ function onPartKey(e: KeyboardEvent) {
           </div>
           <p v-else class="muted">Not booked yet. Dispatch will book a crew.</p>
         </section>
-        <UsageBlock :job="data.job" :usage="data.usage" />
+        <UsageBlock :job="data.job" :usage="data.usage" :queued="data.queuedCmds" />
       </div>
     </template>
   </section>

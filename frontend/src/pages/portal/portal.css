@@ -129,8 +129,10 @@ ul.history { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 
 .check-item label { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-raised); color: var(--ink); font-size: var(--text-lg); cursor: pointer; }
 .check-item input[type="checkbox"] { width: 28px; height: 28px; min-height: 28px; flex: none; margin: 0; accent-color: var(--ok); cursor: pointer; }
 .check-item .check-text { display: grid; gap: 2px; }
-.check-item.is-done .check-title { text-decoration: line-through; color: var(--muted); }
+.check-item.is-done .check-title { text-decoration: line-through; color: var(--ink-2); }
 .check-item.is-done label { background: var(--ok-bg); border-color: var(--ok-line); }
+.check-item .tap-hint { font-size: var(--text-sm); color: var(--ok-ink); font-weight: 600; }
+.check-item:not(.not-mine) label:active { background: var(--subtle); }
 .check-item.not-mine label { cursor: default; background: var(--subtle); color: var(--ink-2); }
 .check-item.not-mine input { cursor: not-allowed; }
 
@@ -277,3 +279,14 @@ button.quiet:hover:not(:disabled) { background: var(--subtle); }
 #usage-list li > button { width: 100%; text-align: left; display: grid; gap: 2px; padding: 12px 16px; min-height: 56px; border-radius: 12px; background: var(--panel-raised); }
 .detail .card-block .empty { padding: 0; font-size: 14px; }
 .booking-row button { white-space: nowrap; }
+
+/* Inline form errors (under the field, replacing the browser bubble) */
+.field-error { color: var(--danger-ink); font-size: var(--text-sm); }
+dialog .req { color: var(--danger-ink); }
+/* Dialogs fit the phone: the visible viewport (dvh, not vh, so browser bars don't clip them), a scrolling body and the actions kept in reach. */
+@media (max-width: 900px) {
+  dialog { max-height: calc(100dvh - 16px); width: calc(100vw - 16px); padding: 16px; }
+  dialog form > menu, dialog > menu { position: sticky; bottom: -16px; margin: 0 -16px -16px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--panel); border-top: 1px solid var(--line); }
+  dialog .form-fields { max-height: none; overflow: visible; }
+}
+#usage-form .form-row { align-items: start; }

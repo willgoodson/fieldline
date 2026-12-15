@@ -19,6 +19,7 @@ export const state = reactive({
   openJobs: [] as WorkJob[], // open jobs for me that my crews are not booked on
   bookings: [] as Booking[], // my crews' bookings, yesterday .. +8 days
   codes: [] as UsageCode[],
+  departments: [] as { key: string; name: string }[], // for department names on other departments' checklist rows
   crews: [] as Crew[], // every crew I can see (for crew names on bookings)
   myCrews: [] as Work['crews'], // from /me/work: crews I belong to (all my company's crews for a contractor who is on none)
   alerts: { unread: 0, items: [] } as Alerts,
@@ -70,10 +71,12 @@ export function withQueuedStatus<T extends { id: string; status: string }>(booki
 export async function loadLists(): Promise<void> {
   // The server works out "my" work: my crews, their bookings (with the full job and SLA clock) and other open jobs for me.
   const query = { from: dayStart(-1).toISOString(), to: dayStart(9).toISOString() };
-  const [work, crews] = await Promise.all([
+  const [work, crews, depts] = await Promise.all([
     offline.cachedGet('work', () => api.get('/me/work', { query })),
     offline.cachedGet('crews', () => api.get('/crews', { query: { active: true } })),
+    offline.cachedGet('departments', () => api.get('/departments')).catch(() => null), // names are a nicety: never block the page
   ]);
+  if (depts) state.departments = depts.data.items;
   state.stale = work.stale;
   state.crews = crews.data.items;
   state.myCrews = work.data.crews;
@@ -85,6 +88,9 @@ export async function loadLists(): Promise<void> {
   state.updatedAt = work.at;
   if (!state.stale) void prefetchSoon();
 }
+
+/** A department's name ("Network Operations Center"), or a readable form of its key. */
+export const departmentName = (key: string): string => state.departments.find((d) => d.key === key)?.name ?? key.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
 export const updatedText = (): string =>
   (state.stale ? 'No signal · showing ' : 'Updated ') + (state.updatedAt ? fmtTime(new Date(state.updatedAt).toISOString()) : '');

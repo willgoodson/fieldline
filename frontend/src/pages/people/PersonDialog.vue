@@ -24,6 +24,7 @@ const form = reactive({
   scopes: new Set<string>(p?.scopes ?? ROLES[p?.role ?? 'technician']?.scopes ?? props.scopes),
 });
 const error = ref('');
+const nameErr = ref('');
 /** The optional department limit starts open only if it is already in use. */
 const deptsOpen = form.departments.size > 0;
 
@@ -62,6 +63,9 @@ watch(() => form.role, (role, old) => { if (old !== undefined) form.scopes = new
 
 async function save() {
   error.value = '';
+  // A missing name gets an inline message, not the browser's bubble.
+  nameErr.value = form.name.trim() ? '' : 'Enter a name.';
+  if (nameErr.value) { document.querySelector<HTMLElement>('#person-form [name=name]')?.focus(); return; }
   const body = {
     name: form.name.trim(),
     role: form.role,
@@ -86,8 +90,11 @@ async function save() {
 
 <template>
   <AppDialog id="person-dialog" class="setup-dialog" open :title="p ? `Edit ${p.name}` : 'Add person'" @close="emit('cancel')">
-    <form id="person-form" @submit.prevent="save">
-      <label>Name <input v-model="form.name" name="name" required></label>
+    <form id="person-form" novalidate @submit.prevent="save">
+      <label>Name
+        <input v-model="form.name" name="name" required :aria-invalid="!!nameErr" :aria-describedby="nameErr ? 'p-name-err' : undefined" @input="nameErr = ''">
+        <span v-if="nameErr" id="p-name-err" class="field-error" aria-hidden="true">{{ nameErr }}</span>
+      </label>
       <label>Works for
         <select v-model="form.orgId" name="orgId" required>
           <option v-for="o in orgs" :key="o.id" :value="o.id">{{ o.name }}{{ o.kind === 'contractor' ? ' (contractor)' : '' }}</option>

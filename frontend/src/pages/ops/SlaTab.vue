@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { api, type Answer } from '@/shared/api';
-import { fmtDateTime, humanize } from '@/shared/format';
+import { cap, fmtDateTime, humanize } from '@/shared/format';
+import { departmentName, jobTypeName, loadReference, stages } from '@/shared/reference';
 import { describeError } from '@/shared/problem';
 import { toast } from '@/shared/toast';
 import DueBadge from './DueBadge.vue';
@@ -50,6 +51,15 @@ onMounted(() => {
 });
 onBeforeUnmount(() => clearInterval(timer));
 
+// Names, not keys: departments and job types from the reference lists, stages from the workflows (a key shared by
+// several workflows with different names shows all of them).
+void loadReference();
+const stageLabel = (key: string): string => {
+  const names = [...new Set(stages.value.filter((s) => s.key === key).map((s) => s.name))];
+  return names.length ? names.join(' / ') : cap(humanize(key));
+};
+const priorityLabel = (p: string): string => cap(humanize(p));
+const groupLabel = (key: string): string => (groupBy.value === 'department' ? departmentName(key) : groupBy.value === 'stage' ? stageLabel(key) : jobTypeName(key));
 const hrs = (h: number | null) => (h === null ? '—' : h < 1 ? `${Math.round(h * 60)} min` : `${h.toFixed(1)} h`);
 </script>
 
@@ -71,9 +81,9 @@ const hrs = (h: number | null) => (h === null ? '—' : h < 1 ? `${Math.round(h 
           <tbody>
             <tr v-for="i in atRisk" :key="i.jobId">
               <td><a :href="`/board/?job=${encodeURIComponent(i.jobId)}`"><strong>{{ i.number }}</strong></a><div class="muted small">{{ i.title }}</div></td>
-              <td>{{ humanize(i.stage) }}<div class="muted small">since {{ fmtDateTime(i.inStageSince) }}</div></td>
-              <td>{{ humanize(i.department ?? '—') }}</td>
-              <td>{{ humanize(i.priority) }}</td>
+              <td>{{ stageLabel(i.stage) }}<div class="muted small">since {{ fmtDateTime(i.inStageSince) }}</div></td>
+              <td>{{ i.department ? departmentName(i.department) : '—' }}</td>
+              <td>{{ priorityLabel(i.priority) }}</td>
               <td>{{ fmtDateTime(i.slaDueAt) }}</td>
               <td class="num"><DueBadge :minutes-left="i.minutesLeft" :paused="i.paused" :open-hold-types="i.openHoldTypes" /></td>
             </tr>
@@ -101,7 +111,7 @@ const hrs = (h: number | null) => (h === null ? '—' : h < 1 ? `${Math.round(h 
           </thead>
           <tbody>
             <tr v-for="i in summary" :key="i.key">
-              <td>{{ humanize(i.key) }}</td>
+              <td>{{ groupLabel(i.key) }}</td>
               <td class="num">{{ i.stints }}</td>
               <td class="num">{{ i.withSla ? `${i.breached} of ${i.withSla}` : '—' }}</td>
               <td class="num">

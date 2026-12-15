@@ -1,6 +1,8 @@
 .signin h1 { margin: 0; }
 .signin-form { display: grid; gap: 16px; }
-.signin label:not(.inline) { display: grid; gap: 4px; }
+.signin label:not(.inline), .signin .field { display: grid; gap: 4px; }
+.signin .field > label { font-size: var(--text-sm); color: var(--muted); }
+.field-error { color: var(--danger-ink); font-size: var(--text-sm); }
 .signin input:not([type="checkbox"]) { min-height: 48px; font-size: 16px; }
 .code-input { font-family: var(--mono); font-size: var(--text-2xl) !important; letter-spacing: 0.12em; text-transform: uppercase; text-align: center; }
 .signin details { border-top: 1px solid var(--line); padding-top: 16px; }

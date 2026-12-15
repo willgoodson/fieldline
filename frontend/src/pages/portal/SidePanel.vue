@@ -21,8 +21,10 @@ const later = computed(() => mine.value.filter((b) => b !== next.value?.booking 
 const finished = computed(() => mine.value.filter((b) => b.status === 'completed' || b.status === 'cancelled'));
 const manyCrews = computed(() => state.myCrews.length > 1);
 const todayHeading = computed(() => new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }));
+// A technician or contractor on no crew has nothing booked, and the fix is with their admin.
+const noCrew = computed(() => ['technician', 'contractor'].includes(state.me?.role ?? '') && !state.myCrews.length);
 const todaySummary = computed(() => {
-  if (state.me?.role === 'technician' && !state.myCrews.length) return 'You are not on a crew yet, so nothing is booked to you. Ask an admin to add you to one.';
+  if (noCrew.value) return 'You are not on a crew yet, so nothing can be booked to you. Ask your admin to add you to a crew.';
   if (!mine.value.length) return '';
   const left = openCount.value;
   return [left ? `${left} of ${mine.value.length} stop${mine.value.length === 1 ? '' : 's'} left` : 'All stops done', state.crewNote].filter(Boolean).join(' · ');
@@ -79,7 +81,7 @@ const jobsCount = computed(() => (shown.value.length === state.openJobs.length ?
         <JobCard v-for="b in later" :key="b.id" :job="b.job" :booking="b" :window="bookingWindow(b, false)" :sub="bookingSub(b)" :n="stopNo.get(b.id)" />
         <li v-if="finished.length" class="day">Done</li>
         <JobCard v-for="b in finished" :key="b.id" :job="b.job" :booking="b" :window="bookingWindow(b, false)" :sub="bookingSub(b)" :n="stopNo.get(b.id)" />
-        <li v-if="!mine.length" class="empty">Nothing booked for today. Check Upcoming or Open jobs.</li>
+        <li v-if="!mine.length && !noCrew" class="empty">Nothing booked for today. Check Upcoming or Open jobs.</li>
       </ul>
       <TodayMap v-show="stops.length" :stops="stops" />
     </section>

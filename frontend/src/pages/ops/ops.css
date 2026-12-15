@@ -80,3 +80,6 @@ table.grid.targets td .url, .sub-card .url { word-break: break-all; }
 .uses { margin: 0; padding-left: 16px; }
 #targets > .block-head { margin-bottom: 10px; }
 @media (max-width: 700px) { .copy-row { grid-template-columns: 1fr; } }
+
+/* Inline form errors (under the field, replacing the browser bubble) */
+.field-error { color: var(--danger-ink); font-size: var(--text-sm); }

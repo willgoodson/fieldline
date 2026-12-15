@@ -76,15 +76,40 @@ async function submit(busy: { value: boolean }, error: { value: string }, signIn
   }
 }
 
-const submitPassword = () => submit(passwordBusy, passwordError, async () => {
+// Required fields get an inline message under the field instead of the browser's bubble.
+const nameErr = ref('');
+const pwErr = ref('');
+const codeErr = ref('');
+const secretIdErr = ref('');
+const secretErr = ref('');
+function focusFirstInvalid(form: string) { void nextTick(() => document.querySelector<HTMLElement>(`#${form} [aria-invalid="true"]`)?.focus()); }
+
+const submitPassword = () => {
+  nameErr.value = loginName.value.trim() ? '' : 'Enter your login name.';
+  pwErr.value = password.value ? '' : 'Enter your password.';
+  if (nameErr.value || pwErr.value) { focusFirstInvalid('password-form'); return undefined; }
+  return submitPasswordNow();
+};
+const submitPasswordNow = () => submit(passwordBusy, passwordError, async () => {
   try {
     await loginWithPassword(loginName.value.trim(), password.value, { remember: passwordRemember.value });
   } finally {
     password.value = '';
   }
 });
-const submitCode = () => submit(codeBusy, codeError, () => loginWithCode(code.value.trim(), { remember: codeRemember.value, deviceLabel: deviceLabel.value.trim() || undefined }));
-const submitSecret = () => submit(secretBusy, secretError, async () => {
+const submitCode = () => {
+  codeErr.value = code.value.trim() ? '' : 'Enter the sign-in code.';
+  if (codeErr.value) { focusFirstInvalid('code-form'); return undefined; }
+  return submitCodeNow();
+};
+const submitCodeNow = () => submit(codeBusy, codeError, () => loginWithCode(code.value.trim(), { remember: codeRemember.value, deviceLabel: deviceLabel.value.trim() || undefined }));
+const submitSecret = () => {
+  secretIdErr.value = clientId.value.trim() ? '' : 'Enter your client ID.';
+  secretErr.value = clientSecret.value ? '' : 'Enter your client secret.';
+  if (secretIdErr.value || secretErr.value) { focusFirstInvalid('secret-form'); return undefined; }
+  return submitSecretNow();
+};
+const submitSecretNow = () => submit(secretBusy, secretError, async () => {
   await login(clientId.value.trim(), clientSecret.value, { remember: secretRemember.value });
   clientSecret.value = '';
 });
@@ -111,28 +136,33 @@ onMounted(() => {
           <button type="button" :aria-pressed="mode === 'code'" @click="pick('code')">Sign-in code</button>
         </div>
 
-        <form v-show="mode === 'password'" id="password-form" class="signin-form" @submit.prevent="submitPassword">
+        <form v-show="mode === 'password'" id="password-form" class="signin-form" novalidate @submit.prevent="submitPassword">
           <label>Login name
-            <input ref="nameInput" v-model="loginName" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+            <input ref="nameInput" v-model="loginName" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required :aria-invalid="!!nameErr" :aria-describedby="nameErr ? 'name-err' : undefined" @input="nameErr = ''">
+            <span v-if="nameErr" id="name-err" class="field-error" aria-hidden="true">{{ nameErr }}</span>
           </label>
-          <label>Password
+          <!-- The Show button sits outside the label, so the input's accessible name is just "Password". -->
+          <div class="field">
+            <label for="password-input">Password</label>
             <span class="pw-row">
-              <input v-model="password" name="password" :type="showPassword ? 'text' : 'password'" autocomplete="current-password" required>
+              <input id="password-input" v-model="password" name="password" :type="showPassword ? 'text' : 'password'" autocomplete="current-password" required :aria-invalid="!!pwErr" :aria-describedby="pwErr ? 'pw-err' : undefined" @input="pwErr = ''">
               <button type="button" class="pw-toggle" :aria-pressed="showPassword" :aria-label="showPassword ? 'Hide password' : 'Show password'" @click="showPassword = !showPassword">{{ showPassword ? 'Hide' : 'Show' }}</button>
             </span>
-          </label>
+            <span v-if="pwErr" id="pw-err" class="field-error" aria-hidden="true">{{ pwErr }}</span>
+          </div>
           <label class="inline"><input v-model="passwordRemember" type="checkbox" name="remember"> Keep me signed in on this device</label>
           <p id="password-error" class="error" role="alert">{{ passwordError }}</p>
           <button type="submit" class="primary" :disabled="passwordBusy">{{ passwordBusy ? 'Signing in…' : 'Sign in' }}</button>
         </form>
 
-        <form v-show="mode === 'code'" id="code-form" class="signin-form" @submit.prevent="submitCode">
+        <form v-show="mode === 'code'" id="code-form" class="signin-form" novalidate @submit.prevent="submitCode">
           <p class="muted">Enter the code your admin gave you. It works once, on this device.</p>
           <label>Sign-in code
             <input
               ref="codeInput" v-model="code" name="code" class="code-input" autocomplete="one-time-code" autocapitalize="characters"
-              spellcheck="false" inputmode="text" placeholder="K7QF-M2XR" maxlength="12" :required="mode === 'code'" @input="onCodeInput"
+              spellcheck="false" inputmode="text" placeholder="K7QF-M2XR" maxlength="12" :required="mode === 'code'" :aria-invalid="!!codeErr" :aria-describedby="codeErr ? 'code-err' : undefined" @input="onCodeInput(); codeErr = ''"
             >
+            <span v-if="codeErr" id="code-err" class="field-error" aria-hidden="true">{{ codeErr }}</span>
           </label>
           <label><span>Device name <span class="muted">(optional)</span></span>
             <input ref="deviceInput" v-model="deviceLabel" name="device_label" maxlength="80" placeholder="e.g. Work phone">
@@ -144,9 +174,15 @@ onMounted(() => {
 
         <details id="secret-box">
           <summary>Sign in with a client ID and secret instead</summary>
-          <form id="secret-form" class="signin-form" @submit.prevent="submitSecret">
-            <label>Client ID <input v-model="clientId" name="client_id" autocomplete="username" required></label>
-            <label>Client secret <input v-model="clientSecret" name="client_secret" type="password" autocomplete="current-password" required></label>
+          <form id="secret-form" class="signin-form" novalidate @submit.prevent="submitSecret">
+            <label>Client ID
+              <input v-model="clientId" name="client_id" autocomplete="username" required :aria-invalid="!!secretIdErr" :aria-describedby="secretIdErr ? 'cid-err' : undefined" @input="secretIdErr = ''">
+              <span v-if="secretIdErr" id="cid-err" class="field-error" aria-hidden="true">{{ secretIdErr }}</span>
+            </label>
+            <label>Client secret
+              <input v-model="clientSecret" name="client_secret" type="password" autocomplete="current-password" required :aria-invalid="!!secretErr" :aria-describedby="secretErr ? 'cs-err' : undefined" @input="secretErr = ''">
+              <span v-if="secretErr" id="cs-err" class="field-error" aria-hidden="true">{{ secretErr }}</span>
+            </label>
             <label class="inline"><input v-model="secretRemember" type="checkbox" name="remember"> Keep me signed in on this device</label>
             <p id="secret-error" class="error" role="alert">{{ secretError }}</p>
             <button type="submit" :disabled="secretBusy">{{ secretBusy ? 'Signing in…' : 'Sign in with client ID' }}</button>

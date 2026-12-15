@@ -27,7 +27,7 @@ export async function doOrQueue(job: JobRef, now: () => Promise<unknown>, comman
   } catch (err) {
     if (!offline.isNetworkError(err)) throw err;
     offline.enqueue({ jobId: job.id, jobNumber: job.number, ...command });
-    toast(`No signal. ${savedMsg} is saved on this phone and will be sent automatically.`, 'warn');
+    toast(`No signal. ${savedMsg} is saved on this phone.`, 'warn');
     return 'queued';
   }
 }
@@ -35,7 +35,7 @@ export async function doOrQueue(job: JobRef, now: () => Promise<unknown>, comman
 const reload = (job: JobRef, quiet = false) => openJob(job.id, { quiet });
 
 // ---------------------------------------------------------------------------
-// Booking status: On my way, I'm on site, Finish visit
+// Booking status: On my way, Check in at site, Finish visit
 // ---------------------------------------------------------------------------
 
 export async function setBookingStatus(a: Assignment | Booking, status: string, jobId: string): Promise<void> {
@@ -43,7 +43,7 @@ export async function setBookingStatus(a: Assignment | Booking, status: string, 
   try {
     const job = state.jobs.find((j) => j.id === jobId) ?? { id: jobId, number: '' };
     // The words on the button the tech tapped ("On my way"), not the API's status name.
-    const said = ({ en_route: 'On my way', on_site: "I'm on site", completed: 'Visit finished' } as Record<string, string>)[status] ?? humanize(status);
+    const said = ({ en_route: 'On my way', on_site: 'Checked in at site', completed: 'Visit finished' } as Record<string, string>)[status] ?? humanize(status);
     const how = await doOrQueue(job, () => api.patch('/assignments/{id}', { path: { id: a.id }, body: { status } as never, headers: ifMatch(a.version) }),
       { type: 'updateAssignment', assignmentId: a.id, payload: { status }, label: `Booking: ${said}` }, `“${said}”`);
     if (how === 'done') toast(status === 'completed' ? 'Visit finished. Dispatch can see the crew is done here.' : `Sent: ${said}`);

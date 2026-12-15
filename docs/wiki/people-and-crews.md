@@ -112,3 +112,18 @@ These are under **More** at the top right of the crew card:
 - **Edit crew…** changes the name and department.
 - **Deactivate crew…** stops new bookings. Existing bookings stay. It is refused while the crew has live bookings. **Reactivate crew** reverses it.
 - **Delete crew…** works only for a crew that was never booked.
+
+## Share bookings with a calendar app
+
+Each crew, person and department has a read-only calendar link (iCalendar, `.ics`) that Google Calendar, Outlook and Apple Calendar can subscribe to. It lists bookings from 30 days ago to 180 days ahead. Cancelled bookings drop off.
+
+- **A crew:** on **Crews**, open **More** on the crew and select **Calendar link…**.
+- **A person:** on **People**, open **More** on the person and select **Calendar link…**. It has every crew the person is on. People get their own link in the field app.
+- **A department:** on **Departments**, select **Calendar link…**. It has the bookings of the department's crews.
+
+In the dialog, select **Copy link** and paste it into the calendar app, or select **Open in calendar app** on a phone or Mac. Calendar apps check for changes every few hours.
+
+Anyone with the link can read those bookings without signing in, so share it only with the people who should see them. If it is shared by mistake, open **Shared it by mistake?** and select **Make a new link…** (the old one stops at once) or **Turn off link…**. A person's link also stops when the person is deactivated.
+
+Who can get a link: a person's own, or anyone's with permission to manage people; a crew's members, admins, dispatchers and leads of the crew's department; a department's own people, admins and dispatchers.
+

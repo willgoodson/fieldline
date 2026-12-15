@@ -10,6 +10,7 @@ import (
 	"github.com/willgoodson/fieldline/internal/app"
 	"github.com/willgoodson/fieldline/internal/attachments"
 	"github.com/willgoodson/fieldline/internal/auth"
+	"github.com/willgoodson/fieldline/internal/calendar"
 	"github.com/willgoodson/fieldline/internal/comments"
 	"github.com/willgoodson/fieldline/internal/email"
 	"github.com/willgoodson/fieldline/internal/events"
@@ -59,6 +60,7 @@ func Handler(a *app.App) (http.Handler, error) {
 	integrations.Register(rt, a)
 	actions.Register(rt, a)
 	email.Register(rt, a)
+	calendar.Register(rt, a)
 	reports.Register(rt, a)
 	testhooks.Register(rt, a)
 

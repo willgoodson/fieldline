@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue';
 import { api } from '@/shared/api';
+import CalendarLinkDialog from '@/shared/components/CalendarLinkDialog.vue';
 import MoreMenu from '@/shared/components/MoreMenu.vue';
 import { confirmDialog } from '@/shared/dialogs';
 import { attempt } from '@/shared/guard';
@@ -13,6 +14,7 @@ const props = defineProps<{ people: Person[]; crews: CrewRow[]; departments: Dep
 const emit = defineEmits<{ changed: [] }>();
 
 const editing = ref<{ crew: CrewRow | null } | null>(null);
+const calendarFor = ref<CrewRow | null>(null);
 const picks = reactive<Record<string, string>>({});
 /** The crew whose "add a person" picker is open (one at a time). */
 const addingTo = ref<string | null>(null);
@@ -76,6 +78,7 @@ function addPicked(c: CrewRow) {
           </div>
           <MoreMenu :label="`More for ${c.name}`">
             <button type="button" role="menuitem" @click="editing = { crew: c }">Edit crew…</button>
+            <button type="button" role="menuitem" @click="calendarFor = c">Calendar link…</button>
             <hr>
             <button type="button" role="menuitem" :class="{ danger: c.active }" @click="setActive(c, !c.active)">{{ c.active ? 'Deactivate crew…' : 'Reactivate crew' }}</button>
             <button type="button" role="menuitem" class="danger" title="Only a crew that was never booked can be deleted" @click="remove(c)">Delete crew…</button>
@@ -106,5 +109,6 @@ function addPicked(c: CrewRow) {
       </article>
     </div>
     <CrewDialog v-if="editing" :crew="editing.crew" :orgs="orgs" :departments="departments" @cancel="editing = null" @saved="editing = null; emit('changed')" />
+    <CalendarLinkDialog v-if="calendarFor" scope="crew" :scope-id="calendarFor.id" :name="calendarFor.name" @close="calendarFor = null" />
   </section>
 </template>

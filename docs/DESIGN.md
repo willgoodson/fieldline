@@ -109,6 +109,11 @@ Rules:
 - A target is a webhook subscription that receives only events addressed to its key.
 - A subscription or target whose URL is `mailto:` is delivered as email through the SMTP server set up in `/ops/` (one row, password sealed like storage credentials). The template gives the subject and text. Email shares the delivery log, retries and redelivery of webhooks; a sent email is recorded as status 250.
 
+**Calendar feeds**
+
+- A crew, a person or a department has one live read-only iCalendar link, `/calendar/<token>.ics`. The token is 32 random bytes; the database keeps its SHA-256 for lookup and a sealed copy so the link can be shown again. Rotating or turning it off stops the old link at once.
+- The feed is bookings (not cancelled) from 30 days back to 180 days ahead, one VEVENT per booking with UID `<assignment id>@fieldline`, times in UTC, RFC 5545 escaping and folding.
+
 **Warehouse export**
 
 - The cursor is the event sequence, not a timestamp. A page returns current rows for jobs the events touched. It may repeat a row. It never skips one.

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { api } from '@/shared/api';
+import CalendarLinkDialog from '@/shared/components/CalendarLinkDialog.vue';
 import MoreMenu from '@/shared/components/MoreMenu.vue';
 import { confirmDialog } from '@/shared/dialogs';
 import { attempt } from '@/shared/guard';
@@ -22,6 +23,7 @@ const editing = ref<{ person: Person | null } | null>(null);
 const secret = ref<{ name: string; id: string; secret: string } | null>(null);
 const code = ref<{ name: string; code: string; link: string; expiresAt: string } | null>(null);
 const devices = ref<Person | null>(null);
+const calendarFor = ref<Person | null>(null);
 const passwordFor = ref<Person | null>(null);
 
 const deptName = (k: string) => props.departments.find((d) => d.key === k)?.name ?? k;
@@ -110,6 +112,7 @@ function saved(name: string, created: { client: { id: string; name: string }; se
                 <button type="button" role="menuitem" :disabled="!p.active" @click="passwordFor = p">{{ p.hasPassword ? 'Reset password…' : 'Set password…' }}</button>
                 <button type="button" role="menuitem" :disabled="!p.active" @click="issueCode(p)">Issue sign-in code…</button>
                 <button type="button" role="menuitem" @click="devices = p">View devices…</button>
+                <button type="button" role="menuitem" :disabled="!p.active" @click="calendarFor = p">Calendar link…</button>
               </template>
               <button type="button" role="menuitem" @click="copyId(p)">Copy client ID</button>
               <hr>
@@ -127,5 +130,6 @@ function saved(name: string, created: { client: { id: string; name: string }; se
     <CodeDialog v-if="code" :name="code.name" :code="code.code" :link="code.link" :expires-at="code.expiresAt" @done="code = null" />
     <PasswordDialog v-if="passwordFor" :person="passwordFor" @cancel="passwordFor = null" @saved="(n) => { passwordFor = null; toast(`Password set for ${n}`); emit('changed'); }" />
     <DevicesDialog v-if="devices" :person="devices" @done="devices = null" />
+    <CalendarLinkDialog v-if="calendarFor" scope="person" :scope-id="calendarFor.id" :name="calendarFor.name" :self="calendarFor.id === meId" @close="calendarFor = null" />
   </section>
 </template>

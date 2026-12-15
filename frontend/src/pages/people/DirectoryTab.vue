@@ -2,6 +2,7 @@
 // Departments and companies: two near-identical lists (name and key, with counts of people and crews).
 import { ref } from 'vue';
 import { api } from '@/shared/api';
+import CalendarLinkDialog from '@/shared/components/CalendarLinkDialog.vue';
 import { confirmDialog } from '@/shared/dialogs';
 import { attempt } from '@/shared/guard';
 import type { CrewRow, Department, Org, Person } from './SetupMain.vue';
@@ -11,6 +12,7 @@ const props = defineProps<{ kind: 'department' | 'org'; departments: Department[
 const emit = defineEmits<{ changed: [] }>();
 
 const editing = ref<{ item: Department | Org | null } | null>(null);
+const calendarFor = ref<Department | null>(null);
 const isOrg = props.kind === 'org';
 
 const nPeople = (item: Department | Org) => props.people.filter((p) => p.active && ('id' in item ? p.orgId === item.id : p.departments.includes(item.key))).length;
@@ -56,6 +58,7 @@ async function remove(item: Department | Org) {
             <td class="num">{{ nPeople(d) }}</td>
             <td class="num">{{ nCrews(d) }}</td>
             <td class="row-actions">
+              <button class="small" type="button" @click="calendarFor = d">Calendar link…</button>
               <button class="small" type="button" @click="editing = { item: d }">Rename department…</button>
               <button class="small danger" type="button" @click="remove(d)">Delete department…</button>
             </td>
@@ -65,5 +68,6 @@ async function remove(item: Department | Org) {
       </tbody>
     </table></div>
     <NameDialog v-if="editing" :kind="kind" :item="editing.item" @cancel="editing = null" @saved="editing = null; emit('changed')" />
+    <CalendarLinkDialog v-if="calendarFor" scope="department" :scope-id="calendarFor.key" :name="calendarFor.name" @close="calendarFor = null" />
   </section>
 </template>

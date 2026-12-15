@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The lists on the left: Today (with its map and "Navigate to next stop"), Upcoming, Open jobs and T&M.
 import { computed, ref } from 'vue';
+import CalendarLinkDialog from '@/shared/components/CalendarLinkDialog.vue';
 import { humanize } from '@/shared/format';
 import JobCard from './JobCard.vue';
 import TodayMap from './TodayMap.vue';
@@ -9,6 +10,7 @@ import type { Booking } from './types';
 import { fmtTime, stageGroup } from './util';
 
 const tab = ref<'today' | 'upcoming' | 'jobs' | 'usage'>('today');
+const calendar = ref(false);
 const TABS = [['today', 'Today'], ['upcoming', 'Upcoming'], ['jobs', 'Open jobs'], ['usage', 'T&M']] as const;
 
 const mine = computed(() => todaysBookings());
@@ -92,6 +94,8 @@ const jobsCount = computed(() => (shown.value.length === state.openJobs.length ?
         </template>
         <li v-if="!upcoming.length" class="empty">Nothing booked in the next 7 days.</li>
       </ul>
+      <button v-if="state.me && state.me.role !== 'service'" id="calendar-subscribe" type="button" class="quiet" @click="calendar = true">Subscribe in your calendar</button>
+      <CalendarLinkDialog v-if="calendar && state.me" scope="person" :scope-id="state.me.clientId" :name="state.me.name" self @close="calendar = false" />
     </section>
 
     <section v-show="tab === 'jobs'" data-panel="jobs">

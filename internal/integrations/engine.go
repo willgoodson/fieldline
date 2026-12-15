@@ -646,6 +646,11 @@ func (r *stepRun) jobPatch() (map[string]any, []string, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	for k, v := range cd { // as with fields, null means "not given"
+		if v == nil {
+			delete(cd, k)
+		}
+	}
 	if len(cd) > 0 {
 		fields["customData"] = cd
 		order = append(order, "customData")
@@ -881,11 +886,11 @@ func (r *stepRun) runTransition(key string, input map[string]any, comment *strin
 			out["ok"] = true
 			return out, nil
 		}
-		ts, err := jobs.DescribeTransitions(e.ctx, e.c, e.job.ID)
+		ts, err := r.evaluateTransitions(input)
 		if err != nil {
-			return nil, withStep(err, r)
+			return nil, err
 		}
-		for _, t := range ts.Transitions {
+		for _, t := range ts {
 			if t.Key != key {
 				continue
 			}
@@ -960,6 +965,24 @@ func (r *stepRun) cancel() (map[string]any, error) {
 		comment = &reason
 	}
 	return r.runTransition(key, input, comment)
+}
+
+// evaluateTransitions checks the guards of the transitions out of the job's stage, with the input the step would send.
+func (r *stepRun) evaluateTransitions(input map[string]any) ([]workflow.TransitionEvaluation, error) {
+	e := r.e
+	wf, err := workflow.GetByID(e.ctx, e.c.DB, e.job.WorkflowID)
+	if err != nil {
+		return nil, err
+	}
+	def, err := wf.Def()
+	if err != nil {
+		return nil, err
+	}
+	gc, err := jobs.GuardContext(e.ctx, e.c.DB, e.job, e.c.Principal, e.job.CustomDataMap(), input)
+	if err != nil {
+		return nil, err
+	}
+	return workflow.AvailableTransitions(def, gc)
 }
 
 func (r *stepRun) cancelTransition() (string, error) {

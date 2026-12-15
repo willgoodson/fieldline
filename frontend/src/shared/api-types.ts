@@ -13158,7 +13158,7 @@ export interface paths {
         put?: never;
         /**
          * Receive a message from an external system
-         * @description Body: `{ "type": "...", "data": { ... } }`, signed per the Standard Webhooks spec (`webhook-id`, `webhook-timestamp`, `webhook-signature`) with the integration's inbound secret. No bearer token. Retries with the same `webhook-id` are answered from the first result. A message that fails on its data or on the job's state answers 422, is kept, and runs again on retry or replay.
+         * @description Body: `{ "type": "...", "data": { ... } }` (or what the integration's `envelope` says), signed per the Standard Webhooks spec (`webhook-id`, `webhook-timestamp`, `webhook-signature`) with the integration's inbound secret. No bearer token. Retries with the same `webhook-id` are answered from the first result. A message that fails on its data or on the job's state answers 422, is kept, and runs again on retry or replay.
          */
         post: {
             parameters: {
@@ -13275,7 +13275,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Adapters an integration can use, the messages each understands, and its config defaults */
+        /**
+         * What `adapter` can be: `generic` (the configurable mapping) and each template key
+         * @description Kept for clients written before integrations were configurable. `bss`, `onecall` and `gis` are templates: their `configDefaults` are the template's settings. New clients use GET /integrations/presets.
+         */
         get: {
             parameters: {
                 query?: never;
@@ -13304,6 +13307,186 @@ export interface paths {
                                     [key: string]: unknown;
                                 };
                             }[];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/integrations/presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Templates an integration can start from (BSS service orders, 811 one-call, GIS features), with their full configs */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                key: string;
+                                name: string;
+                                description: string;
+                                messages: {
+                                    type: string;
+                                    description: string;
+                                }[];
+                                /** @description The mapping: `{ preset?, envelope?: { type, data }, settings: { ... }, messages: [{ type, description, fields: [{ path, type, required }], let: [{ name, value }], steps: [{ op, when?, as?, ... }], result: { name: expression } }] }`. Values are expressions in the mapping language (see GET /integrations/operations and the Integrations guide). */
+                                config: {
+                                    [key: string]: unknown;
+                                };
+                            }[];
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/integrations/operations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The operations a message type can run, with their settings, for the mapping editor */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                op: string;
+                                label: string;
+                                /** @description Acts on the job an earlier step found or created */
+                                needsJob: boolean;
+                                /** @description Finds or creates the job later steps act on */
+                                setsJob: boolean;
+                                fields: {
+                                    name: string;
+                                    /** @enum {string} */
+                                    kind: "expression" | "choice" | "map" | "boolean";
+                                    required: boolean;
+                                    /** @description For `choice`: the allowed values; the first is the default */
+                                    choices?: string[];
+                                    /** @description For `map`: the names that may be set */
+                                    keys?: string[];
+                                    help?: string;
+                                }[];
+                            }[];
+                            /** @description Types an expected message field can have */
+                            fieldTypes: string[];
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
                         };
                     };
                 };
@@ -13420,7 +13603,7 @@ export interface paths {
         get?: never;
         /**
          * Create or update an integration
-         * @description Creating one also creates its service API client and returns the inbound signing secret once. The adapter cannot change later.
+         * @description Creating one also creates its service API client and returns the inbound signing secret once. `adapter` is `generic` (the configurable mapping; `config` is the whole mapping) or a template key (`bss`, `onecall`, `gis`): a new integration then starts from that template, and a `config` without `messages` is read as settings laid over the template's own, as before. Stored integrations use `generic`. The config is checked on save: a config with problems answers 422 `invalid_config` with `details.problems` ([{ path, message }]).
          */
         put: {
             parameters: {
@@ -13436,6 +13619,7 @@ export interface paths {
                     "application/json": {
                         adapter: string;
                         name: string;
+                        /** @description The mapping: `{ preset?, envelope?: { type, data }, settings: { ... }, messages: [{ type, description, fields: [{ path, type, required }], let: [{ name, value }], steps: [{ op, when?, as?, ... }], result: { name: expression } }] }`. Values are expressions in the mapping language (see GET /integrations/operations and the Integrations guide). */
                         config?: {
                             [key: string]: unknown;
                         };
@@ -13564,6 +13748,24 @@ export interface paths {
                 };
                 /** @description RFC 9457 problem details */
                 409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -14004,6 +14206,182 @@ export interface paths {
                 };
                 /** @description RFC 9457 problem details */
                 409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/integrations/{key}/dry-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test a message: what it would do, without changing anything
+         * @description Runs a sample message through the integration's mapping, or through `config` (a draft, not saved), and reports each step: what it would do and with which values. Jobs are looked up and transition guards checked, but nothing is created, changed or sent, and nothing is logged. `config` also works for a key that does not exist yet. A config with problems answers 422 `invalid_config` with `details.problems`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description The body a sender would post */
+                        message: {
+                            [key: string]: unknown;
+                        };
+                        /** @description Test this config instead of the saved one */
+                        config?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: null | string;
+                            /** @description A message type in the config handles it */
+                            matched: boolean;
+                            /**
+                             * @description What the message would be logged as
+                             * @enum {string}
+                             */
+                            status: "processed" | "ignored" | "failed";
+                            jobId: null | string;
+                            result: null | {
+                                [key: string]: unknown;
+                            };
+                            error: null | {
+                                [key: string]: unknown;
+                            };
+                            /** @description The message type's named values (`let`) */
+                            values: {
+                                [key: string]: unknown;
+                            };
+                            operations: {
+                                step: number;
+                                op: string;
+                                label: string;
+                                /** @enum {string} */
+                                status: "run" | "skipped" | "stopped" | "refused" | "failed";
+                                summary: string;
+                                /** @description The values the step evaluated */
+                                values?: {
+                                    [key: string]: unknown;
+                                };
+                            }[];
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };

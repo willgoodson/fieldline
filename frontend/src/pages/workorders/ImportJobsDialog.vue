@@ -35,6 +35,8 @@ const error = ref('');
 
 const customOptions = computed(() => customKeys(jobTypes.value));
 const addressOptions = computed(() => [...new Set([...ADDRESS_PARTS, ...targets.value.filter((t) => t.startsWith('address.')).map((t) => t.slice(8))])]);
+const ADDRESS_LABELS: Record<string, string> = { line1: 'Address line 1', line2: 'Address line 2', city: 'City', state: 'State / region', postcode: 'Postcode / ZIP', country: 'Country' };
+const addressLabel = (p: string) => ADDRESS_LABELS[p] ?? `Address: ${p}`;
 const extraCustom = computed(() => targets.value.filter((t) => t.startsWith('customData.') && !customOptions.value.includes(t.slice(11))).map((t) => t.slice(11)));
 const usesRefColumn = computed(() => targets.value.includes('externalRef'));
 const mapped = computed(() => targets.value.includes('externalId') || targets.value.includes('externalRef'));
@@ -170,12 +172,12 @@ async function runImport() {
                   <optgroup v-for="g in TARGET_GROUPS.slice(0, 1)" :key="g.label" :label="g.label">
                     <option v-for="o in g.options" :key="o.value" :value="o.value">{{ o.label }}</option>
                   </optgroup>
-                  <optgroup label="Address"><option v-for="p in addressOptions" :key="p" :value="`address.${p}`">{{ p }}</option></optgroup>
+                  <optgroup label="Address"><option v-for="p in addressOptions" :key="p" :value="`address.${p}`">{{ addressLabel(p) }}</option></optgroup>
                   <optgroup v-for="g in TARGET_GROUPS.slice(1)" :key="g.label" :label="g.label">
                     <option v-for="o in g.options" :key="o.value" :value="o.value">{{ o.label }}</option>
                   </optgroup>
                   <optgroup v-if="customOptions.length || extraCustom.length" label="Custom data">
-                    <option v-for="k in [...customOptions, ...extraCustom]" :key="k" :value="`customData.${k}`">{{ k }}</option>
+                    <option v-for="k in [...customOptions, ...extraCustom]" :key="k" :value="`customData.${k}`">Custom: {{ k }}</option>
                   </optgroup>
                 </select>
               </td>

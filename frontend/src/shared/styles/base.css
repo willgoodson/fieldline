@@ -152,6 +152,11 @@ a { color: var(--accent); }
   .toasts { bottom: calc(env(safe-area-inset-bottom, 0px) + 12px + var(--toast-lift, 0px)); width: calc(100vw - 24px); }
   .toast { padding: 10px 14px; text-align: center; max-width: 100%; }
 }
+/* The narrowest phones (360px): the mark alone stands for the name, so the buttons keep one line. */
+@media (max-width: 400px) {
+  .topbar:not(.bare) .brand-name { display: none; }
+  .topbar { gap: 8px; }
+}
 
 
 /* Reduced motion: no transitions, animations or smooth scrolling anywhere. Keep new motion at --motion-short. */

@@ -109,7 +109,7 @@ function saved(out: Answer<'/action-targets/{key}', 'put'>) {
         <ul>
           <li v-for="k in missing" :key="k">
             <code>{{ k }}</code> — {{ usesText(usage.get(k) ?? []).join(' · ') }}
-            <button type="button" class="small primary" @click="dialog = { target: { key: k } }">Set up target…</button>
+            <button type="button" class="small" @click="dialog = { target: { key: k } }">Set up target…</button>
           </li>
         </ul>
       </div>

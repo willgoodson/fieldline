@@ -36,14 +36,14 @@ button.quiet.danger:hover:not(:disabled) { background: var(--danger-bg); }
 .queue { grid-area: queue; border-right: 1px solid var(--line); background: var(--bg); overflow: auto; padding: 16px; display: grid; align-content: start; gap: 8px; }
 .queue-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .queue > h2 { display: flex; align-items: baseline; gap: 8px; }
-.queue-head .count, .held .count { color: var(--muted); font-weight: 500; font-size: 13px; }
+.queue-head .count, .held .count { color: var(--muted); font-weight: 500; font-size: var(--text-sm); }
 .queue-head select { border-color: transparent; background: none; color: var(--muted); font-size: 12px; padding: 4px; cursor: pointer; }
 .queue-head select:hover { color: var(--ink); }
 .queue-summary { margin: 0; font-size: 12px; }
 .queue-head { margin: -4px 0 0; }
 .empty-queue { display: grid; gap: 4px; padding: 24px 8px; text-align: center; list-style: none; }
 .held { margin-top: 8px; }
-.held > summary { cursor: pointer; padding: 8px 0; color: var(--ink-2); font-weight: 600; font-size: 13px; list-style-position: inside; }
+.held > summary { cursor: pointer; padding: 8px 0; color: var(--ink-2); font-weight: 600; font-size: var(--text-md); list-style-position: inside; }
 .held > .cards { margin-top: 4px; }
 
 /* Cards: the title leads; number and type are quiet; chips only for what needs attention. */
@@ -51,7 +51,7 @@ button.quiet.danger:hover:not(:disabled) { background: var(--danger-bg); }
 .card {
   position: relative; list-style: none; min-width: 0;
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
-  padding: 8px 12px 8px 16px; cursor: grab; font-size: 12px; transition: box-shadow .12s, border-color .12s;
+  padding: 8px 12px 8px 16px; cursor: grab; font-size: var(--text-sm); transition: box-shadow var(--motion-short), border-color var(--motion-short);
 }
 /* Priority as a slim inset bar rather than a heavy border. Normal and low stay neutral. */
 .card::before { content: ''; position: absolute; left: 4px; top: 8px; bottom: 8px; width: 4px; border-radius: 2px; background: transparent; }
@@ -62,7 +62,7 @@ button.quiet.danger:hover:not(:disabled) { background: var(--danger-bg); }
 .card.dragging { opacity: 0.5; }
 .card.held { background: var(--subtle); }
 .card .when { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
-.card .title { font-size: 13px; color: var(--ink); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.card .title { font-size: var(--text-md); color: var(--ink); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .card.booking .title { font-size: 12px; }
 .card.booking .sub { white-space: normal; }
 .card.booking .sub .sep { display: none; }
@@ -71,13 +71,12 @@ button.quiet.danger:hover:not(:disabled) { background: var(--danger-bg); }
 .card .num { font-variant-numeric: tabular-nums; }
 .card .prio-label { font-weight: 600; color: var(--warn-ink); }
 .card.prio-emergency .prio-label { color: var(--danger-ink); }
-@media (prefers-reduced-motion: reduce) { .card, .card .book, #drawer details.disclosure > summary::before { transition: none; } }
 .card .flags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
 .chip { font-weight: 500; line-height: 18px; }
 .chip.sla.soon { background: var(--warn-bg); color: var(--warn-ink); }
 .chip.sla.overdue { background: var(--danger-bg); color: var(--danger-ink); font-weight: 600; }
 /* Book crew… shows on the card you point at, focus or select; always on touch screens. */
-.card .book { position: absolute; right: 8px; bottom: 8px; opacity: 0; pointer-events: none; transition: opacity .12s; background: var(--panel); }
+.card .book { position: absolute; right: 8px; bottom: 8px; opacity: 0; pointer-events: none; transition: opacity var(--motion-short); background: var(--panel); }
 .card:hover .book, .card:focus-within .book, .card.selected .book { opacity: 1; pointer-events: auto; }
 @media (hover: none) {
   .card .book { position: static; opacity: 1; pointer-events: auto; margin-top: 8px; min-height: 44px; padding: 8px 16px; font-size: 14px; }
@@ -89,7 +88,7 @@ button.quiet.danger:hover:not(:disabled) { background: var(--danger-bg); }
 .board .cell { border-left: 1px solid var(--line); }
 .board .head { position: sticky; top: 0; z-index: 2; background: var(--panel); padding: 10px 8px; font-weight: 500; color: var(--muted); display: flex; align-items: baseline; gap: 6px; }
 .board .head.corner { left: 0; z-index: 3; }
-.board .head .dom { color: var(--ink); font-weight: 600; font-size: 15px; }
+.board .head .dom { color: var(--ink); font-weight: 600; font-size: var(--text-lg); }
 .board .head.today .dow, .board .head.today .dom { color: var(--accent); }
 .board .head .today-tag { margin-left: auto; font-size: 11px; color: var(--accent); background: var(--info-bg); border-radius: 999px; padding: 0 8px; }
 .board .crew { position: sticky; left: 0; z-index: 1; background: var(--panel); padding: 12px 12px 12px 16px; display: grid; align-content: start; gap: 2px; }
@@ -135,11 +134,11 @@ button.quiet.danger:hover:not(:disabled) { background: var(--danger-bg); }
 #drawer .row-actions { display: inline-flex; gap: 4px; flex: none; }
 #drawer .done { text-decoration: line-through; color: var(--muted); }
 #drawer .small, .small { font-size: 12px; }
-#drawer .drawer-links { margin: 0; font-size: 13px; }
+#drawer .drawer-links { margin: 0; font-size: var(--text-md); }
 #drawer details.disclosure > summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
 #drawer details.disclosure > summary::-webkit-details-marker { display: none; }
 #drawer details.disclosure > summary h3 { margin: 0; }
-#drawer details.disclosure > summary::before { content: '›'; color: var(--muted); transition: transform .12s; display: inline-block; }
+#drawer details.disclosure > summary::before { content: '›'; color: var(--muted); transition: transform var(--motion-short); display: inline-block; }
 #drawer details.disclosure[open] > summary::before { transform: rotate(90deg); }
 .next-steps .step-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .next-steps .step-actions button { min-height: 36px; padding: 6px 16px; }
@@ -162,8 +161,8 @@ button.quiet.danger:hover:not(:disabled) { background: var(--danger-bg); }
 /* Book crew */
 .book-job { margin: 0; display: grid; gap: 2px; }
 .day-note { margin: -4px 0 0; font-size: 12px; color: var(--muted); }
-.day-note.clash { color: var(--warn-ink); background: var(--warn-bg); padding: 6px 10px; border-radius: 6px; }
-.book-more summary, #new-job-form details summary { cursor: pointer; color: var(--accent); font-size: 13px; }
+.day-note.clash { color: var(--warn-ink); background: var(--warn-bg); padding: 6px 10px; border-radius: var(--radius-sm); }
+.book-more summary, #new-job-form details summary { cursor: pointer; color: var(--accent); font-size: var(--text-md); }
 .book-more[open] summary { margin-bottom: 8px; }
 
 /* New job */
@@ -179,7 +178,7 @@ button.quiet.danger:hover:not(:disabled) { background: var(--danger-bg); }
 .review-tools { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
 .review-tools .spacer { flex: 1; }
 .review-scroll { max-height: 55vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
-.review-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.review-table { width: 100%; border-collapse: collapse; font-size: var(--text-md); }
 .review-table th { position: sticky; top: 0; background: var(--panel); text-align: left; font-size: 12px; color: var(--muted); padding: 8px; border-bottom: 1px solid var(--line); }
 .review-table td { padding: 8px; border-bottom: 1px solid var(--subtle); vertical-align: top; }
 .review-table tr.picked td { background: var(--info-bg); }
@@ -189,8 +188,8 @@ button.quiet.danger:hover:not(:disabled) { background: var(--danger-bg); }
 /* Address suggestions in Create job */
 .addr-field { position: relative; }
 .addr-suggest { position: absolute; z-index: 1000; left: 0; right: 0; top: 100%; margin: 2px 0 0; padding: 4px 0; list-style: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); max-height: 240px; overflow: auto; }
-.addr-suggest li { padding: 8px 12px; cursor: pointer; font-size: 13px; color: var(--ink); }
-.addr-suggest li.active, .addr-suggest li:hover { background: var(--info-bg); }
+.addr-suggest li { padding: 8px 12px; cursor: pointer; font-size: var(--text-md); color: var(--ink); }
+.addr-suggest li.active, .addr-suggest li:hover { background: var(--accent-soft); }
 
 /* Narrow screens: the page scrolls; the queue comes first, then the schedule or map at a usable height. */
 @media (max-width: 900px) {
@@ -199,8 +198,7 @@ button.quiet.danger:hover:not(:disabled) { background: var(--danger-bg); }
   .board-toolbar .spacer { display: none; }
   .board-toolbar .search-wrap { order: 5; flex: 1 1 100%; }
   .board-toolbar #search { width: 100%; }
-  .board-toolbar input, .board-toolbar select, .queue-head select, .hold-form input { font-size: 16px; }
-  .board-toolbar .range-label { font-size: 15px; }
+  .board-toolbar input, .board-toolbar select, .queue-head select, .hold-form input { font-size: var(--text-lg); }
   .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; grid-template-areas: "queue" "main"; }
   .queue { max-height: 55vh; border-right: none; border-bottom: 1px solid var(--line); }
   .board-wrap { height: 70vh; }
@@ -211,6 +209,6 @@ button.quiet.danger:hover:not(:disabled) { background: var(--danger-bg); }
   #drawer #drawer-body { padding: 0 16px 24px; }
   #drawer .drawer-tabs { margin: 0 -16px; padding: 0 8px; }
   .board-toolbar button, .board-toolbar select, .board-toolbar input, .queue-head select, .route-btn, .held > summary,
-  .view-toggle button, #drawer .drawer-tabs button, #drawer button, .hold-form input { min-height: 44px; }
-  .week-nav .icon { width: 44px; }
+  .view-toggle button, #drawer .drawer-tabs button, #drawer button, .hold-form input { min-height: var(--tap-min); }
+  .week-nav .icon { width: var(--tap-min); }
 }

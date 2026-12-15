@@ -28,7 +28,7 @@
    Everything else (status, selects, sort) opens under Filters. */
 .filters { display: grid; gap: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; }
 .filter-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.filters #q { flex: 1 1 360px; min-width: 200px; max-width: 560px; padding: 8px 12px; font-size: 15px; }
+.filters #q { flex: 1 1 360px; min-width: 200px; max-width: 560px; padding: 8px 12px; font-size: var(--text-lg); }
 .filters .main-row button { min-height: 36px; padding: 6px 14px; }
 #toggle-filters { display: inline-flex; align-items: center; gap: 6px; }
 #toggle-filters.on { border-color: var(--accent); color: var(--accent); }
@@ -37,11 +37,11 @@
 .list-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
 .status-row { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
 .status-row legend { float: left; margin-right: 6px; font-size: 12px; color: var(--muted); }
-.status-row label { color: var(--ink-2); font-size: 13px; }
+.status-row label { color: var(--ink-2); font-size: var(--text-md); }
 .filter-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px 12px; }
 .filter-grid select, .filter-grid input { width: 100%; }
 
-.jobs-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.jobs-table { width: 100%; border-collapse: collapse; font-size: var(--text-md); }
 .jobs-table th { text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); padding: 10px 12px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; white-space: nowrap; }
 .jobs-table td { padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--ink); }
 .jobs-table tbody tr { cursor: pointer; }
@@ -78,7 +78,7 @@
   .jobs-table td::before { content: none; }
   .jobs-table td.stage .block, .jobs-table td.booking .block { display: inline; }
   .jobs-table td.stage .block::before, .jobs-table td.booking .block::before { content: ' · '; }
-  .jobs-table td.title .type { font-size: 13px; }
+  .jobs-table td.title .type { font-size: var(--text-sm); }
   .jobs-table td.blank { display: none; }
   .jobs-table td.num { order: 0; flex: 1 1 auto; font-size: 14px; }
   .jobs-table td.updated { order: 1; flex: 0 0 auto; color: var(--muted); font-size: 12px; }
@@ -100,12 +100,12 @@
    holds. Spacing is on an 8px grid; cards are quiet, and secondary actions are link-style or under "More". */
 .job-view { max-width: 1240px; margin: 0 auto; }
 .job-head { display: grid; gap: 8px; margin-bottom: 24px; }
-.crumbs { margin: 0; font-size: 13px; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
+.crumbs { margin: 0; font-size: var(--text-md); display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
 .crumbs a { text-decoration: none; }
 .job-head-main { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: flex-start; justify-content: space-between; }
 .job-head-text { display: grid; gap: 8px; min-width: 0; flex: 1 1 400px; }
-.job-number { margin: 0; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
-.job-title { font-size: 24px; line-height: 1.25; color: var(--ink); overflow-wrap: anywhere; }
+.job-number { margin: 0; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.job-title { font-size: var(--text-2xl); line-height: 1.25; color: var(--ink); overflow-wrap: anywhere; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .chips .chip { font-size: 12px; padding: 2px 10px; }
 .chips .chip.prio.p-normal, .chips .chip.prio.p-low, .chips .chip.sla.ok { padding: 2px 0; }
@@ -139,7 +139,7 @@
 .step-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .step-actions button { min-height: 40px; padding: 8px 16px; }
 .step-ending { display: flex; gap: 8px; margin: 0 0 -4px -8px !important; }
-.steps-waiting { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
+.steps-waiting { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; font-size: var(--text-md); }
 .steps-waiting li { display: flex; flex-wrap: wrap; gap: 0 8px; }
 .steps-waiting li strong { font-weight: 500; color: var(--ink-2); }
 
@@ -150,7 +150,7 @@
 .site-contact .phone { font-weight: 500; }
 .site-contact .access { color: var(--ink-2); }
 details.more-about { margin-top: 8px; }
-details.more-about .kv { margin-top: 8px; font-size: 13px; }
+details.more-about .kv { margin-top: 8px; font-size: var(--text-md); }
 .booking-line { display: grid; gap: 2px; }
 .booking-line + .booking-line { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 .booking-actions { display: flex; gap: 4px; margin: 2px 0 0 -8px; }
@@ -251,7 +251,6 @@ ol.history li { border-left: 2px solid var(--line); padding-left: 8px; }
 
 /* Add photos / files / usage rows under a card. */
 .upload-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
-.upload-row .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); opacity: 0; }
 .upload-row .button-link { cursor: pointer; }
 .upload-row .button-link.busy { opacity: 0.6; pointer-events: none; }
 .dep-line, .ref-line { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
@@ -261,5 +260,5 @@ ol.history li { border-left: 2px solid var(--line); padding-left: 8px; }
 /* + New job (the same dialog as the dispatch board) */
 #new-job-form { display: grid; gap: 10px; }
 #pick-map { height: 220px; border: 1px solid var(--line); border-radius: 8px; margin-top: 4px; }
-#new-job-form details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+#new-job-form details summary { cursor: pointer; color: var(--muted); font-size: var(--text-md); }
 #new-job-fields { margin-top: 8px; }

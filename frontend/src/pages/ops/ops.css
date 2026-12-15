@@ -28,7 +28,7 @@ label.inline { display: inline-flex; align-items: center; gap: 6px; color: var(-
 .detail .about { margin: 4px 0 12px; }
 .msg-types { margin: 0 0 12px; padding-left: 18px; font-size: 12px; color: var(--muted); }
 .msg-types code { color: var(--ink); }
-pre.json { background: var(--subtle); border: 1px solid var(--line); border-radius: 6px; padding: 8px; font-size: 12px; overflow: auto; max-height: 240px; margin: 6px 0; white-space: pre-wrap; word-break: break-word; }
+pre.json { background: var(--subtle); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 8px; font-size: 12px; overflow: auto; max-height: 240px; margin: 6px 0; white-space: pre-wrap; word-break: break-word; }
 .msg-row td.expand { background: var(--subtle); }
 .outcome { font-size: 12px; }
 .outcome.failed { color: var(--danger-ink); }
@@ -47,24 +47,24 @@ pre.json { background: var(--subtle); border: 1px solid var(--line); border-radi
 
 /* Setting things up: dialogs, secrets shown once, test sends */
 .ops-form { display: grid; gap: var(--stack); }
-.ops-form textarea { font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical; }
+.ops-form textarea { font: var(--text-sm)/1.45 var(--mono); resize: vertical; }
 .ops-form input[readonly] { background: var(--subtle); color: var(--muted); }
 .copy-row { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; gap: 8px; align-items: center; }
-.copy-value { background: var(--subtle); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 12px; word-break: break-all; user-select: all; color: var(--ink); }
-.secret-warning { background: var(--warn-bg); color: var(--warn-ink); border: 1px solid var(--warn-line); border-radius: 6px; padding: 8px 10px; margin: 0; font-size: 13px; }
-.event-picker { border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; background: var(--panel-raised); }
+.copy-value { background: var(--subtle); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 6px 8px; font-size: 12px; word-break: break-all; user-select: all; color: var(--ink); }
+.secret-warning { background: var(--warn-bg); color: var(--warn-ink); border: 1px solid var(--warn-line); border-radius: var(--radius-sm); padding: 8px 10px; margin: 0; font-size: var(--text-md); }
+.event-picker { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 6px 10px; background: var(--panel-raised); }
 .event-picker summary { cursor: pointer; font-size: 12px; color: var(--accent); }
 .event-all { margin: 8px 0 4px; }
 .event-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; max-height: 300px; overflow: auto; align-items: start; padding-top: 2px; }
-.event-groups fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 0; padding: 4px 8px 6px; display: grid; gap: 2px; align-content: start; min-width: 0; }
+.event-groups fieldset { border: 1px solid var(--line); border-radius: var(--radius-sm); margin: 0; padding: 4px 8px 6px; display: grid; gap: 2px; align-content: start; min-width: 0; }
 .event-groups legend { padding: 0 4px; }
 label.check { color: var(--ink); font-size: 12px; gap: 6px; }
 label.check input:disabled + * { opacity: .7; }
 .transform-desc { margin: 4px 0 0; }
-.adapter-list { border: 1px solid var(--line); border-radius: 6px; margin: 0; padding: 6px 10px; display: grid; gap: 6px; }
+.adapter-list { border: 1px solid var(--line); border-radius: var(--radius-sm); margin: 0; padding: 6px 10px; display: grid; gap: 6px; }
 .adapter-list legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
-.adapter-option { display: flex; gap: 8px; align-items: baseline; color: var(--ink); font-size: 13px; cursor: pointer; }
-.adapter-fixed { display: grid; gap: 2px; font-size: 13px; }
+.adapter-option { display: flex; gap: 8px; align-items: baseline; color: var(--ink); font-size: var(--text-md); cursor: pointer; }
+.adapter-fixed { display: grid; gap: 2px; font-size: var(--text-md); }
 .test-result.ok { color: var(--ok-ink); }
 .test-result.bad { color: var(--danger-ink); }
 .sub-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
@@ -74,7 +74,7 @@ button.block { width: 100%; margin-bottom: 8px; }
 .detail .block-head h2 .pill { margin-left: 8px; vertical-align: middle; }
 .warn-block { background: var(--warn-bg); color: var(--warn-ink); border: 1px solid var(--warn-line); border-radius: var(--radius); padding: 10px 14px; margin: 0 0 14px; }
 .warn-block p { margin: 4px 0; }
-.warn-block ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; display: grid; gap: 6px; }
+.warn-block ul { margin: 6px 0 0; padding-left: 18px; font-size: var(--text-md); display: grid; gap: 6px; }
 .warn-block code { color: var(--ink); background: var(--panel); padding: 0 4px; border-radius: 4px; }
 table.grid.targets td .url, .sub-card .url { word-break: break-all; }
 .uses { margin: 0; padding-left: 16px; }

@@ -14,7 +14,7 @@
 .admin-app .diagram svg { display: block; }
 .admin-app .diagram .node rect { stroke-width: 1.5; }
 .admin-app .diagram .node text { font-size: 12px; fill: var(--ink); }
-.admin-app .diagram .node .dept { font-size: 10.5px; fill: var(--muted); }
+.admin-app .diagram .node .dept { font-size: var(--text-xs); fill: var(--muted); }
 .admin-app .diagram .node.cat-open rect { fill: var(--subtle); stroke: var(--muted-2); }
 .admin-app .diagram .node.cat-active rect { fill: var(--info-bg); stroke: var(--info-line); }
 .admin-app .diagram .node.cat-done rect { fill: var(--ok-bg); stroke: var(--ok-line); }
@@ -24,24 +24,24 @@
 .admin-app .diagram .node.selected rect { stroke: var(--accent); stroke-width: 3; }
 .admin-app .diagram .edge { fill: none; stroke: var(--muted-2); stroke-width: 1.4; }
 .admin-app .diagram .edge.back { stroke-dasharray: 4 3; }
-.admin-app .diagram .edge-label { font-size: 10px; fill: var(--ink-2); paint-order: stroke; stroke: var(--panel); stroke-width: 3px; }
+.admin-app .diagram .edge-label { font-size: var(--text-xs); fill: var(--ink-2); paint-order: stroke; stroke: var(--panel); stroke-width: 3px; }
 .admin-app .diagram.small .edge-label { display: none; }
 
 /* Rules */
 .admin-app .rules { display: grid; gap: 10px; margin-top: 12px; }
 .admin-app .rule header { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
-.admin-app .rule h4 { margin: 0; font-size: 13px; }
+.admin-app .rule h4 { margin: 0; font-size: var(--text-md); }
 .admin-app .rule .path { color: var(--muted); font-size: 12px; }
-.admin-app .rule ul { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; }
+.admin-app .rule ul { margin: 6px 0 0; padding-left: 18px; font-size: var(--text-sm); }
 .admin-app .rule .label { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-top: 6px; }
 .admin-app .rule.highlight { border-color: var(--accent); box-shadow: 0 0 0 2px var(--info-line); }
 
 /* Editor */
 .admin-app .edit-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; }
 .admin-app .edit-grid label { margin-bottom: 10px; }
-.admin-app #draft-json { width: 100%; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical; tab-size: 2; }
+.admin-app #draft-json { width: 100%; font: var(--text-sm)/1.45 var(--mono); resize: vertical; tab-size: 2; }
 .admin-app #draft-json[readonly] { background: var(--subtle); color: var(--muted); }
-.admin-app .problems { display: grid; gap: 4px; font-size: 12.5px; margin-bottom: 12px; }
+.admin-app .problems { display: grid; gap: 4px; font-size: var(--text-sm); margin-bottom: 12px; }
 .admin-app .problems .ok { color: var(--ok-ink); }
 .admin-app .problems .bad { color: var(--danger-ink); }
 .admin-app .problems code { background: var(--subtle); padding: 0 4px; border-radius: 4px; }
@@ -52,7 +52,7 @@
 .admin-app .migrate { margin-top: 20px; display: grid; gap: 10px; }
 .admin-app .migrate .row { display: flex; gap: 12px; }
 .admin-app .stage-map { display: grid; gap: 6px; }
-.admin-app .stage-map .map-row { display: grid; grid-template-columns: 180px 24px 220px; align-items: center; gap: 6px; font-size: 13px; }
+.admin-app .stage-map .map-row { display: grid; grid-template-columns: 180px 24px 220px; align-items: center; gap: 6px; font-size: var(--text-md); }
 .admin-app .result-ok { color: var(--ok-ink); }
 .admin-app .result-bad { color: var(--danger-ink); }
 
@@ -64,9 +64,9 @@
 /* Draft editor extras */
 .admin-app .problems .link { text-align: left; border: none; background: none; padding: 2px 0; cursor: pointer; font: inherit; }
 .admin-app .problems .link:hover { text-decoration: underline; }
-.admin-app .dirty { align-self: center; color: var(--warn-ink); font-size: 12.5px; }
+.admin-app .dirty { align-self: center; color: var(--warn-ink); font-size: var(--text-sm); }
 .admin-app .diff h4 { margin: 10px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
-.admin-app .diff ul { margin: 0; padding-left: 18px; font-size: 12.5px; }
+.admin-app .diff ul { margin: 0; padding-left: 18px; font-size: var(--text-sm); }
 .admin-app .diff code { background: var(--subtle); padding: 0 4px; border-radius: 4px; }
 .admin-app .diff-add { color: var(--ok-ink); }
 .admin-app .diff-del { color: var(--danger-ink); }
@@ -83,7 +83,7 @@
 .admin-app .ve-svg .node { cursor: grab; }
 .admin-app .ve-svg .node rect { stroke-width: 1.5; }
 .admin-app .ve-svg .node text { font-size: 12px; fill: var(--ink); pointer-events: none; }
-.admin-app .ve-svg .node .dept { font-size: 10.5px; fill: var(--muted); }
+.admin-app .ve-svg .node .dept { font-size: var(--text-xs); fill: var(--muted); }
 .admin-app .ve-svg .node.cat-open rect { fill: var(--subtle); stroke: var(--muted-2); }
 .admin-app .ve-svg .node.cat-active rect { fill: var(--info-bg); stroke: var(--info-line); }
 .admin-app .ve-svg .node.cat-done rect { fill: var(--ok-bg); stroke: var(--ok-line); }
@@ -98,18 +98,18 @@
 .admin-app .ve-svg .edge { fill: none; stroke: var(--muted-2); stroke-width: 1.5; }
 .admin-app .ve-svg .hit { fill: none; stroke: transparent; stroke-width: 14; cursor: pointer; }
 .admin-app .ve-svg .tedge.selected .edge { stroke: var(--accent); stroke-width: 3; }
-.admin-app .ve-svg .edge-label { font-size: 10.5px; fill: var(--ink-2); paint-order: stroke; stroke: var(--panel); stroke-width: 3px; pointer-events: none; }
+.admin-app .ve-svg .edge-label { font-size: var(--text-xs); fill: var(--ink-2); paint-order: stroke; stroke: var(--panel); stroke-width: 3px; pointer-events: none; }
 .admin-app .ve-panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; max-height: 600px; overflow: auto; }
 .admin-app .ve-fs { border: none; margin: 0; padding: 0; min-width: 0; display: grid; gap: 10px; }
 .admin-app .ve-fs h4 { margin: 6px 0 0; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .admin-app .ve-checks { display: grid; gap: 2px; }
-.admin-app .ve-check { color: var(--ink); font-size: 13px; }
+.admin-app .ve-check { color: var(--ink); font-size: var(--text-md); }
 .admin-app .ve-list { display: grid; gap: 6px; }
-.admin-app .ve-item { border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
-.admin-app .ve-item summary { display: flex; justify-content: space-between; gap: 6px; align-items: center; cursor: pointer; font-size: 12.5px; }
+.admin-app .ve-item { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 4px 8px; }
+.admin-app .ve-item summary { display: flex; justify-content: space-between; gap: 6px; align-items: center; cursor: pointer; font-size: var(--text-sm); }
 .admin-app .ve-item-btns { display: flex; gap: 2px; flex-shrink: 0; }
 .admin-app .ve-item-body { display: grid; gap: 8px; padding: 8px 0 4px; }
-.admin-app .ve-sub { border: 1px dashed var(--line); border-radius: 6px; padding: 8px; display: grid; gap: 6px; }
+.admin-app .ve-sub { border: 1px dashed var(--line); border-radius: var(--radius-sm); padding: 8px; display: grid; gap: 6px; }
 .admin-app .ve-sub-head { display: flex; justify-content: space-between; align-items: center; }
 .admin-app .ve-probs { display: grid; gap: 2px; margin-bottom: 6px; }
 .admin-app .ve-probs .bad { color: var(--danger-ink); }
@@ -125,7 +125,7 @@
 .admin-app .status-pill.draft-only { background: var(--warn-bg); color: var(--warn-ink); }
 .admin-app .wf-list .meta.retired { color: var(--danger-ink); }
 /* the job type dialog */
-.admin-app #jt-dialog textarea { font-family: var(--mono, monospace); font-size: 12px; }
+.admin-app #jt-dialog textarea { font-family: var(--mono); font-size: 12px; }
 
 /* Admin sections: Workflows, Forms, T&M codes */
 .admin-app .cfg-editor { display: grid; gap: var(--stack); }
@@ -135,14 +135,14 @@
 .admin-app .jt-pick { border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 12px 10px; margin: 0; }
 .admin-app .jt-pick legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
 .admin-app .jt-pick-list { display: flex; flex-wrap: wrap; gap: 4px 16px; }
-.admin-app .jt-pick-list label { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-size: 13px; }
-.admin-app table.grid td.code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+.admin-app .jt-pick-list label { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-size: var(--text-md); }
+.admin-app table.grid td.code { font-family: var(--mono); font-size: var(--text-sm); }
 .admin-app .pill.new { background: var(--info-bg); color: var(--info-ink); }
 .admin-app .pill.warn { background: var(--warn-bg); color: var(--warn-ink); }
-.admin-app .cfg-dialog textarea { font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical; }
+.admin-app .cfg-dialog textarea { font: var(--text-sm)/1.45 var(--mono); resize: vertical; }
 .admin-app #import-preview { max-height: 320px; overflow: auto; }
 .admin-app #import-preview td.bad { color: var(--danger-ink); }
-.admin-app .jt-fields-head h4 { margin: 6px 0 0; font-size: 13px; }
+.admin-app .jt-fields-head h4 { margin: 6px 0 0; font-size: var(--text-md); }
 .admin-app .jt-fields-head p { margin: 2px 0 0; }
 
 /* Field builder (field-builder.js) */
@@ -162,15 +162,15 @@
 .admin-app .fb-btns { display: flex; gap: 4px; flex-shrink: 0; }
 .admin-app .fb-body { display: grid; gap: 8px; padding: 4px 12px 12px; border-top: 1px solid var(--line); }
 .admin-app .fb-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: end; }
-.admin-app .fb-check { color: var(--ink); font-size: 13px; padding-bottom: 6px; }
-.admin-app .fb-sub { border: 1px dashed var(--line); border-radius: 6px; padding: 8px; display: grid; gap: 6px; }
+.admin-app .fb-check { color: var(--ink); font-size: var(--text-md); padding-bottom: 6px; }
+.admin-app .fb-sub { border: 1px dashed var(--line); border-radius: var(--radius-sm); padding: 8px; display: grid; gap: 6px; }
 .admin-app .fb-sub h4, .admin-app .fb-side h4 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .admin-app .fb-sub-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .admin-app .fb-cols { display: grid; gap: 6px; }
 .admin-app .fb-options { display: grid; gap: 4px; }
 .admin-app .fb-option { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; }
 .admin-app .fb-add { display: flex; gap: 8px; }
-.admin-app .fb-problems { display: grid; gap: 2px; font-size: 12.5px; }
+.admin-app .fb-problems { display: grid; gap: 2px; font-size: var(--text-sm); }
 .admin-app .fb-problems .bad { color: var(--danger-ink); }
 .admin-app .fb-side { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; display: grid; gap: 8px; position: sticky; top: 0; }
 .admin-app .fb-side p { margin: 0; }
@@ -178,14 +178,14 @@
 .admin-app .fb-preview input, .admin-app .fb-preview select, .admin-app .fb-preview textarea { width: 100%; }
 .admin-app .fb-preview .rows-field td input, .admin-app .fb-preview .rows-field td select { width: 100%; }
 .admin-app .fb-jsonview { display: grid; gap: 8px; }
-.admin-app .fb-json { width: 100%; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical; tab-size: 2; }
+.admin-app .fb-json { width: 100%; font: var(--text-sm)/1.45 var(--mono); resize: vertical; tab-size: 2; }
 @media (max-width: 900px) { .fb-grid, .cfg-meta, .fb-row { grid-template-columns: 1fr; } }
 
 /* Rules that were global in the old page, scoped here */
 .admin-app { grid-template-rows: auto auto 1fr; }
 .admin-app .small { font-size: 12px; }
 .admin-app .wf-list .plain, .admin-app .plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.admin-app .wf-list .plain button { width: 100%; text-align: left; border: none; background: none; padding: 6px 8px; border-radius: 6px; }
+.admin-app .wf-list .plain button { width: 100%; text-align: left; border: none; background: none; padding: 6px 8px; border-radius: var(--radius-sm); }
 .admin-app .wf-list .plain button:hover { background: var(--subtle); }
 .admin-app .wf-list .plain button[aria-current="true"] { background: var(--info-bg); color: var(--accent); font-weight: 600; }
 .admin-app .wf-list .plain button[aria-current="true"] .meta { color: inherit; opacity: .8; }
@@ -197,4 +197,4 @@
 .admin-app .draft-start p { margin: 0; }
 /* Row actions in the admin tables: Edit plus a More menu, the same size side by side. */
 .admin-app table.grid .row-actions { white-space: nowrap; }
-.admin-app table.grid .row-actions button { min-height: 32px; padding: 4px 12px; font-size: 13px; margin-left: 4px; }
+.admin-app table.grid .row-actions button { min-height: 32px; padding: 4px 12px; font-size: var(--text-md); margin-left: 4px; }

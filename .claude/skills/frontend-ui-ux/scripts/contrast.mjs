@@ -1,10 +1,10 @@
-// Reads the light and dark theme tokens from base.css and prints WCAG contrast ratios for the pairs Fieldline uses.
-//   node .claude/skills/frontend-ui-ux/scripts/contrast.mjs [path/to/base.css] [--pair ink:panel ...]
+// Reads the light and dark theme tokens from tokens.css and prints WCAG contrast ratios for the pairs Fieldline uses.
+//   node .claude/skills/frontend-ui-ux/scripts/contrast.mjs [path/to/tokens.css] [--pair ink:panel ...]
 // Text needs 4.5:1 (3:1 when large); UI boundaries and meaningful graphics need 3:1.
 import { readFileSync } from 'node:fs';
 
 const args = process.argv.slice(2);
-const file = args.find((a) => a.endsWith('.css')) ?? 'frontend/src/shared/styles/base.css';
+const file = args.find((a) => a.endsWith('.css')) ?? 'frontend/src/shared/styles/tokens.css';
 const css = readFileSync(file, 'utf8');
 
 function block(selector) {
@@ -30,7 +30,7 @@ const pairs = given.length ? given : [
   ['ink', 'panel'], ['ink-2', 'panel'], ['muted', 'panel'], ['muted', 'bg'], ['muted', 'subtle'], ['muted-2', 'panel'],
   ['accent', 'panel'], ['accent-ink', 'accent'], ['emergency', 'panel'], ['on-accent', 'emergency'],
   ['danger-ink', 'danger-bg'], ['warn-ink', 'warn-bg'], ['ok-ink', 'ok-bg'], ['info-ink', 'info-bg'], ['hold', 'info-bg'],
-  ['line', 'panel'], ['line', 'panel-raised'], ['high', 'panel'], ['ok', 'panel'],
+  ['line', 'panel'], ['line', 'panel-raised'], ['field-line', 'panel'], ['field-line', 'panel-raised'], ['high', 'panel'], ['ok', 'panel'],
 ];
 
 console.log('pair'.padEnd(26), 'light'.padStart(6), 'dark'.padStart(6));

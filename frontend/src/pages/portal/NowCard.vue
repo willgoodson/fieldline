@@ -32,7 +32,7 @@ const progress = computed(() => {
     <template v-if="progress">
       <ol class="phases" aria-label="Progress on this job">
         <li v-for="p in step.phases" :key="p.label" :class="p.done ? 'done' : p.now ? 'now' : ''" :aria-current="p.now ? 'step' : undefined">
-          <span class="sr-only">{{ p.done ? `Done: ${p.label}` : p.now ? `Now: ${p.label}` : p.label }}</span>
+          <span class="visually-hidden">{{ p.done ? `Done: ${p.label}` : p.now ? `Now: ${p.label}` : p.label }}</span>
         </li>
       </ol>
       <p class="phase-caption" aria-hidden="true"><strong>{{ progress.text }}</strong> · {{ progress.then }}</p>

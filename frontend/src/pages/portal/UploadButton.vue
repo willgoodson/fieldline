@@ -29,7 +29,7 @@ async function chosen() {
   <label class="btn big" :class="{ primary, busy: !!busy }" :aria-busy="!!busy">
     {{ busy || label }}
     <input
-      ref="input" type="file" class="sr-only" :aria-label="label" :multiple="!camera" :accept="camera ? 'image/*' : IMAGE_OR_DOC"
+      ref="input" type="file" class="visually-hidden" :aria-label="label" :multiple="!camera" :accept="camera ? 'image/*' : IMAGE_OR_DOC"
       :capture="camera ? 'environment' : undefined" :disabled="!!busy" @change="chosen"
     >
   </label>

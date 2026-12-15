@@ -6,6 +6,9 @@ import NotesThread from '@/shared/components/NotesThread.vue';
 import type { JsonSchema } from '@/shared/fields';
 import { fmtDateTime, humanize } from '@/shared/format';
 import { describeError } from '@/shared/problem';
+
+/** Smooth scrolling, unless the device asks for reduced motion. */
+const scrollBehavior = (): ScrollBehavior => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
 import type { EvidenceItem } from '@/shared/evidence';
 import { BOOKING_FLOW, missingEvidence, myBooking, nextStep, type NowAction, type NowStep } from './flow';
 import { editUsage, fillForm, pickAndUpload, runTransition, sendNote, setBookingStatus, tickTask } from './actions';
@@ -45,7 +48,7 @@ const part = ref<Part>('work');
 async function showPart(p: Part) {
   part.value = p;
   await nextTick();
-  if (isMobile()) document.getElementById('job-parts')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  if (isMobile()) document.getElementById('job-parts')?.scrollIntoView({ block: 'start', behavior: scrollBehavior() });
 }
 let release: () => void = () => {};
 
@@ -102,7 +105,7 @@ async function load(jobId: string, opts: { quiet?: boolean; usageId?: string }) 
     if (opts.usageId) {
       const row = root.value?.querySelector(`[data-usage-id="${opts.usageId}"]`);
       const entry = usage.find((u) => u.id === opts.usageId);
-      if (row) { row.classList.add('hl'); row.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+      if (row) { row.classList.add('hl'); row.scrollIntoView({ block: 'center', behavior: scrollBehavior() }); }
       if (entry?.status === 'rejected') editUsage(job, entry);
     }
   } catch (err) {
@@ -130,7 +133,7 @@ async function runNow(action: NowAction) {
       part.value = 'work';
       await nextTick();
       const list = document.getElementById('checklist');
-      list?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      list?.scrollIntoView({ block: 'start', behavior: scrollBehavior() });
       list?.querySelector<HTMLInputElement>('input:not(:checked):not(:disabled)')?.focus({ preventScroll: true });
       return undefined;
     }

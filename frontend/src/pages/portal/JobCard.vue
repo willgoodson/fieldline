@@ -40,7 +40,7 @@ const meta = computed(() => [props.job.number, props.showStage ? stageName(full.
     <button type="button" class="card-main" :aria-current="job.id === state.selectedJobId ? 'true' : 'false'" @click="openJob(job.id)">
       <span v-if="n" class="stop-no" :class="{ done }" aria-hidden="true">{{ done ? '✓' : n }}</span>
       <span class="card-body">
-        <span v-if="n" class="sr-only">Stop {{ n }}{{ hero ? ', next' : '' }}: </span>
+        <span v-if="n" class="visually-hidden">Stop {{ n }}{{ hero ? ', next' : '' }}: </span>
         <span v-if="hero" class="card-eyebrow">Next stop</span>
         <span class="card-time">
           <span>{{ window ?? job.number }}</span>

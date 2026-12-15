@@ -1,82 +1,22 @@
-/* Theme tokens. Light is a soft grey, not paper white; dark follows the OS unless the person picks one
-   (shared/theme.js sets data-theme on <html>). Page styles use only these tokens. */
+/* Element defaults and the app shell. The theme tokens (colours, spacing, type, shape, motion) are in tokens.css. */
+@import './tokens.css';
+
 :root {
-  color-scheme: light;
-  --bg: #e8ebef;
-  --panel: #f5f6f8;
-  --panel-raised: #fafbfc;
-  --panel-glass: rgb(245 246 248 / .92);
-  --subtle: #edf0f3;
-  --ink: #1d2330;
-  --ink-2: #3a4456;
-  --muted: #5f6b7d;
-  --muted-2: #8a94a4;
-  --line: #d5dae1;
-  --accent: #1f62d6;
-  --accent-hover: #1a54b8;
-  --accent-ink: #ffffff;
-  --on-accent: #ffffff;
-  --emergency: #d92d20;
-  --high: #e07c00;
-  --normal: #1f62d6;
-  --low: #8a94a4;
-  --hold: #6e4ff0;
-  --ok: #12a05c;
-  --danger-ink: #b42318; --danger-bg: #fbe9e7; --danger-line: #f3a59c;
-  --warn-ink: #9a4a06;   --warn-bg: #fbf3dc;   --warn-line: #f0cf74;
-  --ok-ink: #0b6b3f;     --ok-bg: #e3f5ea;     --ok-line: #9bdcb5;
-  --info-ink: #2f3fb8;   --info-bg: #e7edfb;   --info-line: #a9c1f2;
-  --shadow-rgb: 16 24 40;
-  --radius: 8px;
-  /* Layout: the width and gutter of a page, the padding of a card, the gap between fields, and the three dialog sizes. */
-  --page-max: 1320px; --page-pad: 16px; --card-pad: 12px 14px; --stack: 12px;
-  --dialog-sm: 440px; --dialog-md: 560px; --dialog-lg: 880px;
-  --shadow: 0 1px 2px rgb(var(--shadow-rgb) / .06), 0 1px 3px rgb(var(--shadow-rgb) / .1);
-  --map-filter: none;
-  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: var(--text-md)/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color: var(--ink);
   background: var(--bg);
 }
 
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --bg: #0e1217;
-  --panel: #161b22;
-  --panel-raised: #1b212a;
-  --panel-glass: rgb(22 27 34 / .92);
-  --subtle: #1e252e;
-  --ink: #e4e8ee;
-  --ink-2: #c4cbd5;
-  --muted: #949eac;
-  --muted-2: #6f7a88;
-  --line: #2b333e;
-  --accent: #4d8dff;
-  --accent-hover: #6a9fff;
-  --accent-ink: #0b1220;
-  --on-accent: #0b1220;
-  --emergency: #ff6b5e;
-  --high: #ffad42;
-  --normal: #4d8dff;
-  --low: #7d8796;
-  --hold: #a38bff;
-  --ok: #3ccf8e;
-  --danger-ink: #ff9b91; --danger-bg: #3a1a18; --danger-line: #7a332c;
-  --warn-ink: #f6c46b;   --warn-bg: #3a2c12;   --warn-line: #7a5a1c;
-  --ok-ink: #7ee2b0;     --ok-bg: #12301f;     --ok-line: #2f6b49;
-  --info-ink: #a9bcff;   --info-bg: #19233d;   --info-line: #34508f;
-  --shadow-rgb: 0 0 0;
-  --map-filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9);
-}
 * { box-sizing: border-box; }
 body { margin: 0; }
 [hidden] { display: none !important; }
 h1, h2, h3 { margin: 0; font-weight: 600; }
-h1 { font-size: 18px; }
-h2 { font-size: 16px; }
-h3 { font-size: 14px; }
+h1 { font-size: var(--text-xl); }
+h2 { font-size: var(--text-lg); }
+h3 { font-size: var(--text-md); }
 button, select, input, textarea { font: inherit; color: inherit; }
 button {
-  border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 5px 10px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--panel); border-radius: var(--radius-sm); padding: 5px 10px; cursor: pointer;
 }
 button:hover { background: var(--subtle); }
 button.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
@@ -84,14 +24,15 @@ button:focus-visible, select:focus-visible, input:focus-visible, .card:focus-vis
 button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 button.primary:disabled { opacity: 0.5; cursor: default; }
 button:disabled { cursor: default; }
-button.small { padding: 2px 8px; font-size: 12px; }
+button.small { padding: 2px 8px; font-size: var(--text-sm); }
 /* Danger: red text on a plain button; a confirm's main button is filled red. One look on every page. */
 button.danger { color: var(--danger-ink); border-color: var(--danger-line); }
 button.danger:hover:not(:disabled) { background: var(--danger-bg); }
 button.primary.danger { background: var(--emergency); border-color: var(--emergency); color: var(--on-accent); }
 button.primary.danger:hover:not(:disabled) { background: var(--danger-ink); border-color: var(--danger-ink); }
-select, input, textarea { border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; background: var(--panel); }
-label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; }
+/* Field borders use --field-line (3:1 on the panels) so a field is findable without relying on its fill. */
+select, input, textarea { border: 1px solid var(--field-line); border-radius: var(--radius-sm); padding: 5px 8px; background: var(--panel); }
+label { display: grid; gap: 4px; font-size: var(--text-sm); color: var(--muted); min-width: 0; }
 label.inline { display: flex; align-items: center; gap: 6px; }
 .muted { color: var(--muted); }
 .error { color: var(--danger-ink); min-height: 1em; margin: 0; }
@@ -101,20 +42,20 @@ label.inline { display: flex; align-items: center; gap: 6px; }
 .login-page { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
 .login { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 24px 12px; }
 .login-card { background: var(--panel); padding: 28px; border-radius: 12px; box-shadow: var(--shadow); width: min(380px, 100%); display: grid; gap: 14px; }
-.login-card h1 { font-size: 20px; }
+.login-card h1 { font-size: var(--text-2xl); }
 
 /* App shell */
 .app { height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
 .topbar { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; min-width: 0; }
 /* The page title is the same width on every page, so the app links sit in the same place whichever page you are on. */
-.topbar .page-title { min-width: 7em; font-size: 16px; }
+.topbar .page-title { min-width: 7em; font-size: var(--text-lg); }
 .nav { display: flex; align-items: center; gap: 4px; }
 .range-label { margin-left: 8px; font-weight: 600; }
 .spacer { flex: 1; }
 #search { width: 200px; }
 
 /* The Fieldline name and mark: the same on every page, and the way back to your home page. The mark takes the theme's colours. */
-.brand { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); text-decoration: none; font-weight: 700; font-size: 17px; letter-spacing: -0.01em; border-radius: 6px; padding: 2px 4px 2px 0; }
+.brand { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); text-decoration: none; font-weight: 700; font-size: var(--text-xl); letter-spacing: -0.01em; border-radius: var(--radius-sm); padding: 2px 4px 2px 0; }
 .brand:hover { color: var(--accent); }
 .brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .brand-mark { flex: none; }
@@ -125,14 +66,14 @@ label.inline { display: flex; align-items: center; gap: 6px; }
 .topbar .brand + .page-title { padding-left: 12px; border-left: 1px solid var(--line); line-height: 24px; }
 
 /* Chips */
-.chip { display: inline-block; padding: 0 6px; border-radius: 999px; background: var(--subtle); color: var(--ink-2); font-size: 11px; }
+.chip { display: inline-block; padding: 0 6px; border-radius: 999px; background: var(--subtle); color: var(--ink-2); font-size: var(--text-xs); }
 .chip.hold { background: var(--info-bg); color: var(--hold); }
 .chip.status-en_route { background: var(--warn-bg); color: var(--warn-ink); }
 .chip.status-on_site { background: var(--ok-bg); color: var(--ok-ink); }
 .chip.status-completed { background: var(--ok-bg); color: var(--ok-ink); }
 
 /* Drawer */
-.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(440px, 100vw); background: var(--panel); box-shadow: -8px 0 24px rgb(var(--shadow-rgb) / .12); z-index: 1000; display: grid; grid-template-rows: auto 1fr; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(440px, 100vw); background: var(--panel); box-shadow: var(--shadow-2); z-index: 1000; display: grid; grid-template-rows: auto 1fr; }
 .drawer header { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--line); }
 #drawer-body { overflow: auto; padding: 14px 16px; display: grid; gap: 16px; align-content: start; }
 .kv { display: grid; grid-template-columns: 120px 1fr; gap: 4px 10px; margin: 0; }
@@ -141,19 +82,19 @@ label.inline { display: flex; align-items: center; gap: 6px; }
 .section h3 { margin: 0 0 6px; }
 .transition { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; display: grid; gap: 4px; }
 .transition.allowed { border-color: var(--ok-line); background: var(--ok-bg); }
-.transition .why { color: var(--muted); font-size: 12px; margin: 0; padding-left: 16px; }
+.transition .why { color: var(--muted); font-size: var(--text-sm); margin: 0; padding-left: 16px; }
 .list { margin: 0; padding-left: 18px; }
 
 /* Dialogs: three widths (small for a question, medium for a form, .wide for a table or a long form), the form fields
    12px apart, and the buttons on the right with Cancel to the left of the main one. */
-dialog { border: none; border-radius: 12px; box-shadow: 0 20px 40px rgb(var(--shadow-rgb) / .25); padding: 20px; width: min(var(--dialog-md), calc(100vw - 24px)); max-height: calc(100vh - 32px); overflow: auto; background: var(--panel); color: var(--ink); }
+dialog { border: none; border-radius: 12px; box-shadow: var(--shadow-3); padding: 20px; width: min(var(--dialog-md), calc(100vw - 24px)); max-height: calc(100vh - 32px); overflow: auto; background: var(--panel); color: var(--ink); }
 dialog.sm { width: min(var(--dialog-sm), calc(100vw - 24px)); }
 dialog.wide { width: min(var(--dialog-lg), calc(100vw - 24px)); }
 dialog::backdrop { background: rgb(var(--shadow-rgb) / .35); }
 dialog form { display: grid; gap: var(--stack); }
 dialog label > input:not([type=checkbox]):not([type=radio]), dialog label > select, dialog label > textarea, dialog .form-row input, dialog .form-row select { width: 100%; min-width: 0; }
 dialog fieldset { border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 10px 10px; margin: 0; min-width: 0; }
-dialog legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
+dialog legend { font-size: var(--text-sm); color: var(--muted); padding: 0 4px; }
 menu { display: flex; justify-content: flex-end; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0; padding: 0; }
 dialog menu { margin-top: 16px; }
 dialog form > menu { margin-top: 4px; }
@@ -166,7 +107,7 @@ dialog form > menu { margin-top: 4px; }
 
 /* Links between the web clients */
 .apps { display: flex; gap: 2px; min-width: 0; }
-.apps a { color: var(--muted); text-decoration: none; padding: 4px 8px; border-radius: 6px; font-size: 13px; }
+.apps a { color: var(--muted); text-decoration: none; padding: 4px 8px; border-radius: var(--radius-sm); font-size: var(--text-md); }
 .apps a:hover { background: var(--subtle); color: var(--ink); }
 .apps a[aria-current="page"] { color: var(--accent); background: var(--info-bg); font-weight: 600; }
 
@@ -175,7 +116,7 @@ dialog form > menu { margin-top: 4px; }
 .form-fields .field { display: grid; gap: 4px; }
 .rows-field { display: grid; gap: 6px; overflow-x: auto; }
 .rows-field table { border-collapse: collapse; width: 100%; }
-.rows-field th { font-size: 12px; color: var(--muted); text-align: left; font-weight: 600; padding: 2px 4px; }
+.rows-field th { font-size: var(--text-sm); color: var(--muted); text-align: left; font-weight: 600; padding: 2px 4px; }
 .rows-field td { padding: 2px 4px; }
 .rows-field td input, .rows-field td select { width: 100%; min-width: 70px; }
 .job-description { white-space: pre-wrap; margin: 8px 0 0; }
@@ -200,16 +141,24 @@ a { color: var(--accent); }
   .topbar > :not(.brand):not(.spacer):not(.page-title):not(.apps):not(#whoami):not(#crews) { order: 3; }
   .topbar #crews { order: 5; }
   .topbar .page-title, .topbar .brand + .page-title { order: 5; min-width: 0; padding-left: 0; border-left: none; }
-  .topbar #whoami { order: 6; flex: 1 1 0; min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+  .topbar #whoami { order: 6; flex: 1 1 0; min-width: 0; font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
   .topbar .apps { order: 7; flex: 1 1 100%; overflow-x: auto; scrollbar-width: none; margin: 0 -4px; padding: 0 4px; }
   .topbar .apps::-webkit-scrollbar { display: none; }
   .topbar .apps a { white-space: nowrap; }
   /* Thumb-sized buttons (44px) and the name without the role, so the first line never crowds. */
-  .topbar .theme-toggle, .topbar #logout { min-width: 44px; min-height: 44px; }
+  .topbar .theme-toggle, .topbar #logout { min-width: var(--tap-min); min-height: var(--tap-min); }
   .topbar #whoami .who-role { display: none; }
   /* Toasts at the top, where they don't cover the main buttons lower on the screen. */
   .toasts { top: calc(env(safe-area-inset-top, 0px) + 8px); bottom: auto; }
   .toast { padding: 12px 16px; }
 }
 
-@media (max-width: 600px) { :root { --page-pad: 12px; } }
+
+/* Reduced motion: no transitions, animations or smooth scrolling anywhere. Keep new motion at --motion-short. */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto !important; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important; animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important; transition-delay: 0s !important; scroll-behavior: auto !important;
+  }
+}

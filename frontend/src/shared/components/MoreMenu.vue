@@ -78,7 +78,7 @@ onBeforeUnmount(() => close(false));
 .more-toggle { min-height: 36px; }
 .more-list {
   position: fixed; z-index: 900; max-height: 70vh; overflow-y: auto; min-width: 220px; display: grid; padding: 8px 0;
-  background: var(--panel-raised); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 24px rgb(var(--shadow-rgb) / .16);
+  background: var(--panel-raised); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-2);
 }
 .more-list > [role="menuitem"] {
   display: block; width: 100%; text-align: left; border: 0; border-radius: 0; background: transparent; padding: 10px 16px; min-height: 40px;

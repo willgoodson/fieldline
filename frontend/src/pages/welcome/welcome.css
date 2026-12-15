@@ -1,5 +1,5 @@
 .welcome .login-card { width: min(460px, 100%); }
-.welcome h1 { margin: 0; font-size: 20px; }
+.welcome h1 { margin: 0; font-size: var(--text-2xl); }
 .welcome .welcome-form { display: grid; gap: 12px; }
 .welcome label:not(.inline) { display: grid; gap: 4px; }
 /* Sections are headed by their legend, not boxed: the card is already the box. */
@@ -8,7 +8,7 @@
 .welcome legend { padding: 0 0 8px; font-size: 14px; font-weight: 600; color: var(--ink); }
 .welcome .hint { font-size: 12px; margin: 0; }
 .welcome label.starter { align-items: flex-start; font-size: 14px; color: var(--ink); }
-.welcome label.starter .block { display: block; font-size: 13px; margin-top: 2px; }
+.welcome label.starter .block { display: block; font-size: var(--text-sm); margin-top: 2px; }
 .welcome .login-card { gap: 16px; }
 .welcome label.starter input { margin-top: 3px; }
 .welcome button[type=submit] { width: 100%; }

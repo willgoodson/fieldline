@@ -14,12 +14,12 @@ Fieldline has three kinds of users, and every screen is for one of them first:
 Before designing, name the user and the one job of the view. If you can't, the view is doing too much.
 
 Deeper material:
-- `references/tokens.md`: every token, the shared classes and components, measured contrast, and the token gaps. Read it before you write CSS.
+- `references/tokens.md`: every token, the shared classes and components, measured contrast, and the remaining gaps. Read it before you write CSS.
 - `references/research.md`: the Airbnb, Material 3, web.dev, NN/G and WCAG findings behind these rules, with sources. Read it when a rule here doesn't settle a case.
 
 ## Core principles
 
-1. **Unified** (Airbnb): extend `frontend/src/shared` and the tokens in `shared/styles/base.css`; do not make page-local look-alikes. A fix in a shared component reaches every page.
+1. **Unified** (Airbnb): extend `frontend/src/shared` and the tokens in `shared/styles/tokens.css`; do not make page-local look-alikes. A fix in a shared component reaches every page.
 2. **One job per view, one primary action** (M3 buttons): at most one `button.primary` visible per view or dialog. Other actions are plain `button`, small, or tucked away.
 3. **Minimalist** (Nielsen #8): every extra element competes with the ones that matter. Remove before you add. Spacing and headings group content better than boxes, borders and colour.
 4. **Recognition over recall** (Nielsen #6): show the current state, such as the stage, holds, what is missing and the next step, so nobody has to remember it.
@@ -42,19 +42,21 @@ Deeper material:
 
 **Layout.** Document pages use `.page` (max `--page-max`, gutter `--page-pad`) with `.page-head` for the title and its actions, and `.toolbar` for search and filters. Full-window tools (board, field app, workflow editor) fill the window instead. M3 breakpoints: compact <600, medium 600–839, expanded ≥840. The repo's working breakpoints are 600 (gutter), 760 (top bar wraps; tables become cards) and 900 (field app and board go to one column; touch sizes turn on). Reuse these; do not add new ones. Use one pane below 900px and at most two panes above it.
 
-**Spacing.** Lay out with `gap` on the parent, not margins on the children. Use `--stack` (12px) between fields and stacked cards, `--card-pad` inside boxes, and `--page-pad` between regions. There is no spacing scale yet. Until there is, use only 4, 8, 12, 16, 24 and 32px (M3's 4dp step), and reach for 6px or 10px only to match a neighbour you aren't changing. The recommended scale is in `references/tokens.md` §8.
+**Spacing.** Lay out with `gap` on the parent, not margins on the children. Use `--stack` (12px) between fields and stacked cards, `--card-pad` inside boxes, and `--page-pad` between regions. Everything else comes from the scale `--space-1` … `--space-7` (4, 8, 12, 16, 24, 32, 48px; M3's 4dp step). Reach for a 6px or 10px literal only to match a neighbour you aren't changing.
 
-**Type.** Base 14px/1.4 system-ui. Headings: h1 18px, h2 16px, h3 14px, weight 600. There is no type scale token yet, so stick to this set: 11px (chips only), 12px (labels, meta), 14px (body), 16px (section titles, phone inputs and buttons), 18px, 22px (job title on phone), and 28px only for rare display numbers. Never go below 11px, and on a phone keep body text at 14px or more and inputs at 16px (below 16px, iOS zooms in). Use `font-variant-numeric: tabular-nums` for numbers in columns.
+**Type.** Base `--text-md` (14px)/1.4 system-ui. Headings: h1 `--text-xl`, h2 `--text-lg`, h3 `--text-md`, weight 600. Use only the scale: `--text-xs` 11px (chips, badges), `--text-sm` 12px (labels, meta), `--text-md` 14px (body, tables, links), `--text-lg` 16px (section titles, phone inputs and buttons), `--text-xl` 18px (page title), `--text-2xl` 22px (job title), `--text-3xl` 28px (rare display numbers). Never go below 11px, and on a phone keep body text at 14px or more and inputs at 16px (below 16px, iOS zooms in). Monospace is `--mono`. Use `font-variant-numeric: tabular-nums` for numbers in columns.
 
 **Colour.** Use tokens only; no hex values in page CSS. Use them by role:
-- Surfaces step up from `--bg` to `--panel` to `--panel-raised`, with `--subtle` for hover and quiet fills. Show elevation with these tones first and add `--shadow` only to things that float (M3: shadows only when needed).
-- Text: `--ink`, then `--ink-2`, then `--muted`. **`--muted-2` is not for text** (2.8:1 in light).
+- Surfaces step up from `--bg` to `--panel` to `--panel-raised`, with `--subtle` for hover and quiet fills and `--accent-soft` for a highlighted row. Show elevation with these tones first and add a shadow only to things that float (M3: shadows only when needed): `--shadow` for a raised card, `--shadow-2` for a drawer or popover, `--shadow-3` for a dialog.
+- Shape: `--radius` (8px) for cards and tables, `--radius-sm` (6px) for buttons and inputs.
+- Text: `--ink`, then `--ink-2`, then `--muted`. **`--muted-2` is decoration only** (icons, dividers, pins; 2.8:1 in light), never text.
+- Borders: `--line` for cards and dividers; `--field-line` for inputs, selects, textareas and any custom checkbox (3:1, WCAG 1.4.11).
 - `--accent` is for the one primary action, links, selection and focus. It is not decoration.
 - Status comes as triples: `--danger-ink` on `--danger-bg` with `--danger-line`, and the same for `warn`, `ok` and `info`. For red text use `--danger-ink`; `--emergency` is a fill and stripe colour.
 - Priority (`--emergency`, `--high`, `--normal`, `--low`) is the 4px left stripe plus a text label, never colour alone.
 - Every change must look right in **both themes**. Dark mode is set with `:root[data-theme="dark"]`. Never style with `prefers-color-scheme` directly, because the user can override it.
 
-If a token you need doesn't exist, use the nearest existing one and note the gap in your summary. Don't create a page-local `--var`. A real gap belongs in `base.css` with both a light and a dark value.
+If a token you need doesn't exist, use the nearest existing one and note the gap in your summary. Don't create a page-local `--var`. A real gap belongs in `tokens.css` with both a light and a dark value.
 
 ## Which container to use
 
@@ -96,7 +98,7 @@ Every view that loads data has all four states. Design them, don't leave them to
 
 ## Mobile and field rules (portal, and any phone view)
 
-- **Touch targets of 48px** on the field app (`.big`, `.card-actions .btn`); 44px is the floor for anything tappable, with at least 8px between targets. WCAG 2.5.8's 24px minimum is a legal floor, not a goal.
+- **Touch targets of `--tap` (48px)** on the field app (`.big`, `.card-actions .btn`); `--tap-min` (44px) is the floor for anything tappable, with at least 8px between targets. WCAG 2.5.8's 24px minimum is a legal floor, not a goal.
 - **One big next action.** The Now card pattern: the primary step is full width, at least 56px, and in the thumb zone. Secondary actions are smaller and further from it, and destructive actions are never next to the primary.
 - **Sunlight:** body text in `--ink`/`--ink-2`, never `--muted-2`. Aim for 7:1 on key text. Don't rely on subtle tints to show state; add a word, a border or a check.
 - **Gloves:** no small or precise targets, no hover-only controls, no long-press-only or swipe-only actions, and no drag-only actions (WCAG 2.5.7; the board's drag-to-book also has a Book button). Checkboxes are at least 28px inside a 52px or taller row (`.check-item`).
@@ -108,12 +110,12 @@ Every view that loads data has all four states. Design them, don't leave them to
 ## Accessibility minimums (WCAG 2.2 AA)
 
 - Contrast: text 4.5:1 (large text 3:1). Control boundaries, focus rings and meaningful icons 3:1. Check both themes with `scripts/contrast.mjs`.
-- Use semantic elements: `button` for actions and `a` for navigation. `TabBar` already gives the `role="tab"`/`aria-selected` wiring. Every dialog has a title (`AppDialog` adds `aria-labelledby`). Headings follow the order h1 (TopBar), h2, h3.
+- Use semantic elements: `button` for actions and `a` for navigation. `TabBar` already gives the `role="tab"`/`aria-selected` wiring and arrow/Home/End keys with a roving tabindex; hand-rolled tabs must do the same. Every dialog has a title (`AppDialog` adds `aria-labelledby`). Headings follow the order h1 (TopBar), h2, h3.
 - Every control has a visible label or an `aria-label`. Group fields with `fieldset`/`legend`. Tie errors to their field with `aria-describedby`.
 - Focus is always visible (base.css gives the 2px `--accent` outline; never remove it without a replacement). The keyboard order follows the visual order. Dialogs trap focus and return it (native `<dialog>` does this).
 - Don't use colour alone for status, priority or errors.
 - Text resize to 200% and reflow at 320px work without loss.
-- Add `@media (prefers-reduced-motion: reduce)` to any new animation, and keep motion short (≤200ms) and functional.
+- Motion: keep it short (`--motion-short`, 150ms) and functional. base.css already switches off all CSS transitions, animations and smooth scrolling under `prefers-reduced-motion: reduce`; script smooth scrolling must check `matchMedia('(prefers-reduced-motion: reduce)')` itself.
 
 ## Pre-merge review checklist
 
@@ -121,7 +123,7 @@ Every view that loads data has all four states. Design them, don't leave them to
 - [ ] There is at most one `button.primary` per view or dialog, and labels are verb + object.
 - [ ] Rare options are behind a labelled disclosure, there are at most two levels, and there are no duplicate actions or empty headings.
 - [ ] I used existing components and classes (`shared/components`, base.css, shared.css). I added no new hex values, page-local tokens or breakpoints.
-- [ ] Spacing is on the 4/8/12/16/24/32 steps and type sizes are from the allowed set.
+- [ ] Spacing uses `--space-*` (or `--stack`, `--page-pad`, `--card-pad`) and type sizes use `--text-*`.
 - [ ] The container (dialog, drawer, tabs, inline expand or page) matches the table above, and no modals are stacked.
 - [ ] Empty, loading, error and success states exist and read well. Offline behaviour is honest on field views.
 - [ ] Forms: visible labels, correct input types and `inputmode`, inline errors that don't shift the layout, input kept when an error occurs, busy state on submit.

@@ -225,7 +225,7 @@ export async function uploadFile(job: JobRef, original: File, kind: string, tag:
 
 /** Opens the camera (or file picker) straight away from a tap, then uploads. Resolves when done or cancelled. */
 export function pickAndUpload(job: JobRef, kind: string, tag: string, camera: boolean): Promise<void> {
-  const input = Object.assign(document.createElement('input'), { type: 'file', className: 'sr-only', accept: camera ? 'image/*' : IMAGE_OR_DOC, multiple: !camera });
+  const input = Object.assign(document.createElement('input'), { type: 'file', className: 'visually-hidden', accept: camera ? 'image/*' : IMAGE_OR_DOC, multiple: !camera });
   input.setAttribute('aria-label', 'Choose a file');
   if (camera) input.setAttribute('capture', 'environment');
   document.body.append(input);

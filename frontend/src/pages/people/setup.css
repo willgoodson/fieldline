@@ -18,15 +18,15 @@
 .crew-card p { margin: 0 0 0 -8px; }
 .setup-dialog .checks { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .setup-dialog .checks label { display: flex; flex-direction: row; align-items: center; gap: 6px; font-weight: 400; }
-.setup-dialog details summary { cursor: pointer; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
-.setup-dialog code { font-size: 13px; word-break: break-all; user-select: all; }
+.setup-dialog details summary { cursor: pointer; font-size: var(--text-md); color: var(--muted); margin-bottom: 6px; }
+.setup-dialog code { font-size: var(--text-md); word-break: break-all; user-select: all; }
 .setup-dialog p { margin: 0; }
 .setup-dialog table.grid { margin-bottom: 12px; }
-.signin-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 28px; letter-spacing: 0.15em; text-align: center; margin: 8px 0; user-select: all; }
+.signin-code { font-family: var(--mono); font-size: var(--text-3xl); letter-spacing: 0.15em; text-align: center; margin: 8px 0; user-select: all; }
 
 /* People table: Edit plus a More menu per row; on a phone each person is a card. */
 .people-table .row-actions { white-space: nowrap; }
-.people-table .row-actions button { min-height: 32px; padding: 4px 12px; font-size: 13px; margin-left: 4px; }
+.people-table .row-actions button { min-height: 32px; padding: 4px 12px; font-size: var(--text-md); margin-left: 4px; }
 @media (max-width: 760px) {
   table.grid.people-table { min-width: 0; }
   table.grid.people-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -38,5 +38,5 @@
   table.grid.people-table td:not(.who, .row-actions) { grid-column: 1; color: var(--ink-2); }
   table.grid.people-table td.role, table.grid.people-table td.org { display: inline; }
   table.grid.people-table td:empty { display: none; }
-  table.grid.people-table .row-actions button { min-height: 44px; }
+  table.grid.people-table .row-actions button { min-height: var(--tap-min); }
 }

@@ -1,9 +1,23 @@
-/* Swagger UI draws its own light theme; keep the page behind it plain. The bar on top is the same name and mark as every page. */
-html, body { margin: 0; background: #fafafa; color-scheme: light; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1d2330; }
-.docs-bar { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: #f5f6f8; border-bottom: 1px solid #d5dae1; }
-.docs-bar h1 { margin: 0; font-size: 16px; font-weight: 600; padding-left: 12px; border-left: 1px solid #d5dae1; line-height: 24px; }
-.brand { display: inline-flex; align-items: center; gap: 8px; color: #1d2330; text-decoration: none; font-weight: 700; font-size: 17px; letter-spacing: -0.01em; }
-.brand:hover { color: #1f62d6; }
-.brand-pin { fill: #1f62d6; }
-.brand-dot { fill: #f5f6f8; }
-.brand-line { fill: none; stroke: #8a94a4; stroke-width: 1.8; stroke-linecap: round; }
+/* The API browser. It cannot take base.css (its element rules would restyle Swagger UI), so it imports only the tokens.
+   The bar on top is the same name and mark as every page. Swagger UI draws its own light theme; in dark the overrides
+   below move its surfaces, text and borders onto the tokens so it follows the theme switch. */
+@import '../../shared/styles/tokens.css';
+
+html, body { margin: 0; background: var(--bg); font: var(--text-md)/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); }
+.docs-bar { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.docs-bar h1 { margin: 0; font-size: var(--text-lg); font-weight: 600; padding-left: 12px; border-left: 1px solid var(--line); line-height: 24px; }
+.brand { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); text-decoration: none; font-weight: 700; font-size: var(--text-xl); letter-spacing: -0.01em; border-radius: var(--radius-sm); }
+.brand:hover { color: var(--accent); }
+.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.brand-pin { fill: var(--accent); }
+.brand-dot { fill: var(--panel); }
+.brand-line { fill: none; stroke: var(--muted-2); stroke-width: 1.8; stroke-linecap: round; }
+
+/* Swagger UI has its own dark theme under html.dark-mode; main.ts turns it on and off with data-theme. These rules put
+   its page, strips and fields on the tokens so it matches the rest of the app in both themes. */
+html.dark-mode, html.dark-mode .swagger-ui { background: var(--bg); color: var(--ink); }
+.swagger-ui .scheme-container, html.dark-mode .swagger-ui .scheme-container { background: var(--panel); box-shadow: none; border-bottom: 1px solid var(--line); }
+.swagger-ui .filter-container .operation-filter-input, html.dark-mode .swagger-ui .filter-container .operation-filter-input,
+html.dark-mode .swagger-ui input[type=text], html.dark-mode .swagger-ui input[type=search], html.dark-mode .swagger-ui textarea,
+html.dark-mode .swagger-ui select { background-color: var(--panel-raised); color: var(--ink); border: 1px solid var(--field-line); }
+html.dark-mode .swagger-ui .opblock-tag { border-bottom-color: var(--line); }

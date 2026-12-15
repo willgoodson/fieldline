@@ -26,7 +26,7 @@ function submit() {
         <label>Password <input v-model="password" name="password" type="password" autocomplete="current-password" required></label>
         <p id="login-error" class="error" role="alert">{{ error }}</p>
         <button type="submit" class="primary">Sign in</button>
-        <p class="muted signin-code-link"><a :href="`/signin/?next=${encodeURIComponent(next)}`">Have a sign-in code, or a client ID?</a></p>
+        <p class="muted signin-code-link"><a :href="`/signin/?use=code&next=${encodeURIComponent(next)}`">Have a sign-in code, or a client ID?</a></p>
       </form>
     </section>
   </div>

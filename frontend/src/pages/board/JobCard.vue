@@ -4,6 +4,7 @@
 // needs attention (overdue, due soon, on hold, crew on the way).
 import { computed } from 'vue';
 import { cap, fmtDateTime, humanize } from '@/shared/format';
+import { typeLabel } from './labels';
 import { fmtTime, slaInfo, type CardJob, type ScheduleItem } from './util';
 
 const props = defineProps<{ job: CardJob; assignment?: ScheduleItem; selected: boolean }>();
@@ -22,7 +23,7 @@ const holdText = computed(() => {
 const shortNumber = computed(() => `#${props.job.number.split('-').at(-1)}`);
 const tip = computed(() => [
   `${props.job.number} · ${props.job.title}`,
-  `${cap(humanize(stageName.value))}${props.job.jobType ? ` · ${cap(humanize(props.job.jobType))}` : ''} · ${cap(props.job.priority)} priority`,
+  `${cap(humanize(stageName.value))}${props.job.jobType ? ` · ${typeLabel(props.job.jobType)}` : ''} · ${cap(props.job.priority)} priority`,
   sla.value ? `SLA due ${fmtDateTime(sla.value.due)} (${sla.value.text})` : '',
 ].filter(Boolean).join('\n'));
 
@@ -48,7 +49,7 @@ function dragEnd(e: DragEvent) {
     <div class="sub">
       <template v-if="job.priority === 'emergency' || job.priority === 'high'"><span class="prio-label">{{ cap(job.priority) }}</span><span class="sep"> · </span></template>
       <span class="num">{{ shortNumber }}</span>
-      <span v-if="!assignment && job.jobType" class="type"> · {{ cap(humanize(job.jobType)) }}</span>
+      <span v-if="!assignment && job.jobType" class="type"> · {{ typeLabel(job.jobType) }}</span>
     </div>
     <div v-if="slaFlag || holdText || (assignment && assignment.status !== 'scheduled')" class="flags">
       <span v-if="slaFlag" class="chip sla" :class="slaFlag.cls">{{ slaFlag.text }}</span>

@@ -2,6 +2,7 @@
 // The crew schedule: one row per crew, one column per day. Cards drop between cells to move a booking.
 import { computed, ref } from 'vue';
 import { cap, humanize } from '@/shared/format';
+import { deptLabel } from './labels';
 import { addDays, sameDay, ymd, type CrewRow, type ScheduleItem } from './util';
 import JobCard from './JobCard.vue';
 
@@ -56,7 +57,7 @@ const dayName = (d: Date) => d.toLocaleDateString([], { weekday: 'short' });
       <div class="crew">
         <span class="crew-name">{{ crew.name }}</span>
         <small>
-          {{ crew.department ? cap(humanize(crew.department)) : 'Any department' }}
+          {{ crew.department ? deptLabel(crew.department) : 'Any department' }}
           <template v-if="crew.orgId !== utilityOrgId"> · <span class="badge">Contractor</span></template>
         </small>
         <small>{{ crew.members.length }} {{ crew.members.length === 1 ? 'person' : 'people' }} · {{ weekCount(crew.id) || 'no' }} booking{{ weekCount(crew.id) === 1 ? '' : 's' }}</small>

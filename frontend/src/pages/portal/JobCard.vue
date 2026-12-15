@@ -57,9 +57,10 @@ const meta = computed(() => [props.job.number, props.showStage ? stageName(full.
         </span>
       </span>
     </button>
+    <!-- On a wide screen the open job sits beside the list with its own Next step button, so this one steps back then. -->
     <div v-if="hero" class="card-actions">
-      <button v-if="booking && flow" type="button" class="primary big" @click="setBookingStatus(booking, flow.to, job.id)">{{ flow.label }}</button>
-      <button v-else type="button" class="primary big" @click="openJob(job.id)">Open job</button>
+      <button v-if="booking && flow" type="button" class="big" :class="{ primary: !state.selectedJobId }" @click="setBookingStatus(booking, flow.to, job.id)">{{ flow.label }}</button>
+      <button v-else type="button" class="big" :class="{ primary: !state.selectedJobId }" @click="openJob(job.id)">Open job</button>
       <a v-if="href" id="next-stop" class="btn big" :href="href" target="_blank" rel="noopener">Directions</a>
     </div>
   </li>

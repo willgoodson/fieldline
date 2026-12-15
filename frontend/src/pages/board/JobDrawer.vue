@@ -8,6 +8,7 @@ import NotesThread from '@/shared/components/NotesThread.vue';
 import { confirmDialog, askFields } from '@/shared/dialogs';
 import { fieldsFromSchema, type JsonSchema } from '@/shared/fields';
 import { addressText, cap, fmtDateTime, fmtWindow, humanize } from '@/shared/format';
+import { deptLabel, typeLabel } from './labels';
 import { describeError } from '@/shared/problem';
 import { toast } from '@/shared/toast';
 import DrawerHistory from './DrawerHistory.vue';
@@ -191,8 +192,8 @@ async function editDetails() {
           <section class="section">
             <h3>About</h3>
             <dl class="kv">
-              <dt>Type</dt><dd>{{ cap(humanize(job.jobType)) }}</dd>
-              <dt>Stage</dt><dd>{{ job.stage.name }}{{ job.stage.department ? ` · ${cap(humanize(job.stage.department))}` : '' }}</dd>
+              <dt>Type</dt><dd>{{ typeLabel(job.jobType) }}</dd>
+              <dt>Stage</dt><dd>{{ job.stage.name }}{{ job.stage.department ? ` · ${deptLabel(job.stage.department)}` : '' }}</dd>
               <dt>SLA due</dt><dd>{{ job.stage.slaDueAt && sla ? fmtDateTime(job.stage.slaDueAt) : 'No SLA at this stage' }}</dd>
               <dt>Address</dt><dd>{{ addressText(job.address) || '—' }}</dd>
               <template v-if="job.externalRefs.length"><dt>External</dt><dd>{{ job.externalRefs.map((r) => `${r.system}:${r.externalId}`).join(', ') }}</dd></template>
@@ -213,7 +214,7 @@ async function editDetails() {
               <li v-for="t in job.tasks" :key="t.id" class="row">
                 <div>
                   <span :class="{ done: t.status === 'done' }">{{ t.title }}</span>
-                  <div class="muted small">{{ cap(humanize(t.status)) }} · {{ cap(humanize(t.department)) }}</div>
+                  <div class="muted small">{{ cap(humanize(t.status)) }} · {{ deptLabel(t.department) }}</div>
                 </div>
                 <span class="row-actions"><button v-for="[status, label] in NEXT_TASK[t.status] ?? []" :key="status" class="small" type="button" @click="setTaskStatus(t, status)">{{ label }}</button></span>
               </li>

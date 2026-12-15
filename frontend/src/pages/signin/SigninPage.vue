@@ -24,8 +24,10 @@ async function goOn() {
 const fromLink = new URLSearchParams(location.hash.slice(1)).get('code');
 if (fromLink) history.replaceState(null, '', location.pathname + location.search);
 
-// One way of signing in on screen at a time: a password (most people) or a one-time code (a link from an admin opens this).
-const mode = ref<'password' | 'code'>(fromLink ? 'code' : 'password');
+// One way of signing in on screen at a time: a password (most people) or a one-time code (a link from an admin, or the
+// "Have a sign-in code?" link on other pages, ?use=code, opens this).
+const wantsCode = new URLSearchParams(location.search).get('use') === 'code';
+const mode = ref<'password' | 'code'>(fromLink || wantsCode ? 'code' : 'password');
 const showPassword = ref(false);
 async function pick(m: 'password' | 'code') {
   mode.value = m;

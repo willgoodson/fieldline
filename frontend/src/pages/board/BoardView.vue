@@ -11,6 +11,7 @@ import BoardMap from './BoardMap.vue';
 import BookDialog from './BookDialog.vue';
 import JobCard from './JobCard.vue';
 import JobDrawer from './JobDrawer.vue';
+import { loadLabels } from './labels';
 import NewJobDialog from './NewJobDialog.vue';
 import { confirmOrgMove } from './orgMove';
 import ReviewDialog from './ReviewDialog.vue';
@@ -281,6 +282,7 @@ async function watchChanges() {
 }
 
 onMounted(async () => {
+  void loadLabels();
   document.addEventListener('keydown', onKey);
   void refreshReviewCount();
   try {

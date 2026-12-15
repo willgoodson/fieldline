@@ -122,6 +122,7 @@ func nilIfEmpty(s *string) *string {
 func Register(rt *httpx.Router, a *app.App) {
 	pool := a.Pool
 	const manage = "webhooks:manage"
+	registerOutbound(rt, a)
 
 	// Event filtering by org is not applied to webhooks, so contractors use the scoped change feed instead.
 	notContractor := func(r *http.Request) error {
@@ -169,6 +170,9 @@ func Register(rt *httpx.Router, a *app.App) {
 			return err
 		}
 		if err := CheckTransform(in.Transform); err != nil {
+			return err
+		}
+		if err := CheckTransformConfig(in.Transform, in.TransformConfig); err != nil {
 			return err
 		}
 		secret := NewSecret()
@@ -230,7 +234,8 @@ func Register(rt *httpx.Router, a *app.App) {
 			return err
 		}
 		id := r.PathValue("id")
-		if _, err := owned(r.Context(), httpx.PrincipalOf(r), id); err != nil {
+		cur, err := owned(r.Context(), httpx.PrincipalOf(r), id)
+		if err != nil {
 			return err
 		}
 		var in struct {
@@ -254,6 +259,16 @@ func Register(rt *httpx.Router, a *app.App) {
 			return err
 		}
 		_, hasTransform := body["transform"]
+		effective, effectiveCfg := cur.Transform, cur.TransformConfig
+		if hasTransform {
+			effective = in.Transform
+		}
+		if in.TransformConfig != nil {
+			effectiveCfg = in.TransformConfig
+		}
+		if err := CheckTransformConfig(effective, effectiveCfg); err != nil {
+			return err
+		}
 		var cfg any
 		if in.TransformConfig != nil {
 			cfg = string(in.TransformConfig)
@@ -380,12 +395,37 @@ func Register(rt *httpx.Router, a *app.App) {
 		if err != nil {
 			return err
 		}
-		body, err := CloudEventJSON(ev)
-		if err != nil {
-			return err
+		// A template renders the test event, so a chat room shows the real message; built-in transforms skip
+		// webhook.test, so their receivers get the CloudEvent.
+		var rendered *transforms.Rendered
+		if s.Transform != nil && *s.Transform == transforms.TemplateKey {
+			cfg := map[string]any{}
+			_ = json.Unmarshal(s.TransformConfig, &cfg)
+			if cfg == nil {
+				cfg = map[string]any{}
+			}
+			if rendered, err = transforms.Render(r.Context(), pool, *s.Transform, ev, cfg); err != nil {
+				return httpx.BadRequest("invalid_template", err.Error())
+			}
 		}
+		var body string
+		var res PostResult
 		started := time.Now()
-		res := PostSigned(r.Context(), s.URL, s.Secret, ev.ID, body, "application/cloudevents+json", 10*time.Second)
+		if rendered != nil {
+			b, err := transforms.Marshal(rendered.Body)
+			if err != nil {
+				return err
+			}
+			body = string(b)
+			if res, err = SendRendered(r.Context(), s.URL, s.Secret, ev.ID, rendered, 10*time.Second); err != nil {
+				return err
+			}
+		} else {
+			if body, err = CloudEventJSON(ev); err != nil {
+				return err
+			}
+			res = PostSigned(r.Context(), s.URL, s.Secret, ev.ID, body, "application/cloudevents+json", 10*time.Second)
+		}
 		latency := int(time.Since(started).Seconds()*1000 + 0.5)
 		ok := res.Status != nil && *res.Status >= 200 && *res.Status < 300
 		deliveryID := ids.New("dlv")
@@ -416,7 +456,7 @@ func Register(rt *httpx.Router, a *app.App) {
 		}
 		// Fastify serializes optional properties after the required ones, so `error` comes last.
 		out := transforms.Obj{{K: "ok", V: ok}, {K: "status", V: res.Status}, {K: "latencyMs", V: latency},
-			{K: "eventId", V: ev.ID}, {K: "deliveryId", V: deliveryID}}
+			{K: "eventId", V: ev.ID}, {K: "deliveryId", V: deliveryID}, {K: "payload", V: body}}
 		if lastError != nil {
 			out = append(out, transforms.KV{K: "error", V: *lastError})
 		}

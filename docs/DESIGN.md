@@ -95,6 +95,7 @@ Rules:
 - Event writers take an advisory lock, so sequence order equals commit order. The change feed, `GET /events?after=`, never skips an event.
 - Webhooks are signed (Standard Webhooks), retried with backoff, and recorded with a redeliver option. Delivery is at least once and unordered. Receivers de-duplicate on `webhook-id`.
 - A transform builds a receiver's payload from the event at delivery time. Transforms only read.
+- `template.v1` is a transform made of data: a JSON body with `{{ expressions }}`, extra headers and, for email, a subject and text. Chat and automation presets (Slack, Teams, Google Chat, Discord, Zapier, Make, n8n, generic JSON) are rows in `internal/transforms/presets.json`, not code paths. `POST /webhooks/preview` renders one without sending it.
 
 **Inbound integrations**
 

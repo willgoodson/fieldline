@@ -95,6 +95,12 @@ func describeError(err error, timeout time.Duration) string {
 // PostSigned POSTs one signed body (Standard Webhooks headers). Used by the delivery worker and by test sends, so
 // a test is signed exactly like a real delivery. A network failure comes back as Error.
 func PostSigned(ctx context.Context, url, secret, webhookID, body, contentType string, timeout time.Duration) PostResult {
+	return PostSignedWith(ctx, url, secret, webhookID, body, contentType, nil, timeout)
+}
+
+// PostSignedWith is PostSigned with extra headers (a template's), set before the signature headers so they cannot
+// replace them.
+func PostSignedWith(ctx context.Context, url, secret, webhookID, body, contentType string, headers map[string]string, timeout time.Duration) PostResult {
 	ts := time.Now().Unix()
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -105,6 +111,9 @@ func PostSigned(ctx context.Context, url, secret, webhookID, body, contentType s
 	}
 	req.Header.Set("content-type", contentType)
 	req.Header.Set("user-agent", "fieldline-webhooks/1")
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
 	req.Header.Set("webhook-id", webhookID)
 	req.Header.Set("webhook-timestamp", strconv.FormatInt(ts, 10))
 	req.Header.Set("webhook-signature", Sign(secret, webhookID, ts, body))
@@ -302,40 +311,27 @@ func DeliverOnce(ctx context.Context, pool *db.Pool, opts WorkerOptions, log *sl
 func deliver(ctx context.Context, pool *db.Pool, opts WorkerOptions, log *slog.Logger, d claimed) error {
 	var status *int
 	var errMsg *string
-	var payload string
-	contentType := "application/cloudevents+json"
 	if d.transform != nil && *d.transform != "" {
-		contentType = "application/json"
-		t := transforms.Get(*d.transform)
-		var obj transforms.Obj
-		var err error
-		if t == nil {
-			err = fmt.Errorf("unknown transform '%s'", *d.transform)
-		} else {
-			obj, err = t.Apply(ctx, pool, d.event, d.config)
-		}
+		rendered, err := transforms.Render(ctx, pool, *d.transform, d.event, d.config)
 		if err != nil {
 			m := "transform failed: " + err.Error()
 			errMsg = &m
-		} else if obj == nil {
+		} else if rendered == nil {
 			_, err := pool.Exec(ctx, `UPDATE webhook_deliveries SET status = 'skipped', attempts = $2, last_error = NULL WHERE id = $1`, d.id, d.attempts+1)
 			return err
 		} else {
-			b, err := transforms.Marshal(obj)
+			res, err := SendRendered(ctx, d.url, d.secret, d.event.ID, rendered, opts.RequestTimeout)
 			if err != nil {
 				return err
 			}
-			payload = string(b)
+			status, errMsg = res.Status, res.Error
 		}
 	} else {
-		p, err := CloudEventJSON(d.event)
+		payload, err := CloudEventJSON(d.event)
 		if err != nil {
 			return err
 		}
-		payload = p
-	}
-	if errMsg == nil {
-		res := PostSigned(ctx, d.url, d.secret, d.event.ID, payload, contentType, opts.RequestTimeout)
+		res := PostSigned(ctx, d.url, d.secret, d.event.ID, payload, "application/cloudevents+json", opts.RequestTimeout)
 		status, errMsg = res.Status, res.Error
 	}
 	attempts := d.attempts + 1

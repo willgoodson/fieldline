@@ -55,6 +55,12 @@ func nullable(s string) *string {
 
 const columns = "seq, id, type, subject, job_id, actor, request_id, data, occurred_at"
 
+// Columns is the column list Scan reads.
+const Columns = columns
+
+// Scan reads one row of Columns.
+func Scan(row pgx.Row) (Row, error) { return scanRow(row) }
+
 func scanRow(row pgx.Row) (Row, error) {
 	var e Row
 	err := row.Scan(&e.Seq, &e.ID, &e.Type, &e.Subject, &e.JobID, &e.Actor, &e.RequestID, &e.Data, &e.OccurredAt)

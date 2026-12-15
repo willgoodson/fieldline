@@ -6,6 +6,7 @@ import { confirmDialog } from '@/shared/dialogs';
 import { fmtDateTime } from '@/shared/format';
 import { describeError } from '@/shared/problem';
 import { toast } from '@/shared/toast';
+import { pretty } from './config';
 import { sendTest } from './sendTest';
 import type { Sub, Transform } from './WebhooksTab.vue';
 
@@ -17,7 +18,7 @@ const emit = defineEmits<{ edit: []; changed: [] }>();
 const deliveries = ref<Delivery[]>([]);
 const dead = ref<Delivery[]>([]);
 const counts = ref<Record<string, number>>({});
-const result = ref<{ text: string; cls: string }>({ text: '', cls: '' });
+const result = ref<{ text: string; cls: string; payload?: string }>({ text: '', cls: '' });
 const testing = ref(false);
 const isTarget = !!props.sub.targetKey;
 
@@ -65,7 +66,7 @@ async function test() {
   result.value = { text: 'Sending a test event…', cls: '' };
   try {
     const r = await sendTest(props.sub.id);
-    result.value = { text: r.text, cls: r.ok ? 'ok' : 'bad' };
+    result.value = { text: r.text, cls: r.ok ? 'ok' : 'bad', payload: r.payload };
   } catch (err) {
     result.value = { text: describeError(err), cls: 'bad' };
   }
@@ -99,6 +100,7 @@ const transformName = () => (props.sub.transform ? (props.transforms.find((t) =>
       </template>
       <div class="small test-result" :class="result.cls">{{ result.text }}</div>
     </div>
+    <details v-if="result.payload" class="small"><summary>What was sent</summary><pre class="json">{{ pretty(result.payload) }}</pre></details>
     <div v-if="dead.length" class="dead">
       <div class="small muted">Dead deliveries: showing {{ dead.length }} of {{ counts.dead ?? 0 }}</div>
       <ul class="dead-list">

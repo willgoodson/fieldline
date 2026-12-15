@@ -1,0 +1,169 @@
+[
+  {
+    "key": "slack",
+    "name": "Slack",
+    "category": "chat",
+    "description": "A message in a Slack channel through an incoming webhook (Slack app > Incoming Webhooks > Add New Webhook).",
+    "urlHint": "https://hooks.slack.com/services/T000/B000/XXXX",
+    "urlPrefix": "https://hooks.slack.com/",
+    "eventTypes": ["job.stage_changed", "job.sla_breached", "hold.added"],
+    "transformConfig": {
+      "body": {
+        "text": "{{ summary }}",
+        "blocks": [
+          {
+            "type": "section",
+            "text": { "type": "mrkdwn", "text": "*{{ summary }}*{{ address | prefix: \"\n\" }}{{ link | prefix: \"\n<\" | suffix: \"|Open job>\" }}" }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "key": "teams",
+    "name": "Microsoft Teams",
+    "category": "chat",
+    "description": "An Adaptive Card in a Teams channel through a Workflows webhook (channel > Workflows > Post to a channel when a webhook request is received).",
+    "urlHint": "https://prod-00.westus.logic.azure.com/workflows/...",
+    "urlPrefix": "",
+    "eventTypes": ["job.stage_changed", "job.sla_breached", "hold.added"],
+    "transformConfig": {
+      "body": {
+        "type": "message",
+        "attachments": [
+          {
+            "contentType": "application/vnd.microsoft.card.adaptive",
+            "content": {
+              "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+              "type": "AdaptiveCard",
+              "version": "1.4",
+              "body": [
+                { "type": "TextBlock", "text": "{{ summary }}", "weight": "Bolder", "wrap": true },
+                { "type": "TextBlock", "text": "{{ address }}", "isSubtle": true, "wrap": true, "spacing": "None" },
+                { "type": "TextBlock", "text": "{{ link | prefix: \"[Open job](\" | suffix: \")\" }}", "wrap": true }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "key": "google-chat",
+    "name": "Google Chat",
+    "category": "chat",
+    "description": "A message in a Google Chat space through an incoming webhook (space > Apps & integrations > Webhooks).",
+    "urlHint": "https://chat.googleapis.com/v1/spaces/AAAA/messages?key=...&token=...",
+    "urlPrefix": "https://chat.googleapis.com/",
+    "eventTypes": ["job.stage_changed", "job.sla_breached", "hold.added"],
+    "transformConfig": {
+      "body": {
+        "text": "*{{ summary }}*{{ address | prefix: \"\n\" }}{{ link | prefix: \"\n<\" | suffix: \"|Open job>\" }}"
+      }
+    }
+  },
+  {
+    "key": "discord",
+    "name": "Discord",
+    "category": "chat",
+    "description": "A message in a Discord channel through a webhook (channel settings > Integrations > Webhooks).",
+    "urlHint": "https://discord.com/api/webhooks/0000/XXXX",
+    "urlPrefix": "https://discord.com/api/webhooks/",
+    "eventTypes": ["job.stage_changed", "job.sla_breached", "hold.added"],
+    "transformConfig": {
+      "body": {
+        "username": "Fieldline",
+        "content": "**{{ summary | truncate: 1800 }}**{{ address | prefix: \"\n\" }}{{ link | prefix: \"\n[Open job](\" | suffix: \")\" }}",
+        "allowed_mentions": { "parse": [] }
+      }
+    }
+  },
+  {
+    "key": "json",
+    "name": "Generic JSON",
+    "category": "automation",
+    "description": "A compact JSON object with the event, a one-line summary, the job and a link. A good start for your own receiver.",
+    "urlHint": "https://receiver.example.com/fieldline",
+    "urlPrefix": "",
+    "eventTypes": ["job.*"],
+    "transformConfig": {
+      "body": {
+        "id": "{{ event.id }}",
+        "type": "{{ event.type }}",
+        "time": "{{ event.time }}",
+        "summary": "{{ summary }}",
+        "link": "{{ link }}",
+        "job": "{{ job }}",
+        "data": "{{ data }}"
+      }
+    }
+  },
+  {
+    "key": "zapier",
+    "name": "Zapier",
+    "category": "automation",
+    "description": "Flat fields for a Zap that starts with Webhooks by Zapier > Catch Hook.",
+    "urlHint": "https://hooks.zapier.com/hooks/catch/000000/xxxxxx/",
+    "urlPrefix": "https://hooks.zapier.com/",
+    "eventTypes": ["job.*"],
+    "transformConfig": {
+      "body": {
+        "event_id": "{{ event.id }}",
+        "event_type": "{{ event.type }}",
+        "occurred_at": "{{ event.time }}",
+        "summary": "{{ summary }}",
+        "job_id": "{{ job.id }}",
+        "job_number": "{{ job.number }}",
+        "job_title": "{{ job.title }}",
+        "job_type": "{{ job.jobType }}",
+        "stage": "{{ job.stage.name }}",
+        "priority": "{{ job.priority }}",
+        "address": "{{ address }}",
+        "link": "{{ link }}"
+      }
+    }
+  },
+  {
+    "key": "make",
+    "name": "Make",
+    "category": "automation",
+    "description": "Flat fields for a Make scenario that starts with Webhooks > Custom webhook.",
+    "urlHint": "https://hook.eu1.make.com/xxxxxxxxxxxx",
+    "urlPrefix": "",
+    "eventTypes": ["job.*"],
+    "transformConfig": {
+      "body": {
+        "event_id": "{{ event.id }}",
+        "event_type": "{{ event.type }}",
+        "occurred_at": "{{ event.time }}",
+        "summary": "{{ summary }}",
+        "job_id": "{{ job.id }}",
+        "job_number": "{{ job.number }}",
+        "job_title": "{{ job.title }}",
+        "job_type": "{{ job.jobType }}",
+        "stage": "{{ job.stage.name }}",
+        "priority": "{{ job.priority }}",
+        "address": "{{ address }}",
+        "link": "{{ link }}"
+      }
+    }
+  },
+  {
+    "key": "n8n",
+    "name": "n8n",
+    "category": "automation",
+    "description": "For an n8n workflow that starts with a Webhook node (POST). The node can check the Standard Webhooks signature headers.",
+    "urlHint": "https://n8n.example.com/webhook/fieldline",
+    "urlPrefix": "",
+    "eventTypes": ["job.*"],
+    "transformConfig": {
+      "body": {
+        "event": "{{ event }}",
+        "summary": "{{ summary }}",
+        "link": "{{ link }}",
+        "job": "{{ job }}",
+        "data": "{{ data }}"
+      }
+    }
+  }
+]

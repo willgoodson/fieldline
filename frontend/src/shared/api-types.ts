@@ -3716,7 +3716,7 @@ export interface paths {
         put?: never;
         /**
          * Send a test event to the subscription now
-         * @description Sends one `webhook.test` CloudEvent, signed like every delivery, straight to the subscription's URL (paused or not; transforms are not applied) and answers with the receiver's HTTP status and the time it took. The attempt is kept in the delivery history; it is not retried.
+         * @description Sends one `webhook.test` event, signed like every delivery, straight to the subscription's URL (paused or not) and answers with the receiver's HTTP status and the time it took. A subscription using the `template.v1` transform gets the test event rendered through its template (so a chat room shows a real message); otherwise it gets the CloudEvent (built-in transforms are not applied). `payload` is the body that was sent. The attempt is kept in the delivery history; it is not retried.
          */
         post: {
             parameters: {
@@ -3743,6 +3743,8 @@ export interface paths {
                             error?: string;
                             eventId: string;
                             deliveryId: string;
+                            /** @description The body that was sent */
+                            payload?: string;
                         };
                     };
                 };
@@ -16700,6 +16702,225 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ready-made templates for chat rooms, automation tools and email
+         * @description Presets are data: a URL hint and a `template.v1` config. Start a webhook subscription or an action target from one, then edit the template freely. Needs webhooks:manage or admin:config.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                key: string;
+                                name: string;
+                                /**
+                                 * @description chat: a chat room incoming webhook; automation: a workflow tool; email: a mailto: target
+                                 * @enum {string}
+                                 */
+                                category: "chat" | "automation" | "email";
+                                description: string;
+                                /** @description An example URL, shown as the placeholder */
+                                urlHint: string;
+                                /** @description What the receiver's URLs start with when that is fixed ("" when not) */
+                                urlPrefix: string;
+                                /** @description Suggested event types for a webhook subscription */
+                                eventTypes: string[];
+                                /** @description Always template.v1 */
+                                transform: string;
+                                transformConfig: {
+                                    [key: string]: unknown;
+                                };
+                            }[];
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Render a payload without sending it
+         * @description Renders what a subscription or action target with these settings would send, for the newest stored event it would get (or, when there is none yet, a made-up `sample` event on the newest job). Nothing is sent or stored. A template error comes back in `error`; a transform that skips the event answers `skipped: true`. Needs webhooks:manage or admin:config.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description The receiver URL; a mailto: URL previews an email (subject and text) */
+                        url?: string;
+                        eventTypes?: string[];
+                        targetKey?: null | string;
+                        transform?: null | string;
+                        transformConfig?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            eventId: string;
+                            eventType: string;
+                            /** @description No matching event is stored yet, so a made-up one was used */
+                            sample: boolean;
+                            /** @description The transform skips this event: nothing would be sent */
+                            skipped: boolean;
+                            contentType: string;
+                            /** @description Extra headers from the template (the signature headers are added on sending) */
+                            headers: {
+                                [key: string]: string;
+                            };
+                            /** @description The body exactly as it would be sent */
+                            payload: string;
+                            subject: null | string;
+                            error: null | string;
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;

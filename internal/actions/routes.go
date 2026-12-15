@@ -88,6 +88,9 @@ func Register(rt *httpx.Router, a *app.App) {
 		if b.Transform != nil && *b.Transform != "" && transforms.Get(*b.Transform) == nil {
 			return httpx.BadRequest("unknown_transform", fmt.Sprintf("unknown transform '%s'; known: %s", *b.Transform, transforms.KnownList()))
 		}
+		if err := webhooks.CheckTransformConfig(b.Transform, b.TransformConfig); err != nil {
+			return err
+		}
 		key := r.PathValue("key")
 		ctx := r.Context()
 		var transform *string

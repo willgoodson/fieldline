@@ -14,3 +14,4 @@ bin/
 
 # Agent worktrees
 .claude/worktrees/
+/fieldline

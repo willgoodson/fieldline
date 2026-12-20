@@ -85,7 +85,6 @@ table.grid.targets td .url, .sub-card .url { word-break: break-all; }
 @media (max-width: 700px) { .copy-row { grid-template-columns: 1fr; } }
 
 /* Inline form errors (under the field, replacing the browser bubble) */
-.field-error { color: var(--danger-ink); font-size: var(--text-sm); }
 
 /* Tables on a phone. A wrap keeps a wide table scrolling inside itself (position: relative also keeps the
    visually-hidden header text inside the wrap, so it cannot widen the page). Below 760px a .stack-table becomes one
@@ -117,7 +116,6 @@ dialog.ops-dialog :where(form, fieldset, label, .form-row, pre, .copy-row) { min
 
 /* Inline field errors (novalidate forms): the error replaces the hint under the field, so nothing shifts. */
 .ops-form .field-hint { color: var(--muted); font-size: var(--text-sm); }
-.ops-form [aria-invalid="true"] { border-color: var(--danger-line); }
 .error-summary { background: var(--danger-bg); color: var(--danger-ink); border: 1px solid var(--danger-line); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); margin: 0; }
 .error-summary:empty { display: none; }
 

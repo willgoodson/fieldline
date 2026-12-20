@@ -281,7 +281,6 @@ button.quiet:hover:not(:disabled) { background: var(--subtle); }
 .booking-row button { white-space: nowrap; }
 
 /* Inline form errors (under the field, replacing the browser bubble) */
-.field-error { color: var(--danger-ink); font-size: var(--text-sm); }
 dialog .req { color: var(--danger-ink); }
 /* Dialogs fit the phone: the visible viewport (dvh, not vh, so browser bars don't clip them), a scrolling body and the actions kept in reach. */
 @media (max-width: 900px) {

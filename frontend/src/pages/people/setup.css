@@ -43,4 +43,3 @@
 /* The code is centred, so its Link label and address are too. */
 .setup-dialog .code-link-row { grid-template-columns: 1fr; text-align: center; justify-items: center; }
 /* Inline form errors (under the field, replacing the browser bubble) */
-.field-error { color: var(--danger-ink); font-size: var(--text-sm); }

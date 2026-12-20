@@ -1,0 +1,57 @@
+# Checks every push and pull request: Go vet and unit tests, both typechecks, the embedded frontend build, and the
+# black-box API suite (vitest drives bin/fieldline against a PostGIS database).
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgis/postgis:17-3.5
+        env:
+          POSTGRES_USER: fieldline
+          POSTGRES_PASSWORD: fieldline
+          POSTGRES_DB: fieldline_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fieldline -d fieldline_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://fieldline:fieldline@127.0.0.1:5432/fieldline_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+      - name: Install
+        run: npm ci && npm run fe:install
+      - name: Contract types are up to date
+        run: npm run fe:types && git diff --exit-code -- frontend/src/shared/api-types.ts
+      - name: Typecheck
+        run: npm run typecheck && npm run fe:typecheck
+      - name: Go vet and unit tests
+        run: go vet ./... && go test ./...
+      - name: Build (frontend embedded in the binary)
+        run: npm run go:build
+      - name: API test suite
+        run: npx vitest run

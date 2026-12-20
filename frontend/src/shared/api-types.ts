@@ -19149,7 +19149,7 @@ export interface paths {
         put?: never;
         /**
          * Create or update jobs from rows (CSV import)
-         * @description Each row is a job keyed by an external ref (system + externalId), so importing the same rows again changes nothing. A new ref creates a job (jobType and title needed); a known ref updates that job with the fields the row has. Fields left out are kept; address parts and customData are merged into what the job has. Every row is applied on its own: a bad row fails alone and the results say why. With dryRun every row is checked the same way and rolled back, so the results show what an import would do. At most 200 rows per request; send bigger files in chunks. A finished job only fails if the row would change it.
+         * @description Each row is a job keyed by an external ref (system + externalId), or an existing job by its number (then a ref on the row is linked to that job), so importing the same rows again changes nothing. A new ref creates a job (jobType and title needed); a known ref updates that job with the fields the row has. Fields left out are kept; address parts and customData are merged into what the job has. Every row is applied on its own: a bad row fails alone and the results say why. With dryRun every row is checked the same way and rolled back, so the results show what an import would do. At most 200 rows per request; send bigger files in chunks. A finished job only fails if the row would change it.
          */
         post: {
             parameters: {
@@ -19164,10 +19164,12 @@ export interface paths {
                         /** @default false */
                         dryRun?: boolean;
                         rows: {
+                            /** @description Job number of an existing job to update, e.g. `JOB-2026-000012`. Never creates a job. Give this, or system and externalId, or all three */
+                            number?: string;
                             /** @description External system of the ref that identifies the job, e.g. `crm` */
-                            system: string;
+                            system?: string;
                             /** @description The job's id in that system */
-                            externalId: string;
+                            externalId?: string;
                             /** @description Job type key. Needed to create a job; on an existing job it must match (or be left out) */
                             jobType?: string;
                             /** @description Needed to create a job */

@@ -22,9 +22,11 @@ import (
 // ImportMaxRows is the most rows one POST /jobs/import takes. Bigger files are sent in chunks.
 const ImportMaxRows = 200
 
-// ImportRow is one row of a job import: a job keyed by its external ref. A field that is absent is left alone on
-// an existing job; address parts and customData are merged into what the job has.
+// ImportRow is one row of a job import: a job keyed by its external ref, or an existing job by its number (then an
+// external ref on the row is linked to it). A field that is absent is left alone on an existing job; address parts and
+// customData are merged into what the job has.
 type ImportRow struct {
+	Number      string          `json:"number"`
 	System      string          `json:"system"`
 	ExternalID  string          `json:"externalId"`
 	JobType     string          `json:"jobType"`
@@ -82,9 +84,12 @@ func ImportJobs(ctx context.Context, c Ctx, in ImportInput) (*ImportOutcome, err
 	seen := map[string]int{}
 	for i, row := range in.Rows {
 		res := ImportResult{Row: i, Status: "failed"}
-		key := strings.TrimSpace(row.System) + "\x00" + strings.TrimSpace(row.ExternalID)
+		key, what := strings.TrimSpace(row.System)+"\x00"+strings.TrimSpace(row.ExternalID), "external ref"
+		if n := strings.TrimSpace(row.Number); n != "" {
+			key, what = "#"+strings.ToUpper(n), "job number"
+		}
 		if first, dup := seen[key]; dup {
-			res.Error = &ImportProblem{Code: "duplicate_row", Title: fmt.Sprintf("the same external ref is on row %d already", first+1)}
+			res.Error = &ImportProblem{Code: "duplicate_row", Title: fmt.Sprintf("the same %s is on row %d already", what, first+1)}
 		} else {
 			seen[key] = i
 			job, status, err := importRow(ctx, c, row, in.DryRun)
@@ -127,12 +132,18 @@ func importProblem(he *httpx.Error) *ImportProblem {
 
 // importRow validates a row, then upserts it (in a transaction that is rolled back on a dry run).
 func importRow(ctx context.Context, c Ctx, row ImportRow, dryRun bool) (*Row, string, error) {
-	system, externalID := strings.TrimSpace(row.System), strings.TrimSpace(row.ExternalID)
-	if !importSystemRe.MatchString(system) {
-		return nil, "", httpx.Unprocessable("invalid_row", "the external system must be lower case letters, digits, '-' or '_', starting with a letter")
+	system, externalID, number := strings.TrimSpace(row.System), strings.TrimSpace(row.ExternalID), strings.ToUpper(strings.TrimSpace(row.Number))
+	hasRef := system != "" || externalID != ""
+	if number == "" && !hasRef {
+		return nil, "", httpx.Unprocessable("invalid_row", "the row has no job number and no external id")
 	}
-	if externalID == "" {
-		return nil, "", httpx.Unprocessable("invalid_row", "the external id is empty")
+	if hasRef {
+		if !importSystemRe.MatchString(system) {
+			return nil, "", httpx.Unprocessable("invalid_row", "the external system must be lower case letters, digits, '-' or '_', starting with a letter")
+		}
+		if externalID == "" {
+			return nil, "", httpx.Unprocessable("invalid_row", "the external id is empty")
+		}
 	}
 	if row.Title != nil && (strings.TrimSpace(*row.Title) == "" || len([]rune(*row.Title)) > 300) {
 		return nil, "", httpx.Unprocessable("invalid_row", "the title must be 1 to 300 characters")
@@ -165,8 +176,22 @@ func importRow(ctx context.Context, c Ctx, row ImportRow, dryRun bool) (*Row, st
 
 	run := func(tx pgx.Tx) (*Row, string, error) {
 		jobType := strings.TrimSpace(row.JobType)
-		existingID, err := FindJobIDByExternalRef(ctx, tx, system, externalID)
-		if err != nil {
+		var existingID string
+		var err error
+		if number != "" {
+			// By number: only an existing job the caller can see; an import never makes up a number.
+			if err := tx.QueryRow(ctx, "SELECT id FROM jobs WHERE number = $1", number).Scan(&existingID); err != nil && !db.IsNoRows(err) {
+				return nil, "", err
+			}
+			if existingID != "" {
+				if _, err := FetchJob(ctx, tx, existingID, c.Principal); err != nil {
+					existingID = ""
+				}
+			}
+			if existingID == "" {
+				return nil, "", httpx.Unprocessable("invalid_row", fmt.Sprintf("there is no job %s", number))
+			}
+		} else if existingID, err = FindJobIDByExternalRef(ctx, tx, system, externalID); err != nil {
 			return nil, "", err
 		}
 		var before *Row
@@ -176,6 +201,8 @@ func importRow(ctx context.Context, c Ctx, row ImportRow, dryRun bool) (*Row, st
 			}
 			if jobType == "" {
 				jobType = before.JobType
+			} else if number != "" && jobType != before.JobType {
+				return nil, "", httpx.Unprocessable("invalid_row", fmt.Sprintf("%s is a '%s' job, not '%s'; the job type of an existing job cannot change", number, before.JobType, jobType))
 			}
 		} else {
 			if jobType == "" {
@@ -241,6 +268,9 @@ func importRow(ctx context.Context, c Ctx, row ImportRow, dryRun bool) (*Row, st
 			// would not change, and only fail when something would.
 			fields = withoutUnchanged(before, fields)
 		}
+		if number != "" {
+			return importByNumber(ctx, c, tx, before, system, externalID, fields)
+		}
 		opts := createOpts{preview: dryRun}
 		res, err := upsertIn(ctx, c, tx, system, externalID, body, fields, nil, opts)
 		if err != nil {
@@ -272,6 +302,51 @@ func importRow(ctx context.Context, c Ctx, row ImportRow, dryRun bool) (*Row, st
 		return nil, "", err
 	}
 	return job, status, nil
+}
+
+// importByNumber updates an existing job found by its number, and links the row's external ref to it when there is one.
+func importByNumber(ctx context.Context, c Ctx, tx pgx.Tx, before *Row, system, externalID string, fields Patch) (*Row, string, error) {
+	linked := false
+	if externalID != "" {
+		owner, err := FindJobIDByExternalRef(ctx, tx, system, externalID)
+		if err != nil {
+			return nil, "", err
+		}
+		if owner != "" && owner != before.ID {
+			return nil, "", httpx.Conflict("external_ref_taken", fmt.Sprintf("%s:%s is already linked to another job", system, externalID))
+		}
+		if owner == "" {
+			if err := insertExternalRef(ctx, tx, before.ID, ExternalRefInput{System: system, ExternalID: externalID}); err != nil {
+				return nil, "", err
+			}
+			linked = true
+		}
+	}
+	job := before
+	if len(fields.Order) > 0 {
+		var err error
+		if job, err = updateJobTx(ctx, c, tx, before.ID, fields, nil); err != nil {
+			return nil, "", err
+		}
+	}
+	if linked {
+		if len(fields.Order) == 0 {
+			if err := bumpVersion(ctx, tx, before.ID); err != nil {
+				return nil, "", err
+			}
+		}
+		var err error
+		if job, err = FetchJob(ctx, tx, before.ID, nil); err != nil {
+			return nil, "", err
+		}
+		if err := c.emit(ctx, tx, "job.external_ref_linked", before.ID, map[string]any{"job": View(job), "externalRef": map[string]any{"system": system, "externalId": externalID}}); err != nil {
+			return nil, "", err
+		}
+	}
+	if job.Version == before.Version {
+		return job, "unchanged", nil
+	}
+	return job, "updated", nil
 }
 
 // withoutUnchanged drops the fields of a patch that already have the job's values.

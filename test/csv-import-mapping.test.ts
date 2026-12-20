@@ -33,7 +33,7 @@ describe('job import mapping', () => {
     'Latitude', 'Longitude', 'address.line1', 'address.city', 'customData.drop_length_ft'];
 
   it('maps the columns of Export CSV by themselves', () => {
-    expect(guessTargets(exportHead, types)).toEqual(['', 'title', '', '', 'priority', '', 'externalRef', '', 'jobType', 'description',
+    expect(guessTargets(exportHead, types)).toEqual(['number', 'title', '', '', 'priority', '', 'externalRef', '', 'jobType', 'description',
       'latitude', 'longitude', 'address.line1', 'address.city', 'customData.drop_length_ft']);
   });
 
@@ -56,16 +56,25 @@ describe('job import mapping', () => {
       location: { type: 'Point', coordinates: [-97.74, 30.27] }, address: { city: 'Austin' }, customData: { drop_length_ft: '120' },
     } });
     expect(plan[1]!.row).toEqual({ system: 'crm', externalId: 'A-2', jobType: 'fiber_cut' });
-    expect(plan[2]!.error).toBe('No external ID: jobs are matched by their external ref.');
+    expect(plan[2]!.error).toBe('No job number or external ID: rows are matched by one of them.');
     expect(plan[3]!.error).toBe('Same external ref as row 2.');
     expect(plan[4]!.row).toBeNull();
     expect(plan[4]!.error).toMatch(/Unknown job type "Splice".*Priority "urgent".*Latitude 91 must be between -90 and 90/);
+  });
+
+  it('matches rows by job number, with or without an external ref', () => {
+    const plan = planRows([['job-2026-000007', 'New title', ''], ['JOB-2026-000008', '', 'W-9'], ['JOB-2026-000007', 'Again', ''], ['', 'No key', '']],
+      ['number', 'title', 'externalId'], 'crm', types);
+    expect(plan[0]!.row).toEqual({ number: 'JOB-2026-000007', title: 'New title' });
+    expect(plan[1]!.row).toEqual({ number: 'JOB-2026-000008', system: 'crm', externalId: 'W-9' });
+    expect(plan[2]!.error).toBe('Same job number as row 2.');
+    expect(plan[3]!.error).toMatch(/^No job number or external ID/);
   });
 
   it('takes the ref of the chosen system from an External refs column', () => {
     const targets = guessTargets(['External refs', 'Title'], types);
     expect(planRows([['noc:77 crm:C-9', 'T']], targets, 'crm', types)[0]!.row).toMatchObject({ system: 'crm', externalId: 'C-9' });
     expect(planRows([['noc:77 crm:C-9', 'T']], targets, '', types)[0]!.row).toMatchObject({ system: 'noc', externalId: '77' });
-    expect(planRows([['noc:77', 'T']], targets, 'crm', types)[0]!.error).toBe('No external ID: jobs are matched by their external ref.');
+    expect(planRows([['noc:77', 'T']], targets, 'crm', types)[0]!.error).toBe('No job number or external ID: rows are matched by one of them.');
   });
 });

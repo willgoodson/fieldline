@@ -12,6 +12,7 @@ export type Target = string;
 /** The columns grouped for the "Goes to" menu (Address and Custom data are built from the data). */
 export const TARGET_GROUPS: { label: string; options: { value: Target; label: string }[] }[] = [
   { label: 'Job', options: [
+    { value: 'number', label: 'Job number (updates that job)' },
     { value: 'jobType', label: 'Job type' },
     { value: 'title', label: 'Title' },
     { value: 'description', label: 'Description' },
@@ -58,6 +59,7 @@ export function guessTargets(headers: string[], types: JobTypeLike[]): Target[] 
     let t: Target = '';
     const dotted = /^(address|customdata)\.(.+)$/i.exec(h);
     if (dotted) t = dotted[1]!.toLowerCase() === 'address' ? `address.${canonicalAddressKey(dotted[2]!)}` : `customData.${dotted[2]!.trim()}`;
+    else if (['number', 'jobnumber', 'jobno', 'job'].includes(k)) t = 'number';
     else if (['externalid', 'extid', 'sourceid'].includes(k)) t = 'externalId';
     else if (['externalrefs', 'externalref'].includes(k)) t = 'externalRef';
     else if (['typekey', 'jobtypekey', 'jobtype'].includes(k) || (k === 'type' && !has('typekey') && !has('jobtypekey'))) t = 'jobType';
@@ -98,12 +100,14 @@ export function planRows(data: string[][], targets: Target[], system: string, ty
     const custom: Record<string, string> = {};
     let rowSystem = sys;
     let externalId = '';
+    let number = '';
     let lat = '', lon = '';
     const problems: string[] = [];
     targets.forEach((t, c) => {
       const v = readCell(cells[c] ?? '');
       if (!t || v.trim() === '') return;
-      if (t === 'externalId') externalId = v.trim();
+      if (t === 'number') number = v.trim().toUpperCase();
+      else if (t === 'externalId') externalId = v.trim();
       else if (t === 'externalRef') {
         const refs = v.trim().split(/\s+/).map((r) => { const at = r.indexOf(':'); return at > 0 ? [r.slice(0, at), r.slice(at + 1)] as const : null; }).filter((r) => r !== null);
         const pick = refs.find(([s]) => s === sys) ?? (sys ? undefined : refs[0]);
@@ -134,14 +138,15 @@ export function planRows(data: string[][], targets: Target[], system: string, ty
     }
     if (Object.keys(address).length) row.address = address;
     if (Object.keys(custom).length) row.customData = custom;
-    out.ref = externalId ? `${rowSystem}:${externalId}` : '';
+    // A job number picks an existing job (and links the external ref to it); otherwise the external ref is the key.
+    out.ref = number || (externalId ? `${rowSystem}:${externalId}` : '');
     out.title = typeof row.title === 'string' ? row.title : '';
-    if (!externalId) problems.unshift('No external ID: jobs are matched by their external ref.');
-    else if (!rowSystem) problems.unshift('Name the external system.');
-    else if (seen.has(out.ref)) problems.unshift(`Same external ref as row ${seen.get(out.ref)}.`);
+    if (!number && !externalId) problems.unshift('No job number or external ID: rows are matched by one of them.');
+    else if (externalId && !rowSystem) problems.unshift('Name the external system.');
+    else if (seen.has(out.ref)) problems.unshift(`Same ${number ? 'job number' : 'external ref'} as row ${seen.get(out.ref)}.`);
     else seen.set(out.ref, line);
     if (problems.length) out.error = problems.join(' ');
-    else out.row = { system: rowSystem, externalId, ...row } as ImportRow;
+    else out.row = { ...(number ? { number } : {}), ...(externalId ? { system: rowSystem, externalId } : {}), ...row } as ImportRow;
     return out;
   });
 }

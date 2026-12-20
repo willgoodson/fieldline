@@ -98,6 +98,30 @@ describe('job import (POST /jobs/import)', () => {
     expect(changed.results[0]).toMatchObject({ status: 'failed', error: { code: 'job_closed' } });
   });
 
+  it('updates an existing job by its number, links a ref to it, and never creates one', async () => {
+    const made = (await dispatcher.req('POST', '/jobs', { jobType: 'drop_install', title: 'Made by hand', location: point() })).json();
+    const imp = (rows: unknown[]) => dispatcher.req('POST', '/jobs/import', { rows }).then((r) => r.json());
+    const first = await imp([{ number: made.number.toLowerCase(), title: 'Renamed by number', system: 'billing', externalId: 'B-77' }]);
+    expect(first.results[0]).toMatchObject({ status: 'updated', jobId: made.id, number: made.number });
+    expect((await byRef('billing', 'B-77')).id).toBe(made.id);
+    expect((await dispatcher.req('GET', `/jobs/${made.id}`)).json().title).toBe('Renamed by number');
+    // The same row again changes nothing; the ref is already this job's.
+    expect((await imp([{ number: made.number, title: 'Renamed by number', system: 'billing', externalId: 'B-77' }])).results[0].status).toBe('unchanged');
+    const bad = [];
+    for (const row of [{ number: 'JOB-1999-999999', title: 'x' }, { number: made.number, jobType: 'fiber_cut' },
+      { number: made.number, system: 'crm', externalId: 'ORD-1' }, { title: 'no key' }]) bad.push((await imp([row])).results[0]);
+    expect((await imp([{ number: made.number }, { number: made.number }])).results[1].error.title).toBe('the same job number is on row 1 already');
+    expect(bad.map((r: { error?: { title: string } }) => r.error?.title)).toEqual([
+      expect.stringContaining('there is no job JOB-1999-999999'),
+      expect.stringContaining("is a 'drop_install' job, not 'fiber_cut'"),
+      expect.stringContaining('crm:ORD-1 is already linked to another job'),
+      expect.stringContaining('no job number and no external id'),
+    ]);
+    // Dry runs and the tech (who cannot write) change nothing.
+    expect((await dispatcher.req('POST', '/jobs/import', { dryRun: true, rows: [{ number: made.number, title: 'Dry' }] })).json().results[0].status).toBe('updated');
+    expect((await dispatcher.req('GET', `/jobs/${made.id}`)).json().title).toBe('Renamed by number');
+  });
+
   it('needs jobs:write and takes at most 200 rows at a time', async () => {
     expect((await tech.req('POST', '/jobs/import', { rows: rows() })).statusCode).toBe(403);
     const many = Array.from({ length: 201 }, (_, i) => ({ system: 'crm', externalId: `MANY-${i}`, jobType: 'drop_install', title: 'x' }));

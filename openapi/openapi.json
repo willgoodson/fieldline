@@ -45530,7 +45530,7 @@
         "tags": [
           "jobs"
         ],
-        "description": "Each row is a job keyed by an external ref (system + externalId), so importing the same rows again changes nothing. A new ref creates a job (jobType and title needed); a known ref updates that job with the fields the row has. Fields left out are kept; address parts and customData are merged into what the job has. Every row is applied on its own: a bad row fails alone and the results say why. With dryRun every row is checked the same way and rolled back, so the results show what an import would do. At most 200 rows per request; send bigger files in chunks. A finished job only fails if the row would change it.",
+        "description": "Each row is a job keyed by an external ref (system + externalId), or an existing job by its number (then a ref on the row is linked to that job), so importing the same rows again changes nothing. A new ref creates a job (jobType and title needed); a known ref updates that job with the fields the row has. Fields left out are kept; address parts and customData are merged into what the job has. Every row is applied on its own: a bad row fails alone and the results say why. With dryRun every row is checked the same way and rolled back, so the results show what an import would do. At most 200 rows per request; send bigger files in chunks. A finished job only fails if the row would change it.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -45546,12 +45546,12 @@
                     "maxItems": 200,
                     "items": {
                       "type": "object",
-                      "required": [
-                        "system",
-                        "externalId"
-                      ],
                       "additionalProperties": false,
                       "properties": {
+                        "number": {
+                          "type": "string",
+                          "description": "Job number of an existing job to update, e.g. `JOB-2026-000012`. Never creates a job. Give this, or system and externalId, or all three"
+                        },
                         "system": {
                           "type": "string",
                           "description": "External system of the ref that identifies the job, e.g. `crm`"

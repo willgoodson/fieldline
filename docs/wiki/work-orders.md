@@ -33,15 +33,15 @@ The columns, in order:
 
 Address parts use the names the job address uses: `line1`, `line2`, `city`, `state`, `postcode` and `country`. A job saved with `zip`, `postalCode` or `region` is exported as `postcode` or `state`, so each part has one column. Import reads both spellings.
 
-To change jobs in a spreadsheet and import them back, keep the **External refs** column. Rows are matched by external ref, and a job without one is left out (see [Link external records](#link-external-records)).
+To change jobs in a spreadsheet and import them back, keep the **Number** column. Rows are matched by job number, so every exported job imports back, with or without an external ref.
 
 ## Import jobs from a spreadsheet
 
-Use **Import…** (above the list) to create or update many jobs from a CSV file, such as an order list from another system. Each row is one job. A row is matched to a job by its external ID, the job's ID in the system the file comes from. A new ID creates a job; a known ID updates that job. Importing the same file twice changes nothing the second time.
+Use **Import…** (above the list) to create or update many jobs from a CSV file, such as an order list from another system. Each row is one job. A row is matched to a job by its job number or by its external ID, the job's ID in the system the file comes from. A job number updates that job and never creates one; if the row also has an external ID, it is linked to the job. A new external ID creates a job; a known one updates that job. Importing the same file twice changes nothing the second time.
 
 1. Select **Import…** and choose the CSV file. Commas, semicolons and tabs all work.
 2. Enter the **External system**, a short lower-case name for where the IDs come from, such as `crm`.
-3. Check where each column goes. Columns with familiar headers are matched for you; choose **Leave out** for the rest. The **Goes to** menu is grouped: **Job** (job type, title, description, priority), **Address**, **Location** (latitude, longitude), **External ref** (external ID, or an External refs column) and **Custom data** (the job details of the job types). Columns named `zip`, `postalCode` or `region` go to `postcode` or `state`.
+3. Check where each column goes. Columns with familiar headers are matched for you; choose **Leave out** for the rest. The **Goes to** menu is grouped: **Job** (job number, job type, title, description, priority), **Address**, **Location** (latitude, longitude), **External ref** (external ID, or an External refs column) and **Custom data** (the job details of the job types). Columns named `zip`, `postalCode` or `region` go to `postcode` or `state`.
 4. Select **Check rows**. Every row is checked as if it were imported, and nothing is saved yet. Each row says **New job**, **Update**, **No change** or what is wrong with it, such as `Latitude "abc" is not a number.` or `Unknown job type "splicing".` followed by the valid job type keys and names. The table scrolls inside the dialog with its header fixed.
 5. Select **Import N jobs**. Rows with problems are left out; fix them in the file and import it again.
 
@@ -51,7 +51,8 @@ Things to know:
 - An empty cell leaves that value as it is. Address parts and job details are added to what the job has; the rest of the address and details stay.
 - Job details are converted to what the job type expects: numbers, yes/no, and lists (comma-separated, or JSON).
 - A finished job is only refused if the row would change it.
-- A file from **Export CSV** imports as it is, using the **External refs** column. Jobs without an external ref are left out; link one first (see [Link external records](#link-external-records)).
+- A file from **Export CSV** imports as it is, matched by the **Number** column.
+- A job's type can't change through an import. A row whose job type differs from the job's is refused.
 - You need permission to create jobs. Technicians and contractors don't see **Import…**.
 
 Dates and times in the CSV are ISO 8601 in UTC (for example `2026-12-15T16:30:00Z`), so spreadsheets and other systems read them the same way everywhere. They are not in your local time zone: convert them if you need local times.

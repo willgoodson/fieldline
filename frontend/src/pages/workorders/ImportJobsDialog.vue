@@ -39,7 +39,7 @@ const ADDRESS_LABELS: Record<string, string> = { line1: 'Address line 1', line2:
 const addressLabel = (p: string) => ADDRESS_LABELS[p] ?? `Address: ${p}`;
 const extraCustom = computed(() => targets.value.filter((t) => t.startsWith('customData.') && !customOptions.value.includes(t.slice(11))).map((t) => t.slice(11)));
 const usesRefColumn = computed(() => targets.value.includes('externalRef'));
-const mapped = computed(() => targets.value.includes('externalId') || targets.value.includes('externalRef'));
+const mapped = computed(() => targets.value.includes('number') || targets.value.includes('externalId') || targets.value.includes('externalRef'));
 const sample = (c: number) => data.value.find((r) => (r[c] ?? '').trim() !== '')?.[c] ?? '';
 
 async function chooseFile(e: Event) {
@@ -85,8 +85,8 @@ async function send(rows: ImportRow[], dryRun: boolean, label: string): Promise<
 
 async function check() {
   error.value = '';
-  if (!mapped.value) { error.value = 'Choose the column with the external ID or the external refs.'; return; }
-  if (!system.value.trim() && !usesRefColumn.value) { error.value = 'Name the external system the IDs come from.'; return; }
+  if (!mapped.value) { error.value = 'Choose the column with the job number, the external ID or the external refs.'; return; }
+  if (!system.value.trim() && targets.value.includes('externalId') && !usesRefColumn.value) { error.value = 'Name the external system the IDs come from.'; return; }
   if (system.value.trim() && !/^[a-z][a-z0-9_-]*$/.test(system.value.trim())) { error.value = 'The external system is lower case letters, digits, - or _, starting with a letter.'; return; }
   busy.value = true;
   try {
@@ -145,8 +145,9 @@ async function runImport() {
   <AppDialog id="import-jobs-dialog" class="wide" open title="Import jobs from CSV" @close="emit('close')">
     <form v-if="step === 'file'" @submit.prevent>
       <p class="muted small">
-        Each row is one job, matched by its external ID (the job's ID in the system the file comes from). A new ID creates a job;
-        a known one updates that job. Importing the same file again changes nothing. A file from Export CSV imports as it is.
+        Each row is one job, matched by its job number or its external ID (the job's ID in the system the file comes from).
+        A new external ID creates a job; a known one, or a job number, updates that job. Importing the same file again changes
+        nothing. A file from Export CSV imports as it is.
       </p>
       <label>CSV file <input id="import-file" type="file" accept=".csv,text/csv,text/plain" @change="chooseFile"></label>
       <p id="import-error" class="error" role="alert">{{ error }}</p>

@@ -44,5 +44,7 @@ const links = computed(() => (me.value && !FIELD_ROLES.includes(me.value.role) ?
 <style>
 /* The page links get the same focus ring as every other control. */
 .apps a { display: inline-flex; align-items: center; min-height: 32px; }
+/* On touch the links are 44px tall, like the buttons beside them; the bar's own padding stays small so it is not bulkier. */
+@media (pointer: coarse) { .apps a { min-height: var(--tap-min); padding: 0 var(--space-1); } .topbar > button { min-height: var(--tap-min); } }
 .apps a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 </style>

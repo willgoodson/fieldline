@@ -250,6 +250,8 @@ button.quiet:hover:not(:disabled) { background: var(--subtle); }
 .part-tabs .count { display: inline-block; min-width: 20px; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--line); color: var(--ink-2); font-size: 12px; line-height: 20px; }
 .part { display: grid; gap: 16px; }
 .part > .card-block { margin: 0; }
+.part > .work-empty { display: none; }
+.part > .work-empty:only-child { display: block; }
 .detail .card-block { border-radius: 12px; padding: 16px; gap: 12px; }
 .missing { border-radius: 10px; padding: 12px; }
 

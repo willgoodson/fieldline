@@ -163,6 +163,8 @@ details.more-about .kv { margin-top: 8px; font-size: var(--text-md); }
   .status-row label { min-height: var(--tap-min); display: inline-flex; align-items: center; }
   .job-view button.small, .job-view button.link-button { min-height: 40px; padding: 8px 12px; font-size: 14px; }
   details.sub summary { padding: 8px 0; }
+  /* The job number is the card's link: 44px tall on touch. */
+  .job-row td.num a { display: inline-flex; align-items: center; min-height: var(--tap-min); }
 }
 
 .job-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }

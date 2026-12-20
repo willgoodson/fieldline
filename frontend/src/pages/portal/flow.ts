@@ -154,6 +154,8 @@ export function nextStep(o: {
       needs ? `Asks for: ${runnable.failures.map((f) => failureText(f as GuardFailure, schema).replace(/^Needs: /, '')).join(', ')}.` : 'Everything it needs is in.', 'steps');
   }
   if (booking?.status === 'on_site') return out({ type: 'booking', booking, to: 'completed' }, 'Finish visit', 'Nothing else for you on this job right now. Tells dispatch the crew is done here.', 'finish');
+  // Something is queued (a finished visit, a tick): say it is safe on the phone instead of "the office has it".
+  if (queued.length) return idle('Saved on this phone', 'Your changes are sent automatically when you have signal.');
   const blocked = steps[0];
   return idle('Nothing for you right now',
     blocked ? `“${blocked.name}” is waiting on: ${blocked.failures.map((f) => failureText(f as GuardFailure, schema)).join('; ')}.` : 'The next step on this job belongs to the office or another team.');

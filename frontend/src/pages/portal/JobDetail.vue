@@ -279,6 +279,8 @@ function onPartKey(e: KeyboardEvent) {
           </div>
         </section>
         <StepsBlock :job="data.job" :schema="data.schema" :queued="data.queuedCmds" />
+        <!-- Shown by CSS only when it is the panel's sole element: no checklist, nothing missing, no steps. -->
+        <p class="empty work-empty">Nothing to do on this job yet. Notes and photos are in the other tabs.</p>
       </div>
 
       <div v-show="part === 'photos'" id="part-photos" class="part" role="tabpanel" aria-labelledby="part-tab-photos">

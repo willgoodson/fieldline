@@ -13,8 +13,10 @@ const all = inject(PROBLEMS, ref([]));
 const uid = `m${Math.random().toString(36).slice(2, 9)}`;
 
 const specOf = (op: string) => props.ops.find((o) => o.op === op) ?? null;
-const errorCount = computed(() => all.value.filter((p) => p.path === props.path || p.path.startsWith(`${props.path}/`)).length);
-const at = (sub: string) => problemsAt(all.value, `${props.path}/${sub}`);
+// "Add at least one step" is re-checked live: it goes away as soon as a step is added, without waiting for the next save.
+const stale = (path: string, text: string) => path === `${props.path}/steps` && /at least one step/i.test(text) && msg.value.steps.length > 0;
+const errorCount = computed(() => all.value.filter((p) => (p.path === props.path || p.path.startsWith(`${props.path}/`)) && !stale(p.path, p.message)).length);
+const at = (sub: string) => problemsAt(all.value, `${props.path}/${sub}`).filter((e) => !stale(`${props.path}/${sub}`, e));
 // Steps get a stable key, so moving one does not re-use another step's editor.
 let seq = 0;
 const keys = new WeakMap<object, number>();

@@ -118,6 +118,8 @@ dialog.ops-dialog :where(form, fieldset, label, .form-row, pre, .copy-row) { min
 .ops-form .field-hint { color: var(--muted); font-size: var(--text-sm); }
 .error-summary { background: var(--danger-bg); color: var(--danger-ink); border: 1px solid var(--danger-line); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); margin: 0; }
 .error-summary:empty { display: none; }
+.load-error { display: grid; gap: var(--space-2); justify-items: start; }
+@media (pointer: coarse) { .load-error button { min-height: var(--tap-min); } }
 
 /* A test send's outcome sits under the card's buttons, apart from Delete, with what was sent behind a disclosure. */
 .test-box { margin-top: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--subtle); border-left: 4px solid var(--line); }

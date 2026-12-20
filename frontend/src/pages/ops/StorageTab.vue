@@ -19,6 +19,8 @@ const KINDS: { key: Kind; label: string; help: string }[] = [
 ];
 
 const loaded = ref<Settings | null>(null);
+const loadError = ref('');
+const loading = ref(false);
 const pick = ref<Kind>('local');
 const form = reactive({
   local: { dir: '' },
@@ -82,7 +84,8 @@ function fill(s: Settings) {
 }
 
 async function load() {
-  try { fill((await api.get('/admin/storage')).data); } catch (err) { toast(describeError(err), 'err'); }
+  loading.value = true;
+  try { fill((await api.get('/admin/storage')).data); loadError.value = ''; } catch (err) { loadError.value = describeError(err); } finally { loading.value = false; }
 }
 watch(() => [props.active, props.refresh], () => { if (props.active) void load(); }, { immediate: true });
 
@@ -128,6 +131,10 @@ const limits = computed(() => [...(loaded.value?.limits ?? [])]);
         <span v-if="loaded" class="pill" :class="loaded.active === pick ? 'processed' : 'pending'">Active: {{ KINDS.find((k) => k.key === loaded!.active)?.label }}</span>
       </div>
       <p class="muted small">Where photos and documents are kept. Files stored earlier stay where they are and stay available after you switch.</p>
+      <div v-if="loadError" class="load-error" role="alert">
+        <p class="error">Could not load the storage settings. {{ loadError }}</p>
+        <button type="button" :disabled="loading" @click="load">{{ loading ? 'Trying…' : 'Try again' }}</button>
+      </div>
       <form v-if="loaded" id="storage-form" ref="formEl" class="ops-form" novalidate @submit.prevent="save" @focusout="recheck($event, check)">
         <label>Store new files in
           <select id="storage-kind" v-model="pick" @change="set({})">

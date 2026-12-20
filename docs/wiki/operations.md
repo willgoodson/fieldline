@@ -44,10 +44,46 @@ Settings come from the environment (`.env`). Set them before the first start.
 | `FIELDLINE_FILES_DIR` | `./data/files` | Folder for local file storage. |
 | `FIELDLINE_PUBLIC_URL` | (empty) | Makes upload and download links absolute. |
 | `FIELDLINE_GEOCODE_COUNTRY` | `US` | Country for address lookup. See [Address lookup](#address-lookup). |
+| `FIELDLINE_OUTBOUND_PRIVATE` | `allow` | `block` stops webhooks, action targets, URL checks, email and file storage from connecting to loopback and private networks. See [Outbound network safety](#outbound-network-safety). |
+| `FIELDLINE_OUTBOUND_ALLOW` | (empty) | Hosts and networks that stay reachable when private networks are blocked. See [Outbound network safety](#outbound-network-safety). |
 
 The `S3_*` and `FTP_*` settings set up file storage on the first start. See `.env.example` for the full list.
 
 Older `JMS_*` names still work and log a warning. See [Upgrading](../upgrading.md).
+
+## Outbound network safety
+
+Admins choose where Fieldline connects to: webhook and action target URLs, the URLs that inbound integrations check,
+the mail server, and S3 or FTP file storage. So that such a setting (or a stolen admin token) can't be used to reach
+the server's own cloud credentials or other places it should not, every one of these connections is checked when it
+is made, on the address actually connected to. A host name that resolves to a refused address is refused too, as is a
+redirect to one.
+
+Always refused, whatever the settings:
+
+- link-local addresses, `169.254.0.0/16` and `fe80::/10`, where cloud metadata services answer (169.254.169.254);
+- the cloud metadata addresses `fd00:ec2::254` and `100.100.100.200`;
+- "this network" (`0.0.0.0/8`, `::`), multicast, broadcast and other reserved or documentation ranges;
+- the same addresses written as IPv4-mapped IPv6 (`::ffff:169.254.169.254`) or NAT64 (`64:ff9b::…`).
+
+Loopback (`127.0.0.0/8`, `::1`) and private networks (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`,
+`100.64.0.0/10`, `fc00::/7`) are allowed by default, because self-hosted installs often integrate with systems on
+their own network. To refuse them, set `FIELDLINE_OUTBOUND_PRIVATE=block`. Then list the internal systems Fieldline
+may still reach in `FIELDLINE_OUTBOUND_ALLOW`, separated by commas: IP addresses, CIDR ranges and host names
+(`*.corp.example` also matches its subdomains), for example
+`FIELDLINE_OUTBOUND_ALLOW=10.20.0.0/16,mail.corp.example,*.erp.corp.example`. The allow list never opens the
+always-refused ranges. With `block`, remember the dev object store and the test FTP server on `127.0.0.1` need an
+entry too.
+
+A refused connection fails like any other, with the reason in words in the delivery log, the integration's last
+check or the storage test, for example: `Blocked: example.internal resolves to 169.254.169.254, a link-local address
+(cloud metadata). Fieldline does not send to link-local addresses.` As a hint when saving, a URL or mail server whose
+host is a refused IP literal answers 422 (`blocked_url`, `blocked_host`, or a problem on the integration's URL). Host
+names are not looked up when saving.
+
+Webhook and action deliveries never follow redirects. URL checks of inbound integrations follow at most 3, each checked
+the same way. When an HTTP proxy is set in the server's environment (`HTTPS_PROXY`), Fieldline checks what the target
+resolves to before handing the request to the proxy; the proxy should apply its own rules as well.
 
 ## Health checks
 

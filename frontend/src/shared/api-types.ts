@@ -3128,7 +3128,7 @@ export interface paths {
         put?: never;
         /**
          * Subscribe a URL to events
-         * @description Returns the signing secret once. Deliveries are CloudEvents (structured JSON) signed per the Standard Webhooks spec.
+         * @description Returns the signing secret once. Deliveries are CloudEvents (structured JSON) signed per the Standard Webhooks spec. A URL whose host is an IP literal the server never sends to (link-local such as 169.254.169.254, cloud metadata, "this network", multicast or reserved; loopback and private networks too with `FIELDLINE_OUTBOUND_PRIVATE=block`) answers 422 `blocked_url`. Host names are not resolved when saving: every delivery is checked again when it connects.
          */
         post: {
             parameters: {
@@ -3249,6 +3249,24 @@ export interface paths {
                 };
                 /** @description RFC 9457 problem details */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description The URL points at an address the server does not send to (`blocked_url`). */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -3403,7 +3421,10 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Update a subscription */
+        /**
+         * Update a subscription
+         * @description A URL whose host is an IP literal the server never sends to (link-local such as 169.254.169.254, cloud metadata, "this network", multicast or reserved; loopback and private networks too with `FIELDLINE_OUTBOUND_PRIVATE=block`) answers 422 `blocked_url`. Host names are not resolved when saving: every delivery is checked again when it connects.
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -3543,6 +3564,24 @@ export interface paths {
                 };
                 /** @description RFC 9457 problem details */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description The URL points at an address the server does not send to (`blocked_url`). */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -13251,7 +13290,7 @@ export interface paths {
         put?: never;
         /**
          * Receive a message from an external system
-         * @description Body: `{ "type": "...", "data": { ... } }` (or what the integration's `envelope` says), signed per the Standard Webhooks spec (`webhook-id`, `webhook-timestamp`, `webhook-signature`) with the integration's inbound secret. No bearer token. Retries with the same `webhook-id` are answered from the first result. A message that fails on its data or on the job's state answers 422, is kept, and runs again on retry or replay.
+         * @description Body: `{ "type": "...", "data": { ... } }` (or what the integration's `envelope` says), signed per the Standard Webhooks spec (`webhook-id`, `webhook-timestamp`, `webhook-signature`) with the integration's inbound secret. No bearer token. Retries with the same `webhook-id` are answered from the first result. A message that fails on its data or on the job's state answers 422, is kept, and runs again on retry or replay. An integration that checks a URL (`mode: poll`) takes its items from that URL only: a correctly signed message pushed to it answers 409 `integration_polls`, saying so, and is not stored.
          */
         post: {
             parameters: {
@@ -13323,6 +13362,24 @@ export interface paths {
                 };
                 /** @description RFC 9457 problem details */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description The integration checks a URL (`mode: poll`) and does not accept pushed messages (`integration_polls`). */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -15249,7 +15306,7 @@ export interface paths {
         get?: never;
         /**
          * Set up (or change) a target for workflow actions
-         * @description Creating one returns its signing secret once. Receivers verify it per the Standard Webhooks spec.
+         * @description Creating one returns its signing secret once. Receivers verify it per the Standard Webhooks spec. A URL whose host is an IP literal the server never sends to (link-local such as 169.254.169.254, cloud metadata, "this network", multicast or reserved; loopback and private networks too with `FIELDLINE_OUTBOUND_PRIVATE=block`) answers 422 `blocked_url`. Host names are not resolved when saving: every delivery is checked again when it connects.
          */
         put: {
             parameters: {
@@ -15408,6 +15465,24 @@ export interface paths {
                 };
                 /** @description RFC 9457 problem details */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description The URL points at an address the server does not send to (`blocked_url`). */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -18130,7 +18205,7 @@ export interface paths {
         };
         /**
          * Set the SMTP server
-         * @description `password`: leave it out to keep the stored one, send null or "" to remove it. Without a username no password is kept. TLS: `starttls` (usually port 587), `tls` (implicit, usually 465) or `none` (only for a relay on a trusted network; the password is then refused except on localhost).
+         * @description `password`: leave it out to keep the stored one, send null or "" to remove it. Without a username no password is kept. TLS: `starttls` (usually port 587), `tls` (implicit, usually 465) or `none` (only for a relay on a trusted network; the password is then refused except on localhost). A host that is an IP literal the server never connects to (link-local, cloud metadata, reserved; private networks too with `FIELDLINE_OUTBOUND_PRIVATE=block`) answers 422 `blocked_host`. Host names are checked when the server connects.
          */
         put: {
             parameters: {
@@ -18216,6 +18291,24 @@ export interface paths {
                 };
                 /** @description RFC 9457 problem details */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description The host is an address the server does not connect to (`blocked_host`). */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };

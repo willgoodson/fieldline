@@ -30,8 +30,8 @@ import SlaChip from './SlaChip.vue';
 import { abilities, type Assignment, type FullJob, type Job, type JobEvent, type JobListItem, type UsageEntry } from './util';
 import WorkOrderPrint, { type PrintNote } from './WorkOrderPrint.vue';
 
-const props = defineProps<{ id: string }>();
-const emit = defineEmits<{ back: [] }>();
+const props = defineProps<{ id: string; locate?: boolean }>();
+const emit = defineEmits<{ back: []; located: [] }>();
 const me = useMe();
 
 interface JobData {
@@ -101,6 +101,20 @@ onBeforeUnmount(() => { token++; });
 
 // The page shows one section at a time under the next steps; bookings and holds stay beside it.
 const tab = ref('overview');
+const siteSection = ref<InstanceType<typeof JobSection> | null>(null);
+/** "Add location…" from Next step: show the Site section and open its editor at the address. */
+async function addLocation() {
+  tab.value = 'overview';
+  await nextTick();
+  await siteSection.value?.startLocation();
+}
+// A link with &locate=1 opens the job straight into the location editor, once.
+watch([() => props.locate, () => data.value?.job.id], async ([want, loaded]) => {
+  if (!want || !loaded) return;
+  emit('located');
+  history.replaceState(null, '', `#job=${encodeURIComponent(props.id)}`);
+  await addLocation();
+}, { immediate: true });
 watch(() => props.id, () => { tab.value = 'overview'; });
 const tabs = computed<TabItem[]>(() => {
   const d = data.value;
@@ -210,11 +224,11 @@ async function copyLink() {
       </header>
 
       <div class="job-grid">
-        <StepsSection class="job-steps" :job="data.job" :can="can" :schema="schema" @changed="reload" />
+        <StepsSection class="job-steps" :job="data.job" :can="can" :schema="schema" @changed="reload" @add-location="addLocation" />
         <div class="job-main">
           <TabBar v-model="tab" :tabs="tabs" label="Job sections" />
           <template v-if="tab === 'overview'">
-            <JobSection :job="data.job" :can="can" @changed="reload" />
+            <JobSection ref="siteSection" :job="data.job" :can="can" @changed="reload" />
             <DetailsSection :job="data.job" :jt="data.jt" :can="can" @changed="reload" />
           </template>
           <TasksSection v-else-if="tab === 'tasks'" :job="data.job" :can="can" @changed="reload" />

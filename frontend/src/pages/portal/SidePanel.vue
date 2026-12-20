@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The lists on the left: Today (with its map and "Navigate to next stop"), Upcoming, Open jobs and T&M.
 import { computed, ref } from 'vue';
+import MoreMenu from '@/shared/components/MoreMenu.vue';
 import CalendarLinkDialog from '@/shared/components/CalendarLinkDialog.vue';
 import { humanize } from '@/shared/format';
 import * as offline from './offline';
@@ -73,7 +74,11 @@ const jobsCount = computed(() => (shown.value.length === state.openJobs.length ?
     <div class="refresh-row">
       <span id="updated" class="muted small" :class="{ stale: state.stale }">{{ updatedText() }}</span>
       <button id="refresh" type="button" class="quiet" :disabled="refreshing" :aria-busy="refreshing" @click="refresh()">{{ refreshing ? 'Refreshing…' : 'Refresh' }}</button>
+      <MoreMenu v-if="state.me && state.me.role !== 'service'" label="More actions">
+        <button id="calendar-subscribe" type="button" role="menuitem" @click="calendar = true">Subscribe to calendar</button>
+      </MoreMenu>
     </div>
+    <CalendarLinkDialog v-if="calendar && state.me" scope="person" :scope-id="state.me.clientId" :name="state.me.name" self @close="calendar = false" />
     <div class="tabs" role="tablist">
       <button v-for="[key, label] in TABS" :key="key" type="button" role="tab" :data-tab="key" :aria-selected="tab === key" @click="tab = key">
         {{ label }}
@@ -107,8 +112,6 @@ const jobsCount = computed(() => (shown.value.length === state.openJobs.length ?
         </template>
         <li v-if="!upcoming.length" class="empty">Nothing booked in the next 7 days.</li>
       </ul>
-      <button v-if="state.me && state.me.role !== 'service'" id="calendar-subscribe" type="button" class="quiet" @click="calendar = true">Subscribe in your calendar</button>
-      <CalendarLinkDialog v-if="calendar && state.me" scope="person" :scope-id="state.me.clientId" :name="state.me.name" self @close="calendar = false" />
     </section>
 
     <section v-show="tab === 'jobs'" data-panel="jobs">

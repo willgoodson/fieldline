@@ -8788,7 +8788,7 @@
         "tags": [
           "webhooks"
         ],
-        "description": "Returns the signing secret once. Deliveries are CloudEvents (structured JSON) signed per the Standard Webhooks spec.",
+        "description": "Returns the signing secret once. Deliveries are CloudEvents (structured JSON) signed per the Standard Webhooks spec. A URL whose host is an IP literal the server never sends to (link-local such as 169.254.169.254, cloud metadata, \"this network\", multicast or reserved; loopback and private networks too with `FIELDLINE_OUTBOUND_PRIVATE=block`) answers 422 `blocked_url`. Host names are not resolved when saving: every delivery is checked again when it connects.",
         "requestBody": {
           "required": true,
           "content": {
@@ -9122,6 +9122,44 @@
           },
           "403": {
             "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The URL points at an address the server does not send to (`blocked_url`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -9875,8 +9913,47 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "The URL points at an address the server does not send to (`blocked_url`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
           }
-        }
+        },
+        "description": "A URL whose host is an IP literal the server never sends to (link-local such as 169.254.169.254, cloud metadata, \"this network\", multicast or reserved; loopback and private networks too with `FIELDLINE_OUTBOUND_PRIVATE=block`) answers 422 `blocked_url`. Host names are not resolved when saving: every delivery is checked again when it connects."
       },
       "delete": {
         "summary": "Delete a subscription and its delivery history",
@@ -32722,7 +32799,7 @@
         "tags": [
           "integrations"
         ],
-        "description": "Body: `{ \"type\": \"...\", \"data\": { ... } }` (or what the integration's `envelope` says), signed per the Standard Webhooks spec (`webhook-id`, `webhook-timestamp`, `webhook-signature`) with the integration's inbound secret. No bearer token. Retries with the same `webhook-id` are answered from the first result. A message that fails on its data or on the job's state answers 422, is kept, and runs again on retry or replay.",
+        "description": "Body: `{ \"type\": \"...\", \"data\": { ... } }` (or what the integration's `envelope` says), signed per the Standard Webhooks spec (`webhook-id`, `webhook-timestamp`, `webhook-signature`) with the integration's inbound secret. No bearer token. Retries with the same `webhook-id` are answered from the first result. A message that fails on its data or on the job's state answers 422, is kept, and runs again on retry or replay. An integration that checks a URL (`mode: poll`) takes its items from that URL only: a correctly signed message pushed to it answers 409 `integration_polls`, saying so, and is not stored.",
         "requestBody": {
           "required": true,
           "content": {
@@ -32915,6 +32992,44 @@
           },
           "401": {
             "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The integration checks a URL (`mode: poll`) and does not accept pushed messages (`integration_polls`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -37377,7 +37492,7 @@
         "tags": [
           "configuration"
         ],
-        "description": "Creating one returns its signing secret once. Receivers verify it per the Standard Webhooks spec.",
+        "description": "Creating one returns its signing secret once. Receivers verify it per the Standard Webhooks spec. A URL whose host is an IP literal the server never sends to (link-local such as 169.254.169.254, cloud metadata, \"this network\", multicast or reserved; loopback and private networks too with `FIELDLINE_OUTBOUND_PRIVATE=block`) answers 422 `blocked_url`. Host names are not resolved when saving: every delivery is checked again when it connects.",
         "requestBody": {
           "required": true,
           "content": {
@@ -37858,6 +37973,44 @@
           },
           "403": {
             "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The URL points at an address the server does not send to (`blocked_url`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -43598,7 +43751,7 @@
         "tags": [
           "email"
         ],
-        "description": "`password`: leave it out to keep the stored one, send null or \"\" to remove it. Without a username no password is kept. TLS: `starttls` (usually port 587), `tls` (implicit, usually 465) or `none` (only for a relay on a trusted network; the password is then refused except on localhost).",
+        "description": "`password`: leave it out to keep the stored one, send null or \"\" to remove it. Without a username no password is kept. TLS: `starttls` (usually port 587), `tls` (implicit, usually 465) or `none` (only for a relay on a trusted network; the password is then refused except on localhost). A host that is an IP literal the server never connects to (link-local, cloud metadata, reserved; private networks too with `FIELDLINE_OUTBOUND_PRIVATE=block`) answers 422 `blocked_host`. Host names are checked when the server connects.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -43839,6 +43992,44 @@
           },
           "403": {
             "description": "RFC 9457 problem details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "description": "RFC 9457 problem details"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The host is an address the server does not connect to (`blocked_host`).",
             "content": {
               "application/json": {
                 "schema": {

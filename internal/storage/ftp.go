@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/jlaffaye/ftp"
+
+	"github.com/willgoodson/fieldline/internal/netguard"
 )
 
 // FTPConfig is an FTP or FTPS server. The Fieldline server streams every upload and download through it.
@@ -61,7 +63,10 @@ func (f *ftpBackend) Kind() string { return FTP }
 
 // conn is one logged-in connection; every operation opens its own, which keeps this robust against idle timeouts.
 func (f *ftpBackend) conn(ctx context.Context) (*ftp.ServerConn, error) {
-	opts := []ftp.DialOption{ftp.DialWithContext(ctx), ftp.DialWithTimeout(20 * time.Second)}
+	// The FTP server is admin-supplied: its control and data connections go through netguard's dialer (no link-local
+	// or cloud metadata addresses, and no private networks with FIELDLINE_OUTBOUND_PRIVATE=block). A passive-mode
+	// answer pointing the data connection elsewhere is checked too.
+	opts := []ftp.DialOption{ftp.DialWithDialer(*netguard.DialerFor(f.cfg.Host, 20*time.Second)), ftp.DialWithContext(ctx)}
 	if f.cfg.TLS != "none" {
 		tc := &tls.Config{ServerName: f.cfg.Host, InsecureSkipVerify: f.cfg.SkipVerify, MinVersion: tls.VersionTLS12} //nolint:gosec // admin-chosen for self-signed servers
 		if f.cfg.TLS == "implicit" {

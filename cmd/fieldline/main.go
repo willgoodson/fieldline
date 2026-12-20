@@ -31,6 +31,7 @@ import (
 	"github.com/willgoodson/fieldline/internal/config"
 	"github.com/willgoodson/fieldline/internal/db"
 	"github.com/willgoodson/fieldline/internal/integrations"
+	"github.com/willgoodson/fieldline/internal/netguard"
 	"github.com/willgoodson/fieldline/internal/seed"
 	"github.com/willgoodson/fieldline/internal/server"
 	"github.com/willgoodson/fieldline/internal/storage"
@@ -108,6 +109,11 @@ func serve(ctx context.Context) error {
 	log := logger(cfg.LogLevel)
 	for _, d := range cfg.Deprecations {
 		log.Warn(d)
+	}
+	// Outbound connections to admin-supplied destinations (webhooks, URL checks, SMTP, S3, FTP) go through netguard.
+	netguard.SetPolicy(cfg.Outbound)
+	if cfg.Outbound.BlockPrivate {
+		log.Info("outbound connections to loopback and private networks are blocked (FIELDLINE_OUTBOUND_PRIVATE=block)")
 	}
 	pool, err := db.Open(ctx, cfg.DatabaseURL)
 	if err != nil {

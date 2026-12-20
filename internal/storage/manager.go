@@ -17,6 +17,7 @@ import (
 	"github.com/willgoodson/fieldline/internal/config"
 	"github.com/willgoodson/fieldline/internal/db"
 	"github.com/willgoodson/fieldline/internal/httpx"
+	"github.com/willgoodson/fieldline/internal/netguard"
 )
 
 // Mask is what the API shows in place of a stored credential. Sending it back keeps the stored value.
@@ -535,7 +536,11 @@ func (m *Manager) run(ctx context.Context, kind string, c Configs) (res TestResu
 		res.DurationMs = time.Since(start).Milliseconds()
 	}()
 	fail := func(step string, err error) TestResult {
-		res.Message = fmt.Sprintf("%s failed: %v", step, err)
+		if b, ok := netguard.AsBlocked(err); ok {
+			res.Message = fmt.Sprintf("%s failed: %s", step, b.Error())
+		} else {
+			res.Message = fmt.Sprintf("%s failed: %v", step, err)
+		}
 		return res
 	}
 	b, err := build(kind, c)

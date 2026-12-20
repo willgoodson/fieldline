@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // Move a booking without dragging: pick the crew, the day and the start. The booking keeps its length.
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { cap, humanize } from '@/shared/format';
 import AppDialog from '@/shared/components/AppDialog.vue';
+import { fieldAttrs, useErrors, type Errors } from '@/shared/formErrors';
 import { fmtTime, sameDay, ymd, type CrewRow, type ScheduleItem } from './util';
 
 export interface MoveTarget { id: string; crewId: string; windowStart: string; windowEnd: string; job: { id: string; number: string; title: string; department?: string | null } }
@@ -18,6 +19,9 @@ const date = ref('');
 const start = ref('');
 const error = ref('');
 const busy = ref(false);
+const form = ref<HTMLFormElement | null>(null);
+const { errors, set: setErrors, focusFirst } = useErrors();
+const attrs = (name: string) => fieldAttrs(errors, 'move', name);
 
 const mins = computed(() => (props.booking ? Math.round((Date.parse(props.booking.windowEnd) - Date.parse(props.booking.windowStart)) / 60_000) : 0));
 const lengthText = computed(() => {
@@ -60,11 +64,31 @@ watch(() => props.open, (open) => {
   date.value = ymd(s);
   start.value = `${String(s.getHours()).padStart(2, '0')}:${String(s.getMinutes()).padStart(2, '0')}`;
   error.value = '';
+  setErrors({});
+});
+
+function check(): Errors {
+  const out: Errors = {};
+  if (!crewId.value) out.crewId = 'Choose a crew.';
+  if (!date.value) out.date = 'Pick a date.';
+  if (!/^\d{1,2}:\d{2}$/.test(start.value)) out.start = 'Enter a start time, like 08:00.';
+  // Nothing to save: say so next to the fields that would change it, rather than greying the button.
+  if (!Object.keys(out).length && unchanged.value) out.crewId = 'Pick a different crew, day or start time to move this booking.';
+  return out;
+}
+
+// Fixing a field clears its message at once.
+watch([crewId, date, start], () => {
+  if (!Object.keys(errors).length) return;
+  const now = check();
+  setErrors(Object.fromEntries(Object.entries(now).filter(([k]) => k in errors)));
 });
 
 async function submit() {
   const b = props.booking;
-  if (!b || !when.value || unchanged.value) return;
+  if (!b) return;
+  setErrors(check());
+  if (Object.keys(errors).length || !when.value) { await nextTick(); focusFirst(form.value); return; }
   busy.value = true;
   error.value = (await props.save(b, crewId.value, when.value)) ?? '';
   busy.value = false;
@@ -73,18 +97,19 @@ async function submit() {
 
 <template>
   <AppDialog id="move-dialog" :open="open" title="Move booking" @close="emit('close')">
-    <form id="move-form" @submit.prevent="submit">
+    <form id="move-form" ref="form" novalidate @submit.prevent="submit">
       <p v-if="booking" class="book-job"><strong>{{ booking.job.title }}</strong> <span class="muted">{{ booking.job.number }}</span></p>
       <label>Crew
-        <select v-model="crewId" name="crewId" required>
+        <select v-model="crewId" v-bind="attrs('crewId')" required>
           <optgroup v-if="suggested.length" :label="`${cap(humanize(dept))} crews`"><option v-for="c in suggested" :key="c.id" :value="c.id">{{ c.name }}</option></optgroup>
           <optgroup v-if="suggested.length" label="Other crews"><option v-for="c in others" :key="c.id" :value="c.id">{{ c.name }}</option></optgroup>
           <template v-else><option v-for="c in crews" :key="c.id" :value="c.id">{{ c.name }}</option></template>
         </select>
+        <span v-if="errors.crewId" id="move-crewId-err" class="field-error">{{ errors.crewId }}</span>
       </label>
       <div class="form-row">
-        <label>Date <input v-model="date" name="date" type="date" required></label>
-        <label>Start <input v-model="start" name="start" type="time" required></label>
+        <label>Date <input v-model="date" v-bind="attrs('date')" type="date" required><span v-if="errors.date" id="move-date-err" class="field-error">{{ errors.date }}</span></label>
+        <label>Start <input v-model="start" v-bind="attrs('start')" type="time" required><span v-if="errors.start" id="move-start-err" class="field-error">{{ errors.start }}</span></label>
       </div>
       <p class="day-note" :class="{ clash }" aria-live="polite">
         Keeps its length ({{ lengthText }}).
@@ -93,7 +118,7 @@ async function submit() {
       <p class="error" role="alert">{{ error }}</p>
       <menu>
         <button type="button" @click="emit('close')">Cancel</button>
-        <button id="move-submit" type="submit" class="primary" :disabled="busy || unchanged">{{ busy ? 'Moving…' : 'Move booking' }}</button>
+        <button id="move-submit" type="submit" class="primary" :disabled="busy">{{ busy ? 'Moving…' : 'Move booking' }}</button>
       </menu>
     </form>
   </AppDialog>

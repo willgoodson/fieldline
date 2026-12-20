@@ -51,6 +51,22 @@ GIS adapters are now templates that fill in such a mapping and do what the adapt
   Presets are copied into a subscription when picked, so saved webhooks are unchanged. New: `mattermost`,
   `pagerduty`, `opsgenie`, `twilio-sms`, `ntfy` and `rest`. Presets now carry `url` and `credentials`.
 
+## Outbound network safety
+
+Webhooks, action targets, URL checks of inbound integrations, the mail server and S3/FTP storage now refuse to
+connect to link-local addresses (including cloud metadata at 169.254.169.254 and `fd00:ec2::254`), "this network",
+multicast and reserved ranges. See [Outbound network safety](wiki/operations.md#outbound-network-safety).
+
+- **Nothing to do for most installs.** Loopback and private networks are still allowed by default.
+- A saved destination in a refused range now fails each delivery or check with `Blocked: …` in words. Saving a URL or
+  mail server whose host is such an IP literal answers 422 (`blocked_url`, `blocked_host`).
+- New settings: `FIELDLINE_OUTBOUND_PRIVATE=block` also refuses loopback and private networks, and
+  `FIELDLINE_OUTBOUND_ALLOW` lists the hosts and networks that stay reachable then.
+- URL checks of inbound integrations follow at most 3 redirects (was 5).
+- **Inbound integrations that check a URL refuse pushed messages.** `POST /integrations/{key}/inbound` to an
+  integration in `poll` mode now answers 409 `integration_polls` (it used to run the message). Switch the integration
+  to push mode if a system still sends to it.
+
 ## Environment variables
 
 `JMS_*` is now `FIELDLINE_*` (`FIELDLINE_PORT`, `_HOST`, `_TOKEN_SECRET`, `_TOKEN_TTL_SECONDS`, `_REFRESH_TTL_DAYS`,

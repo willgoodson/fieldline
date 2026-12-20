@@ -3,7 +3,7 @@
 // tab shows; the selected key is the v-model.
 // Keyboard (WAI-ARIA tabs, automatic activation): Tab reaches only the selected tab (roving tabindex); Left/Right move
 // to the previous or next tab and wrap, Home and End go to the first and last. Moving selects the tab.
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 export interface TabItem { key: string; label: string; count?: string; hidden?: boolean }
 
@@ -14,6 +14,27 @@ const list = ref<HTMLElement | null>(null);
 const visible = computed(() => props.tabs.filter((t) => !t.hidden));
 // The tab Tab lands on: the selected one, or the first if the selection is hidden or unknown.
 const focusKey = computed(() => (visible.value.some((t) => t.key === model.value) ? model.value : visible.value[0]?.key));
+
+// When the tabs don't fit they scroll sideways. A fade on the edge that has more tabs behind it says so (and goes away
+// at the end), and the selected tab is kept in view.
+const more = ref({ start: false, end: false });
+function measure() {
+  const el = list.value;
+  if (!el) return;
+  more.value = { start: el.scrollLeft > 4, end: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 };
+}
+function reveal() {
+  const el = list.value?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+  el?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
+  measure();
+}
+let ro: ResizeObserver | undefined;
+onMounted(() => {
+  measure();
+  if (typeof ResizeObserver !== 'undefined' && list.value) { ro = new ResizeObserver(measure); ro.observe(list.value); }
+});
+onBeforeUnmount(() => ro?.disconnect());
+watch(() => [model.value, props.tabs], () => nextTick(reveal), { deep: true });
 
 async function onKey(e: KeyboardEvent) {
   const keys = visible.value.map((t) => t.key);
@@ -35,7 +56,7 @@ async function onKey(e: KeyboardEvent) {
 </script>
 
 <template>
-  <div ref="list" class="tabs" role="tablist" :aria-label="label" @keydown="onKey">
+  <div ref="list" class="tabs" :class="{ 'more-start': more.start, 'more-end': more.end }" role="tablist" :aria-label="label" @keydown="onKey" @scroll.passive="measure">
     <template v-for="t in tabs" :key="t.key">
       <button v-if="!t.hidden" type="button" role="tab" :data-tab="t.key" :aria-selected="model === t.key"
         :tabindex="t.key === focusKey ? 0 : -1" @click="model = t.key">

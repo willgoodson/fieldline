@@ -168,7 +168,9 @@ async function submit() {
       },
       headers: { 'idempotency-key': crypto.randomUUID() },
     });
-    toast(`Created ${job.number}${point.value ? '' : ' (no map location yet)'}`, point.value ? '' : 'warn');
+    // Without a pin the job can't be scheduled yet, so the toast offers the way to fix it, on the job page's editor.
+    if (point.value) toast(`Created ${job.number}`);
+    else toast(`Created ${job.number}. It has no map location yet.`, 'warn', { label: 'Add location', run: () => { location.href = `/workorders/#job=${encodeURIComponent(job.id)}&locate=1`; } });
     emit('created', job.id);
   } catch (err) {
     error.value = describeError(err);

@@ -40,6 +40,13 @@ ul.plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: var(--page-pad); overflow-x: auto; scrollbar-width: none; }
 .tabs::-webkit-scrollbar { display: none; }
 .tabs button { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 12px; color: var(--muted); white-space: nowrap; }
+/* More tabs than fit: fade the edge that has more behind it (TabBar sets .more-start / .more-end). */
+.tabs.more-end { mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+.tabs.more-start { mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); }
+.tabs.more-start.more-end { mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
+.tabs { scroll-snap-type: x proximity; scroll-padding-inline: 16px; }
+.tabs button { scroll-snap-align: start; }
+@media (pointer: coarse) { .tabs button { min-height: var(--tap-min); } }
 .tabs button:hover { background: none; color: var(--ink); }
 .tabs button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
 .count { color: var(--muted); font-weight: 400; font-size: var(--text-sm); margin-left: 4px; }
@@ -65,6 +72,7 @@ td.empty, td.loading { padding: 16px 10px; }
 
 /* Rows of fields side by side in a form (they stack on a narrow screen), and a row of buttons. */
 .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+.form-row > label { align-content: start; } /* an error under one field must not stretch its neighbours */
 .btn-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
 /* Small things */

@@ -2,6 +2,7 @@
 // The open job: what to do next, then everything the job has. Reads go through the phone's cache, so a job that was
 // opened (or prefetched) before opens with no signal. `load` is also called to refresh in place after any change.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
+import MoreMenu from '@/shared/components/MoreMenu.vue';
 import NotesThread from '@/shared/components/NotesThread.vue';
 import type { JsonSchema } from '@/shared/fields';
 import { fmtDateTime, humanize } from '@/shared/format';
@@ -11,7 +12,7 @@ import { describeError } from '@/shared/problem';
 const scrollBehavior = (): ScrollBehavior => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
 import type { EvidenceItem } from '@/shared/evidence';
 import { BOOKING_FLOW, missingEvidence, myBooking, nextStep, type NowAction, type NowStep } from './flow';
-import { editUsage, fillForm, pickAndUpload, runTransition, sendNote, setBookingStatus, tickTask } from './actions';
+import { editUsage, fillForm, pickAndUpload, reportProblem, runTransition, sendNote, setBookingStatus, tickTask } from './actions';
 import { myDepartments, withQueuedTicks } from './checklist';
 import { queuedPhotos, storedPhotos } from './gallery';
 import * as offline from './offline';
@@ -141,6 +142,7 @@ async function runNow(action: NowAction) {
   }
 }
 
+const jobClosed = computed(() => ['done', 'cancelled'].includes(data.value?.job.stage.category ?? ''));
 const dirHref = computed(() => (data.value ? directionsUrl(data.value.job) : null));
 const sla = computed(() => (data.value ? slaHint(data.value.job) : null));
 const contact = computed(() => {
@@ -166,7 +168,7 @@ const subtitle = computed(() => {
   const j = data.value?.job;
   if (!j) return '';
   // The stage is the office's workflow; the crew's own visit (on my way, on site) is shown next to it so a check-in is seen here.
-  const visit = { en_route: 'You are on your way', on_site: 'You are on site' }[myBooking(data.value?.asg ?? [], new Set(state.myCrews.map((c) => c.id)))?.status ?? ''];
+  const visit = { en_route: 'You are on your way', on_site: 'You are checked in' }[myBooking(data.value?.asg ?? [], new Set(state.myCrews.map((c) => c.id)))?.status ?? ''];
   return [j.number, humanize(j.jobType), j.stage.name, visit, sla.value && !slaUrgent.value ? sla.value.text : null].filter(Boolean).join(' · ');
 });
 /** Dispatch's note on my crew's booking ("customer home after 8:30"): worth seeing before tapping On my way. */
@@ -211,7 +213,12 @@ function onPartKey(e: KeyboardEvent) {
     <template v-else-if="data">
       <button type="button" class="small back" @click="closeJob">← Jobs</button>
       <header class="job-head">
-        <h2>{{ data.job.title }}</h2>
+        <div class="job-title-row">
+          <h2>{{ data.job.title }}</h2>
+          <MoreMenu v-if="!jobClosed" text="Actions" label="Job actions">
+            <button type="button" role="menuitem" @click="reportProblem(data.job)">Report a problem…</button>
+          </MoreMenu>
+        </div>
         <p class="job-sub">{{ subtitle }}</p>
         <p v-if="addressText(data.job.address)" class="job-addr">{{ addressText(data.job.address) }}</p>
         <p v-if="slaUrgent || data.job.priority === 'emergency' || data.job.priority === 'high'" class="card-flags">

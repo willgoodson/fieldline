@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // Book a crew for a job: crew, day, start and length. A crew from another company asks before the job moves over.
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { cap, humanize } from '@/shared/format';
 import { api } from '@/shared/api';
 import AppDialog from '@/shared/components/AppDialog.vue';
+import { fieldAttrs, useErrors, type Errors } from '@/shared/formErrors';
 import { describeError } from '@/shared/problem';
 import { toast } from '@/shared/toast';
 import { confirmOrgMove } from './orgMove';
@@ -20,6 +21,9 @@ const hours = ref('3');
 const notes = ref('');
 const error = ref('');
 const busy = ref(false);
+const form = ref<HTMLFormElement | null>(null);
+const { errors, set: setErrors, focusFirst } = useErrors();
+const attrs = (name: string) => fieldAttrs(errors, 'book', name);
 
 /** Crews in the job's department come first, as suggestions; the rest follow. */
 const dept = computed(() => (props.job?.stage ? stageDept(props.job as CardJob) : null));
@@ -69,6 +73,7 @@ watch(() => props.open, (open) => {
   hours.value = '3';
   notes.value = '';
   error.value = '';
+  setErrors({});
 });
 // Changing crew or day moves the start past what is already booked, unless it was changed by hand.
 let startTouched = false;
@@ -76,9 +81,31 @@ watch(() => props.open, () => { startTouched = false; });
 const touchStart = () => { startTouched = true; };
 watch([crewId, date], () => { if (props.open && !startTouched) start.value = firstFreeStart(); });
 
+/** What is wrong with the form, per field, in words that say how to fix it. */
+function check(): Errors {
+  const out: Errors = {};
+  if (!crewId.value) out.crewId = 'Choose a crew.';
+  if (!date.value) out.date = 'Pick a date.';
+  if (!/^\d{1,2}:\d{2}$/.test(start.value)) out.start = 'Enter a start time, like 08:00.';
+  const hrs = Number(hours.value.replace(',', '.'));
+  if (!hours.value.trim()) out.hours = 'Enter how many hours.';
+  else if (!Number.isFinite(hrs) || hrs <= 0 || hrs > 24) out.hours = 'Enter hours between 0.25 and 24, like 2 or 1.5.';
+  else if (hrs < 0.25) out.hours = 'Enter at least 0.25 hours.';
+  return out;
+}
+
+// Fixing a field clears its message at once.
+watch([crewId, date, start, hours], () => {
+  if (!Object.keys(errors).length) return;
+  const now = check();
+  setErrors(Object.fromEntries(Object.entries(now).filter(([k]) => k in errors)));
+});
+
 async function submit() {
   const job = props.job;
   if (!job) return;
+  setErrors(check());
+  if (Object.keys(errors).length) { await nextTick(); focusFirst(form.value); return; }
   const [y, mo, d] = date.value.split('-').map(Number) as [number, number, number];
   const [h, mi] = start.value.split(':').map(Number) as [number, number];
   const from = new Date(y, mo - 1, d, h, mi);
@@ -124,21 +151,22 @@ async function submit() {
 
 <template>
   <AppDialog id="book-dialog" :open="open" title="Book crew" @close="emit('close')">
-    <form id="book-form" @submit.prevent="submit">
+    <form id="book-form" ref="form" novalidate @submit.prevent="submit">
       <p v-if="job" id="book-job" class="book-job"><strong>{{ job.title }}</strong> <span class="muted">{{ job.number }}</span></p>
       <p v-if="!crews.length" class="muted">There are no active crews yet. <a href="/people/#crews">Add crews in People</a>.</p>
       <label>Crew
-        <select v-model="crewId" name="crewId" required>
+        <select v-model="crewId" v-bind="attrs('crewId')" required>
           <option value="" disabled>Choose a crew</option>
           <optgroup v-if="suggested.length" :label="`${cap(humanize(dept))} crews`"><option v-for="c in suggested" :key="c.id" :value="c.id">{{ c.name }}</option></optgroup>
           <optgroup v-if="suggested.length" label="Other crews"><option v-for="c in others" :key="c.id" :value="c.id">{{ c.name }}</option></optgroup>
           <template v-else><option v-for="c in crews" :key="c.id" :value="c.id">{{ c.name }}</option></template>
         </select>
+        <span v-if="errors.crewId" id="book-crewId-err" class="field-error">{{ errors.crewId }}</span>
       </label>
       <div class="form-row">
-        <label>Date <input v-model="date" name="date" type="date" required></label>
-        <label>Start <input v-model="start" name="start" type="time" required @input="touchStart"></label>
-        <label>Hours <input v-model="hours" name="hours" type="text" inputmode="decimal" pattern="([0-9]|1[0-9]|2[0-4])([.,][0-9]+)?" title="Hours, for example 2 or 1.5" required></label>
+        <label>Date <input v-model="date" v-bind="attrs('date')" type="date" required><span v-if="errors.date" id="book-date-err" class="field-error">{{ errors.date }}</span></label>
+        <label>Start <input v-model="start" v-bind="attrs('start')" type="time" required @input="touchStart"><span v-if="errors.start" id="book-start-err" class="field-error">{{ errors.start }}</span></label>
+        <label>Hours <input v-model="hours" v-bind="attrs('hours')" type="text" inputmode="decimal" required><span v-if="errors.hours" id="book-hours-err" class="field-error">{{ errors.hours }}</span></label>
       </div>
       <p id="book-day" class="day-note" :class="{ clash }" aria-live="polite">{{ clash ? 'Overlaps a booking this crew already has. You can still book it.' : dayText }}<template v-if="clash"> {{ dayText }}</template></p>
       <details class="book-more" :open="!!notes">
@@ -148,7 +176,7 @@ async function submit() {
       <p id="book-error" class="error" role="alert">{{ error }}</p>
       <menu>
         <button type="button" @click="emit('close')">Cancel</button>
-        <button id="book-submit" type="submit" class="primary" :disabled="busy || !crewId">{{ busy ? 'Booking…' : 'Book crew' }}</button>
+        <button id="book-submit" type="submit" class="primary" :disabled="busy">{{ busy ? 'Booking…' : 'Book crew' }}</button>
       </menu>
     </form>
   </AppDialog>

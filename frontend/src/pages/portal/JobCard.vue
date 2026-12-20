@@ -23,7 +23,7 @@ const flow = computed(() => (props.booking ? BOOKING_FLOW[props.booking.status] 
 const sla = computed(() => { const s = slaHint(full.value); return s && s.cls !== 'sla' ? s : null; });
 const href = computed(() => directionsUrl(props.job));
 const where = computed(() => addressText(props.job.address) || humanize(props.job.jobType));
-const STATUS: Record<string, string> = { en_route: 'On my way', on_site: 'On site', completed: 'Done', cancelled: 'Cancelled' };
+const STATUS: Record<string, string> = { en_route: 'On my way', on_site: 'Checked in', completed: 'Done', cancelled: 'Cancelled' };
 const status = computed(() => {
   const b = props.booking;
   if (!b) return null;
@@ -31,6 +31,7 @@ const status = computed(() => {
   if (b.queued) return `${word ?? humanize(b.status)} · waiting for signal`;
   return word ?? null;
 });
+const chipClass = computed(() => ({ en_route: 'en-route', on_site: 'live', completed: 'ok' } as Record<string, string>)[props.booking?.status ?? ''] ?? '');
 const done = computed(() => props.booking?.status === 'completed' || props.booking?.status === 'cancelled');
 const meta = computed(() => [props.job.number, props.showStage ? stageName(full.value) : null, props.sub].filter(Boolean).join(' · '));
 </script>
@@ -44,7 +45,7 @@ const meta = computed(() => [props.job.number, props.showStage ? stageName(full.
         <span v-if="hero" class="card-eyebrow">Next stop</span>
         <span class="card-time">
           <span>{{ window ?? job.number }}</span>
-          <span v-if="status" class="chip" :class="{ ok: booking?.status === 'completed', live: !done }">{{ status }}</span>
+          <span v-if="status" class="chip" :class="chipClass">{{ status }}</span>
         </span>
         <span class="card-title">{{ job.title }}</span>
         <span class="card-meta">{{ where }}</span>

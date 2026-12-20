@@ -27,5 +27,6 @@
   .cm button.small { min-height: 40px; padding: 6px 12px; font-size: 14px; }
   .cm textarea { font-size: 16px; min-height: 88px; }
   .cm label.inline { min-height: var(--tap-min); font-size: 14px; }
-  .cm label.inline input { width: 20px; height: 20px; }
+  .cm label.inline { gap: var(--space-2); padding-right: var(--space-3); }
+  .cm label.inline input { width: 24px; height: 24px; }
 }

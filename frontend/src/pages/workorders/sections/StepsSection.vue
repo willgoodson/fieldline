@@ -7,11 +7,12 @@ import { askFields } from '@/shared/dialogs';
 import { failureText, fieldsStepNeeds, stepFieldSpecs, type JsonSchema } from '@/shared/fields';
 import { describeError } from '@/shared/problem';
 import { toast } from '@/shared/toast';
+import { transitionMessage } from '@/shared/transitionToast';
 import CardSection from '../CardSection.vue';
 import { type Abilities, type FullJob } from '../util';
 
 const props = defineProps<{ job: FullJob; can: Abilities; schema: JsonSchema }>();
-const emit = defineEmits<{ changed: [] }>();
+const emit = defineEmits<{ changed: []; 'add-location': [] }>();
 
 type Step = FullJob['transitions'][number];
 const needs = (t: Step) => fieldsStepNeeds(t);
@@ -27,6 +28,9 @@ const ACCESS_GUARDS = ['scope', 'role', 'org', 'department'];
 const notMine = (t: Step) => !props.can.transition || t.allowed || t.failures.some((f) => ACCESS_GUARDS.includes(f.guard));
 const why = (t: Step) => (notMine(t) ? 'Not available to you' : t.failures.map((f) => failureText(f, props.schema)).join('; '));
 
+/** A step held back only by the job having no map location: the fix is on this page, so offer it right there. */
+const needsLocation = (t: Step) => props.can.editJob && !notMine(t) && t.failures.some((f) => f.guard === 'hasLocation');
+
 async function run(t: Step) {
   let input: Record<string, unknown> | undefined;
   const missing = needs(t);
@@ -36,8 +40,8 @@ async function run(t: Step) {
     input = values;
   }
   try {
-    await api.post('/jobs/{id}/transitions', { path: { id: props.job.id }, body: { transition: t.key, input }, headers: ifMatch(props.job.version) });
-    toast(`${props.job.number}: ${t.name}`);
+    const { data } = await api.post('/jobs/{id}/transitions', { path: { id: props.job.id }, body: { transition: t.key, input }, headers: ifMatch(props.job.version) });
+    toast(transitionMessage(props.job.number, t, data));
   } catch (err) {
     toast(failedText(err), 'err');
   }
@@ -60,6 +64,7 @@ const failedText = (err: unknown) => ((err as { status?: number }).status === 41
         <li v-for="t in waiting" :key="t.key">
           <strong>{{ t.name }}</strong>
           <span class="muted">{{ why(t) }}</span>
+          <button v-if="needsLocation(t)" type="button" class="small" @click="emit('add-location')">Add location…</button>
         </li>
       </ul>
       <p v-if="ending.length" class="step-ending">

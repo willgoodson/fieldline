@@ -44,6 +44,7 @@ import (
 
 	"github.com/willgoodson/fieldline/internal/db"
 	"github.com/willgoodson/fieldline/internal/httpx"
+	"github.com/willgoodson/fieldline/internal/netguard"
 	"github.com/willgoodson/fieldline/internal/secrets"
 	"github.com/willgoodson/fieldline/internal/transforms"
 	"github.com/willgoodson/fieldline/internal/webhooks"
@@ -243,7 +244,11 @@ func compilePoll(s pollSettings) (*compiledPoll, []Problem) {
 	if strings.TrimSpace(s.URL) == "" {
 		c.add("/poll/url", "Enter the URL to check.")
 	} else if err := webhooks.CheckURL(s.URL); err != nil {
-		c.add("/poll/url", "Enter a full URL that starts with https:// (or http://).")
+		if b, ok := netguard.AsBlocked(netguard.CheckURL(s.URL)); ok {
+			c.add("/poll/url", "%s", b.Error())
+		} else {
+			c.add("/poll/url", "Enter a full URL that starts with https:// (or http://).")
+		}
 	}
 	if s.IntervalMinutes < 1 {
 		c.add("/poll/intervalMinutes", "Check at most once a minute: the interval must be at least 1 minute.")
@@ -422,16 +427,10 @@ func invalidPoll(problems []Problem) error {
 // Fetching and reading items
 // ---------------------------------------------------------------------------
 
-// pollClient follows a few redirects, to http(s) only.
-var pollClient = &http.Client{CheckRedirect: func(req *http.Request, via []*http.Request) error {
-	if len(via) >= 5 {
-		return errors.New("stopped after 5 redirects")
-	}
-	if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
-		return fmt.Errorf("redirected to a %s: URL, which is not http(s)", req.URL.Scheme)
-	}
-	return nil
-}}
+// pollClient follows at most 3 redirects, to http(s) only. Every connection, each redirect's included, goes through
+// netguard, so neither the URL nor a redirect reaches link-local, cloud metadata or reserved addresses (nor loopback
+// and private networks with FIELDLINE_OUTBOUND_PRIVATE=block).
+var pollClient = &http.Client{Transport: netguard.Transport(), CheckRedirect: netguard.CheckRedirect}
 
 // readable is an error whose text is fit for the admin as is.
 type readable struct{ msg string }

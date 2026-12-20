@@ -367,6 +367,12 @@ func Receive(ctx context.Context, pool *pgxpool.Pool, key, id, timestamp, signat
 	if integ == nil || !webhooks.Verify(integ.InboundSecret, id, timestamp, signature, rawBody) {
 		return nil, httpx.Unauthorized("invalid or missing webhook signature")
 	}
+	// An integration that checks a URL takes its messages from there only; a push would bypass its settings.
+	if integ.Mode == ModePoll {
+		return nil, httpx.Conflict("integration_polls", fmt.Sprintf("Integration '%s' checks a URL for new items instead of "+
+			"receiving pushed messages, so this message was not accepted. Send it to the URL the integration checks, or "+
+			"switch the integration to receive messages in Operations > Integrations.", key))
+	}
 	var parsed any
 	if err := json.Unmarshal([]byte(rawBody), &parsed); err != nil {
 		return nil, httpx.BadRequest("invalid_json", "body is not valid JSON")

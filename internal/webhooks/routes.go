@@ -17,6 +17,7 @@ import (
 	"github.com/willgoodson/fieldline/internal/events"
 	"github.com/willgoodson/fieldline/internal/httpx"
 	"github.com/willgoodson/fieldline/internal/ids"
+	"github.com/willgoodson/fieldline/internal/netguard"
 	"github.com/willgoodson/fieldline/internal/transforms"
 )
 
@@ -111,7 +112,8 @@ func CheckTransform(t *string) error {
 	return nil
 }
 
-// CheckURL requires an absolute http(s) URL.
+// CheckURL requires an absolute http(s) URL, and refuses (422) an IP literal the outbound policy never sends to.
+// Host names are not resolved here: deliveries are checked again on every connection.
 func CheckURL(raw string) error {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme == "" || ((u.Scheme == "http" || u.Scheme == "https") && u.Host == "") {
@@ -119,6 +121,9 @@ func CheckURL(raw string) error {
 	}
 	if u.Scheme != "https" && u.Scheme != "http" {
 		return httpx.BadRequest("invalid_url", "url must be http or https")
+	}
+	if err := netguard.CheckLiteral(u.Hostname()); err != nil {
+		return httpx.Unprocessable("blocked_url", err.Error())
 	}
 	return nil
 }

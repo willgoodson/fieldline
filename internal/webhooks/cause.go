@@ -18,6 +18,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/willgoodson/fieldline/internal/netguard"
 )
 
 // describeError says in words why the receiver was not reached.
@@ -39,6 +41,9 @@ func describeError(err error, timeout time.Duration) string {
 	var hostname x509.HostnameError
 	var invalid x509.CertificateInvalidError
 	var recordHeader tls.RecordHeaderError
+	if b, ok := netguard.AsBlocked(err); ok {
+		return b.Error()
+	}
 	switch {
 	case errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()):
 		return fmt.Sprintf("Timed out: no answer from%s within %d s", orReceiver(at), int(math.Round(timeout.Seconds())))

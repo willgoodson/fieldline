@@ -29,7 +29,7 @@ From the top:
 4. The site contact's note and dispatch's note on your booking, if there are any.
 5. Section tabs: **Work**, **Photos**, **Forms**, **Notes** and **More**. A count shows what is left to do, how many photos there are, and how many forms are submitted.
 
-- **Work**: the office's notes, the checklist, **Still missing** and **Workflow steps**.
+- **Work**: the office's notes, the checklist, **Still missing** and, when the job has a hold or a step you can take, **Workflow steps**. With nothing to show, that card is not there.
 - **Photos**: photos and documents.
 - **Forms**: submitted forms, drafts, and forms to fill.
 - **Notes**: the notes thread.
@@ -42,14 +42,14 @@ A job always opens on **Work**.
 The **Next stop** card on Today and the **Next step** card on the job show one booking button. Tap it as you go:
 
 1. **On my way**. Dispatch sees you are heading there.
-2. **Check in at site**. Tap on arrival. This is the booking check-in; a workflow step with a similar name, such as **Arrived on site**, is a separate job step that comes later.
+2. **Check in at site**. Tap on arrival. In the Today list the stop then shows a **Checked in** label (**On my way** before that, **Done** after; a stop not yet started shows none). This is the booking check-in; a workflow step with a similar name, such as **Arrived on site**, is a separate job step that comes later.
 3. **Finish visit**. Tap when you are done.
 
 A finished stop moves under **Done** with a ✓. Other stops have no button on the list: open the job to use them. The booking is also under **More**, then **Crew booking**.
 
 ## Follow the Next step card
 
-The **Next step** card on the job shows the one next thing to do. Tap its button. A bar below it shows how far along you are: green parts are done and the blue part is now. The caption says, for example, **Step 2 of 5 · then Checklist**. The number of steps is worked out from what the job has (booking, safety form, checklist, photos and forms, workflow steps), so it stays the same. A step turns green only when its work is really done: the booking has moved on, the safety form is submitted, the checklist is ticked, nothing is missing, or the workflow step is taken. So after **Check in at site** you are at **Step 3 of 4** until the safety form is in. Workflow steps only the office can take are not counted. The job's subtitle shows **You are on your way** or **You are on site** next to the stage, because the stage is the office's and does not change when you check in. When there is nothing left for you, the bar is hidden.
+The **Next step** card on the job shows the one next thing to do. Tap its button. A bar below it shows how far along you are: green parts are done and the blue part is now. The caption says, for example, **Step 2 of 5 · then Checklist**. The number of steps is worked out from what the job has (booking, safety form, checklist, photos and forms, workflow steps), so it stays the same. A step turns green only when its work is really done: the booking has moved on, the safety form is submitted, the checklist is ticked, nothing is missing, or the workflow step is taken. So after **Check in at site** you are at **Step 3 of 4** until the safety form is in. Workflow steps only the office can take are not counted. The job's subtitle shows **You are on your way** or **You are checked in** next to the stage, because the stage is the office's and does not change when you check in. When there is nothing left for you, the bar is hidden.
 
 The order is:
 
@@ -97,11 +97,11 @@ Select a submitted form to read it. If it allows, **Submit correction** adds a n
 
 ## Move a job on
 
-On the **Work** tab, under **Workflow steps**, select a step button. A blocked step shows **Not yet:** and the reasons.
+On the **Work** tab, under **Workflow steps** (shown only when there is a step for you), select a step button. A blocked step shows **Not yet:** and the reasons.
 
 ## Report a problem
 
-1. On the job's **Work** tab, select **Report a problem…** next to **Workflow steps**.
+1. At the top of the job, select **Actions**, then **Report a problem…**. The menu is not shown on finished or cancelled jobs.
 2. Under **What's stopping you?**, pick one: Customer not home / not available, Can't get access, Missing material, Unsafe to work, Weather, Needs engineering / different plan, or Something else.
 3. Enter **Details for dispatch**.
 4. Select **Put on hold**.
@@ -141,7 +141,7 @@ An **URGENT** banner stays on screen until you open or dismiss it.
 
 ## Add your bookings to your phone's calendar
 
-Open **Upcoming** and select **Subscribe in your calendar**. Opening the dialog never makes a link. If there is none, it says **No calendar link yet**; select **Create link**. Then select **Open in calendar app**, or **Copy link** and paste it into your calendar app. If you turn a link off, the dialog shows **No calendar link yet** again. The link starts with the address you are using; if your calendar can't reach it, ask your admin to set the site's public address (`FIELDLINE_PUBLIC_URL`). Your bookings then show beside the rest of your day. The calendar is read only: change bookings in Fieldline, not in the calendar. It needs signal to get the link.
+Above the lists, next to **Refresh**, select **More**, then **Subscribe to calendar** (the same place on a phone and on a desktop). Opening the dialog never makes a link. If there is none, it says **No calendar link yet**; select **Create link**. Then select **Open in calendar app**, or **Copy link** and paste it into your calendar app. If you turn a link off, the dialog shows **No calendar link yet** again. The link starts with the address you are using; if your calendar can't reach it, ask your admin to set the site's public address (`FIELDLINE_PUBLIC_URL`). Your bookings then show beside the rest of your day. The calendar is read only: change bookings in Fieldline, not in the calendar. It needs signal to get the link.
 
 ## Work offline
 

@@ -20,7 +20,7 @@ function apiPrefixes(): string[] {
   const spec = JSON.parse(readFileSync(resolve(root, '../openapi/openapi.json'), 'utf8')) as { paths: Record<string, unknown> };
   const fromSpec = Object.keys(spec.paths).map((p) => p.split('/')[1] ?? '').filter(Boolean);
   // Served by the Go server but not described by the contract.
-  return [...new Set([...fromSpec, 'health', 'ready', 'openapi.json'])].filter((p) => !ported.includes(p));
+  return [...new Set([...fromSpec, 'health', 'ready', 'openapi.json', 'storage', 'calendar'])].filter((p) => !ported.includes(p));
 }
 
 /** Puts the theme script in every page's <head>, so the right colours apply before first paint. */

@@ -39,7 +39,7 @@ const reload = (job: JobRef, quiet = false) => openJob(job.id, { quiet });
 // ---------------------------------------------------------------------------
 
 export async function setBookingStatus(a: Assignment | Booking, status: string, jobId: string): Promise<void> {
-  if (status === 'completed' && !await confirmDialog({ title: 'Mark booking done?', message: 'This tells dispatch the crew has finished on site. It cannot be undone from here.', okLabel: 'Mark booking done' })) return;
+  if (status === 'completed' && !await confirmDialog({ title: 'Finish this visit?', message: 'This tells dispatch the crew is done on site. It cannot be undone from here.', okLabel: 'Finish visit' })) return;
   try {
     const job = state.jobs.find((j) => j.id === jobId) ?? { id: jobId, number: '' };
     // The words on the button the tech tapped ("On my way"), not the API's status name.

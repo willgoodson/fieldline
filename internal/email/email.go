@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/willgoodson/fieldline/internal/db"
+	"github.com/willgoodson/fieldline/internal/netguard"
 	"github.com/willgoodson/fieldline/internal/secrets"
 )
 
@@ -191,12 +192,17 @@ func Send(ctx context.Context, s *Settings, m Message, timeout time.Duration) er
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	addr := net.JoinHostPort(s.Host, strconv.Itoa(s.Port))
-	dialer := &net.Dialer{}
+	// The mail server is admin-supplied: dial through netguard (no link-local or cloud metadata addresses, and no
+	// private networks with FIELDLINE_OUTBOUND_PRIVATE=block).
 	var conn net.Conn
-	if s.TLS == "tls" {
-		conn, err = (&tls.Dialer{NetDialer: dialer, Config: &tls.Config{ServerName: s.Host}}).DialContext(ctx, "tcp", addr)
-	} else {
-		conn, err = dialer.DialContext(ctx, "tcp", addr)
+	conn, err = netguard.DialContext(ctx, "tcp", addr)
+	if err == nil && s.TLS == "tls" {
+		tc := tls.Client(conn, &tls.Config{ServerName: s.Host})
+		if err = tc.HandshakeContext(ctx); err != nil {
+			conn.Close()
+		} else {
+			conn = tc
+		}
 	}
 	if err != nil {
 		return fmt.Errorf("smtp: cannot connect to %s: %s", addr, dialCause(err))
@@ -251,6 +257,9 @@ func Send(ctx context.Context, s *Settings, m Message, timeout time.Duration) er
 func dialCause(err error) string {
 	var dns *net.DNSError
 	var ne net.Error
+	if b, ok := netguard.AsBlocked(err); ok {
+		return b.Error()
+	}
 	switch {
 	case errors.As(err, &dns):
 		return "DNS lookup failed for " + dns.Name

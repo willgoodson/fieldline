@@ -22,6 +22,7 @@ import (
 	"github.com/willgoodson/fieldline/internal/events"
 	"github.com/willgoodson/fieldline/internal/httpx"
 	"github.com/willgoodson/fieldline/internal/ids"
+	"github.com/willgoodson/fieldline/internal/netguard"
 	"github.com/willgoodson/fieldline/internal/transforms"
 )
 
@@ -52,8 +53,10 @@ func DefaultWorkerOptions() WorkerOptions {
 	return WorkerOptions{PollInterval: 500 * time.Millisecond, BatchSize: 100, MaxAttempts: 12, Backoff: DefaultBackoff, RequestTimeout: 10 * time.Second}
 }
 
-// noRedirect keeps a 3xx answer as the answer (fetch's redirect: 'manual').
-var client = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+// client keeps a 3xx answer as the answer (fetch's redirect: 'manual'), so a delivery never follows a redirect. Its
+// connections go through netguard: link-local, cloud metadata and reserved addresses are refused when dialled (and
+// loopback and private networks with FIELDLINE_OUTBOUND_PRIVATE=block).
+var client = &http.Client{Transport: netguard.Transport(), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 // PostResult is what came back from a POST: a status, or an error when the receiver was not reached.
 type PostResult struct {

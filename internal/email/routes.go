@@ -8,6 +8,7 @@ import (
 
 	"github.com/willgoodson/fieldline/internal/app"
 	"github.com/willgoodson/fieldline/internal/httpx"
+	"github.com/willgoodson/fieldline/internal/netguard"
 )
 
 type settingsView struct {
@@ -82,6 +83,9 @@ func Register(rt *httpx.Router, a *app.App) {
 		host := strings.TrimSpace(in.Host)
 		if host == "" || strings.ContainsAny(host, " /:") {
 			return httpx.BadRequest("invalid_host", "host must be a server name, like smtp.example.com")
+		}
+		if err := netguard.CheckLiteral(host); err != nil {
+			return httpx.Unprocessable("blocked_host", err.Error())
 		}
 		// password: absent keeps the stored one, null or "" removes it, a value replaces it.
 		_, hasPassword := httpx.BodyMap(r)["password"]

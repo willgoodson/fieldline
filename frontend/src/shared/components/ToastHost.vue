@@ -21,6 +21,6 @@ watch(() => toasts[0]?.id, async (id) => {
     <div
       v-for="t in toasts" :key="t.id" class="toast" :class="t.kind" :role="t.kind === 'err' ? 'alert' : 'status'"
       title="Tap to dismiss" @click="dismissToast(t.id)"
-    >{{ t.message }}</div>
+    >{{ t.message }}<button v-if="t.action" type="button" class="toast-action" @click.stop="t.action.run(); dismissToast(t.id)">{{ t.action.label }}</button></div>
   </div>
 </template>

@@ -9,6 +9,7 @@ import { askFields, confirmDialog } from '@/shared/dialogs';
 import { failureText, fieldsStepNeeds, stepFieldSpecs, type JsonSchema } from '@/shared/fields';
 import { describeError } from '@/shared/problem';
 import { toast } from '@/shared/toast';
+import { transitionMessage } from '@/shared/transitionToast';
 import { isCancelStep, type FullJob } from './util';
 
 type Step = NonNullable<FullJob['transitions']>[number];
@@ -43,14 +44,17 @@ async function run(t: Step) {
     if (!(await confirmDialog({ title: `${t.name}?`, message: `${props.job.number} leaves the board.`, okLabel: t.name, cancelLabel: 'Keep job', danger: true }))) return;
   }
   try {
-    await api.post('/jobs/{id}/transitions', { path: { id: props.job.id }, body: { transition: t.key, input }, headers: ifMatch(props.job.version) });
-    toast(`${props.job.number}: ${t.name}`);
+    const { data } = await api.post('/jobs/{id}/transitions', { path: { id: props.job.id }, body: { transition: t.key, input }, headers: ifMatch(props.job.version) });
+    toast(transitionMessage(props.job.number, t, data));
   } catch (err) {
     const stale = (err as { status?: number }).status === 412;
     toast(stale ? 'The job changed since you opened it. Showing the latest.' : describeError(err), 'err');
   }
   emit('changed');
 }
+/** A step held back only because the job has no map location: the job page has the editor for it. */
+const needsLocation = (t: Step) => props.canMove && t.failures.some((f) => f.guard === 'hasLocation');
+const locationHref = computed(() => `/workorders/#job=${encodeURIComponent(props.job.id)}&locate=1`);
 const label = (t: Step) => (fieldsStepNeeds(t) ? `${t.name}…` : t.name);
 </script>
 
@@ -70,7 +74,7 @@ const label = (t: Step) => (fieldsStepNeeds(t) ? `${t.name}…` : t.name);
       <details v-if="waiting.length" class="waiting" :open="!main.length && booked">
         <summary class="muted small">{{ waiting.length === 1 ? `${waiting[0]!.name} is waiting` : `${waiting.length} steps are waiting` }}</summary>
         <ul class="why">
-          <li v-for="t in waiting" :key="t.key"><strong>{{ t.name }}</strong>: {{ why(t) }}</li>
+          <li v-for="t in waiting" :key="t.key"><strong>{{ t.name }}</strong>: {{ why(t) }}<template v-if="needsLocation(t)"> <a :href="locationHref">Add location…</a></template></li>
         </ul>
       </details>
       <div v-if="canMove && quiet.length" class="quiet-steps">

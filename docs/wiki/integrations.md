@@ -228,6 +228,18 @@ Fieldline waits longer before it tries again (twice the interval, then four time
 **Check now** or new settings reset this. An item whose id or type can't be worked out is skipped and named in the
 status; the other items still run.
 
+**Redirects and blocked addresses.** A check follows at most 3 redirects, to `http://` or `https://` only. Every
+connection, each redirect's included, is checked against the server's
+[outbound network rules](operations.md#outbound-network-safety): link-local addresses such as cloud metadata
+(169.254.169.254) are never fetched, and the check fails with the reason in words, for example
+`Blocked: shop.internal resolves to 169.254.169.254, a link-local address (cloud metadata). Fieldline does not send to
+link-local addresses.` A URL whose host is such an IP literal is refused when you save it.
+
+**Pushed messages are refused.** An integration that checks a URL takes its items from that URL only. A message sent
+to its inbound URL (`POST /integrations/{key}/inbound`), even a correctly signed one, answers `409 Conflict`
+(`integration_polls`) and is not stored: the message says the integration checks a URL instead. Switch the
+integration back to **They send to Fieldline** to receive pushed messages again.
+
 **Try it before it runs.** On **Test a message**, **Fetch items** fetches the URL once and lists the first 20 items,
 each with its message id, its type, whether it is new or already seen, and what it would do (a dry run with your
 unsaved mapping, if any). Nothing is saved or logged. **Test this item step by step** copies an item into the message
@@ -317,7 +329,7 @@ All need `integrations:manage`. See `openapi/openapi.json` for the shapes.
 | `POST /integrations/{key}/dry-run` | Test `message` against the saved mapping, or against `config` when given. Works before the integration exists when `config` is given. |
 | `GET /integrations/{key}/messages` | The message log. Each message has `jobNumber` (the job it touched) and `reference` (the external id or job number the current mapping reads from it), or null. |
 | `POST /integrations/{key}/messages/{id}/replay` | Run a failed message again |
-| `POST /integrations/{key}/inbound` | Where the sender posts (signed) |
+| `POST /integrations/{key}/inbound` | Where the sender posts (signed). 409 `integration_polls` when the integration checks a URL instead |
 | `POST /integrations/{key}/poll-now` | Check a polling integration's URL now. Answers `status` (`ok` or `failed`), a readable `error`, `counts` (fetched, new, seen, processed, ignored, failed, skipped) and the logged `messages`. 409 `not_polling`, `integration_inactive` or `poll_running`. |
 | `POST /integrations/{key}/poll-preview` | Fetch the URL once and dry-run the first 20 items. Nothing is saved. `poll` tests draft settings, `config` a draft mapping. |
 

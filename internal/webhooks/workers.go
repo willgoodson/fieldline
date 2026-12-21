@@ -289,7 +289,15 @@ func deliver(ctx context.Context, pool *db.Pool, opts WorkerOptions, log *slog.L
 	var status *int
 	var errMsg *string
 	auth, authErr := OpenAuth(d.authSealed)
-	if authErr != nil {
+	signing, signErr := OpenSigningSecret(d.secret)
+	if signErr != nil {
+		// Readable cause in the delivery log; the delivery is retried (and goes dead) like any other failure.
+		m := signErr.Error()
+		errMsg = &m
+		if log != nil {
+			log.Error("webhook delivery cannot be signed", "deliveryId", d.id, "subscriptionId", d.subscriptionID, "err", signErr)
+		}
+	} else if authErr != nil {
 		m := authErr.Error()
 		errMsg = &m
 	} else if email.IsMailto(d.url) {
@@ -304,7 +312,7 @@ func deliver(ctx context.Context, pool *db.Pool, opts WorkerOptions, log *slog.L
 			_, err := pool.Exec(ctx, `UPDATE webhook_deliveries SET status = 'skipped', attempts = $2, last_error = NULL WHERE id = $1`, d.id, d.attempts+1)
 			return err
 		} else {
-			res, err := SendRendered(ctx, d.url, d.secret, d.event.ID, rendered, auth, opts.RequestTimeout)
+			res, err := SendRendered(ctx, d.url, signing, d.event.ID, rendered, auth, opts.RequestTimeout)
 			if err != nil {
 				m := "transform failed: " + err.Error()
 				errMsg = &m
@@ -317,7 +325,7 @@ func deliver(ctx context.Context, pool *db.Pool, opts WorkerOptions, log *slog.L
 		if err != nil {
 			return err
 		}
-		res := PostSignedWith(ctx, d.url, d.secret, d.event.ID, payload, "application/cloudevents+json", auth.Headers(), opts.RequestTimeout)
+		res := PostSignedWith(ctx, d.url, signing, d.event.ID, payload, "application/cloudevents+json", auth.Headers(), opts.RequestTimeout)
 		status, errMsg = res.Status, res.Error
 	}
 	if errMsg != nil {

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/willgoodson/fieldline/internal/httpx"
 	"github.com/willgoodson/fieldline/internal/ids"
 	"github.com/willgoodson/fieldline/internal/jobs"
+	"github.com/willgoodson/fieldline/internal/secrets"
 	"github.com/willgoodson/fieldline/internal/webhooks"
 )
 
@@ -358,13 +360,23 @@ type Received struct {
 // Receive handles one message from an external system. Messages are signed per the Standard Webhooks spec with the
 // integration's inbound secret; `webhook-id` de-duplicates retries. A message that already succeeded is not run
 // again.
-func Receive(ctx context.Context, pool *pgxpool.Pool, key, id, timestamp, signature, rawBody, requestID string) (*Received, error) {
+func Receive(ctx context.Context, pool *pgxpool.Pool, inKey []byte, key, id, timestamp, signature, rawBody, requestID string) (*Received, error) {
 	integ, err := scanIntegration(pool.QueryRow(ctx, "SELECT "+integrationColumns+" FROM integrations WHERE key = $1 AND active", key))
 	if err != nil && !db.IsNoRows(err) {
 		return nil, err
 	}
 	// Same answer for unknown, inactive and badly signed: callers learn nothing without the secret.
-	if integ == nil || !webhooks.Verify(integ.InboundSecret, id, timestamp, signature, rawBody) {
+	if integ == nil {
+		return nil, httpx.Unauthorized("invalid or missing webhook signature")
+	}
+	inbound, err := secrets.Unseal(inKey, integ.InboundSecret)
+	if err != nil {
+		// Fail closed: without the secret nothing can be verified. The server log says why; the caller learns nothing.
+		slog.Error("integration inbound secret cannot be decrypted (the server's token secret changed); rotate the secret",
+			"integration", key, "err", err)
+		return nil, httpx.Unauthorized("invalid or missing webhook signature")
+	}
+	if !webhooks.Verify(inbound, id, timestamp, signature, rawBody) {
 		return nil, httpx.Unauthorized("invalid or missing webhook signature")
 	}
 	// An integration that checks a URL takes its messages from there only; a push would bypass its settings.
@@ -582,7 +594,7 @@ func resolveConfig(in PutInput, creating bool) (json.RawMessage, error) {
 
 // Put creates an integration (with its own service API client and inbound secret, returned once) or updates one.
 // The config is validated first; problems come back with their paths.
-func Put(ctx context.Context, pool *pgxpool.Pool, sealKey []byte, key string, in PutInput) (*PutResult, error) {
+func Put(ctx context.Context, pool *pgxpool.Pool, sealKey, inKey []byte, key string, in PutInput) (*PutResult, error) {
 	if _, err := resolveConfig(in, true); err != nil {
 		return nil, err
 	}
@@ -652,13 +664,17 @@ func Put(ctx context.Context, pool *pgxpool.Pool, sealKey []byte, key string, in
 			return nil, err
 		}
 		secret := webhooks.NewSecret()
+		sealedSecret, err := secrets.Seal(inKey, secret)
+		if err != nil {
+			return nil, err
+		}
 		active := true
 		if in.Active != nil {
 			active = *in.Active
 		}
 		r, err := scanIntegration(tx.QueryRow(ctx,
 			`INSERT INTO integrations (key, adapter, name, client_id, inbound_secret, config, active) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING `+integrationColumns,
-			key, GenericAdapter, in.Name, created.Client.ID, secret, string(config), active))
+			key, GenericAdapter, in.Name, created.Client.ID, sealedSecret, string(config), active))
 		if err != nil {
 			return nil, err
 		}
@@ -696,13 +712,56 @@ func Delete(ctx context.Context, pool *pgxpool.Pool, key string) error {
 }
 
 // RotateSecret issues a new inbound signing secret (the old one stops working at once).
-func RotateSecret(ctx context.Context, q db.Querier, key string) (string, error) {
+func RotateSecret(ctx context.Context, q db.Querier, inKey []byte, key string) (string, error) {
 	if _, err := getIntegration(ctx, q, key); err != nil {
 		return "", err
 	}
 	secret := webhooks.NewSecret()
-	_, err := q.Exec(ctx, "UPDATE integrations SET inbound_secret = $2, updated_at = now() WHERE key = $1", key, secret)
+	sealed, err := secrets.Seal(inKey, secret)
+	if err != nil {
+		return "", err
+	}
+	_, err = q.Exec(ctx, "UPDATE integrations SET inbound_secret = $2, updated_at = now() WHERE key = $1", key, sealed)
 	return secret, err
+}
+
+// InboundKey is the key inbound signing secrets are sealed with, derived from the server's token secret.
+func InboundKey(tokenSecret string) []byte {
+	return secrets.DeriveKey(tokenSecret, "fieldline/integration-inbound/v1")
+}
+
+// SealPlainInboundSecrets seals inbound secrets stored in plain text by older versions. Run at start; idempotent, and
+// safe with several servers starting at once (each row is only changed while it still holds the value that was read).
+func SealPlainInboundSecrets(ctx context.Context, pool db.Querier, inKey []byte, log *slog.Logger) {
+	rows, err := pool.Query(ctx, `SELECT key, inbound_secret FROM integrations WHERE inbound_secret NOT LIKE 'enc:v1:%'`)
+	if err != nil {
+		if log != nil {
+			log.Error("credentials: reading inbound secrets failed", "err", err)
+		}
+		return
+	}
+	type plain struct{ key, secret string }
+	var todo []plain
+	for rows.Next() {
+		var p plain
+		if rows.Scan(&p.key, &p.secret) == nil {
+			todo = append(todo, p)
+		}
+	}
+	rows.Close()
+	for _, p := range todo {
+		sealed, err := secrets.Seal(inKey, p.secret)
+		if err == nil {
+			_, err = pool.Exec(ctx, `UPDATE integrations SET inbound_secret = $3 WHERE key = $1 AND inbound_secret = $2 AND inbound_secret NOT LIKE 'enc:v1:%'`, p.key, p.secret, sealed)
+		}
+		if log != nil {
+			if err != nil {
+				log.Error("credentials: sealing an inbound secret failed", "integration", p.key, "err", err)
+			} else {
+				log.Info("credentials: sealed a plain-text inbound secret", "integration", p.key)
+			}
+		}
+	}
 }
 
 // MessageType describes one message a config understands.

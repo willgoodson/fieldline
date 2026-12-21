@@ -70,5 +70,7 @@ jobs:
         run: go vet ./... && go test ./...
       - name: Build (frontend embedded in the binary)
         run: npm run go:build
-      - name: API test suite
+      - name: Browser for the UI smoke test
+        run: npx playwright install --with-deps chromium
+      - name: API and UI smoke test suite
         run: npx vitest run

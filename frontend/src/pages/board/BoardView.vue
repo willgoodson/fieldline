@@ -156,7 +156,7 @@ const warnConflicts = (conflicts: { jobNumber: string }[] | undefined) => {
 };
 
 /** The last move, so it can be undone from the bar under the board. */
-type LastMove = { id: string; number: string; text: string; version: number; back: { crewId: string; windowStart: string; windowEnd: string }; reassignOrg: boolean };
+type LastMove = { id: string; jobId: string; number: string; text: string; version: number; back: { crewId: string; windowStart: string; windowEnd: string }; reassignOrg: boolean };
 const lastMove = shallowRef<LastMove | null>(null);
 let undoTimer: ReturnType<typeof setTimeout> | undefined;
 function offerUndo(m: LastMove | null) {
@@ -164,13 +164,32 @@ function offerUndo(m: LastMove | null) {
   lastMove.value = m;
   if (m) undoTimer = setTimeout(() => { lastMove.value = null; }, 15_000);
 }
+/**
+ * A booking can land outside the week on show (late in the day it rolls to the next morning). Move the board to the week
+ * that holds it and outline its card for a moment, so it does not seem to vanish. A plain outline, no motion.
+ */
+let flashTimer: ReturnType<typeof setTimeout> | undefined;
+function followBooking(jobId: string, start: Date): boolean {
+  if (start >= weekStart.value && start < addDays(weekStart.value, 7)) return false;
+  weekStart.value = startOfWeek(start);
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => {
+    void nextTick(() => {
+      const el = document.querySelector<HTMLElement>(`.board .card.booking[data-job-id="${jobId}"]`);
+      if (!el) return;
+      el.classList.add('flash');
+      flashTimer = setTimeout(() => el.classList.remove('flash'), 2500);
+    });
+  }, 400);
+  return true;
+}
 const crewLabel = (id: string) => crews.value.find((c) => c.id === id)?.name ?? 'another crew';
 
 /**
  * Moves a booking to a crew and start, keeping its length. Asks before moving the job to another company.
  * Resolves to an error message (null when moved, or when the person said no to the company move).
  */
-async function moveBooking(item: { id: string; crewId: string; windowStart: string; windowEnd: string; version: number; job: { number: string } }, crewId: string, newStart: Date): Promise<string | null> {
+async function moveBooking(item: { id: string; crewId: string; windowStart: string; windowEnd: string; version: number; job: { id: string; number: string } }, crewId: string, newStart: Date): Promise<string | null> {
   const start = new Date(item.windowStart), end = new Date(item.windowEnd);
   const newEnd = new Date(newStart.getTime() + (end.getTime() - start.getTime()));
   const body = { windowStart: newStart.toISOString(), windowEnd: newEnd.toISOString(), ...(crewId !== item.crewId ? { crewId } : {}) };
@@ -188,8 +207,9 @@ async function moveBooking(item: { id: string; crewId: string; windowStart: stri
       res = await send();
     }
     const text = `Moved ${item.job.number} to ${crewLabel(crewId)}, ${fmtDay(newStart)} ${fmtTime(newStart)}`;
-    offerUndo({ id: item.id, number: item.job.number, text, version: res.data.assignment.version, back: { crewId: item.crewId, windowStart: item.windowStart, windowEnd: item.windowEnd }, reassignOrg });
+    offerUndo({ id: item.id, jobId: item.job.id, number: item.job.number, text, version: res.data.assignment.version, back: { crewId: item.crewId, windowStart: item.windowStart, windowEnd: item.windowEnd }, reassignOrg });
     warnConflicts(res.data.conflicts);
+    followBooking(item.job.id, newStart);
     return null;
   } catch (err) {
     const { status } = err as { status?: number };
@@ -207,6 +227,7 @@ async function undoMove() {
   try {
     await api.patch('/assignments/{id}', { path: { id: m.id }, body: { ...m.back, ...(m.reassignOrg ? { reassignOrg: true } : {}) }, headers: ifMatch(m.version) });
     toast(`Moved ${m.number} back`);
+    followBooking(m.jobId, new Date(m.back.windowStart));
   } catch (err) {
     toast((err as { status?: number }).status === 412 ? `${m.number} changed since the move, so it was not undone.` : `Could not undo: ${describeError(err)}`, 'err');
   }
@@ -261,7 +282,7 @@ async function booked(job: { id: string; number: string }, start: Date, conflict
   bookOpen.value = false;
   toast(`Booked ${job.number}`);
   warnConflicts(conflicts);
-  if (start < weekStart.value || start >= addDays(weekStart.value, 7)) weekStart.value = startOfWeek(start);
+  followBooking(job.id, start);
   await reload();
   if (selectedJobId.value === job.id) void drawer.value?.reload();
 }
@@ -367,7 +388,7 @@ onMounted(async () => {
   await reload();
   void watchChanges();
 });
-onBeforeUnmount(() => { alive = false; clearTimeout(searchTimer); clearTimeout(undoTimer); document.removeEventListener('keydown', onKey); });
+onBeforeUnmount(() => { alive = false; clearTimeout(searchTimer); clearTimeout(undoTimer); clearTimeout(flashTimer); document.removeEventListener('keydown', onKey); });
 </script>
 
 <template>

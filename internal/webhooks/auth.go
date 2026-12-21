@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -62,7 +63,64 @@ var (
 func ConfigureAuth(tokenSecret string) {
 	authKeyMu.Lock()
 	authKey = secrets.DeriveKey(tokenSecret, "fieldline/webhook-auth/v1")
+	signKey = secrets.DeriveKey(tokenSecret, "fieldline/webhook-signing/v1")
 	authKeyMu.Unlock()
+}
+
+// signKey seals the HMAC signing secrets of subscriptions (set by ConfigureAuth, like authKey).
+var signKey []byte
+
+// SealSigningSecret encrypts a subscription's signing secret for the database.
+func SealSigningSecret(plain string) (string, error) {
+	authKeyMu.RLock()
+	defer authKeyMu.RUnlock()
+	return secrets.Seal(signKey, plain)
+}
+
+// OpenSigningSecret returns the usable signing secret of a stored value (a plain one from an older version is
+// returned as is). It fails when the server's token secret changed since the secret was sealed.
+func OpenSigningSecret(stored string) (string, error) {
+	authKeyMu.RLock()
+	defer authKeyMu.RUnlock()
+	v, err := secrets.Unseal(signKey, stored)
+	if err != nil {
+		return "", errors.New("the signing secret cannot be decrypted (the server's token secret changed); recreate the webhook")
+	}
+	return v, nil
+}
+
+// SealPlainSigningSecrets seals signing secrets stored in plain text by older versions. Run at start; idempotent, and
+// safe with several servers starting at once (a row only changes while it still holds the value that was read).
+func SealPlainSigningSecrets(ctx context.Context, pool db.Querier, log *slog.Logger) {
+	rows, err := pool.Query(ctx, `SELECT id, secret FROM webhook_subscriptions WHERE secret NOT LIKE 'enc:v1:%'`)
+	if err != nil {
+		if log != nil {
+			log.Error("credentials: reading signing secrets failed", "err", err)
+		}
+		return
+	}
+	type plain struct{ id, secret string }
+	var todo []plain
+	for rows.Next() {
+		var p plain
+		if rows.Scan(&p.id, &p.secret) == nil {
+			todo = append(todo, p)
+		}
+	}
+	rows.Close()
+	for _, p := range todo {
+		sealed, err := SealSigningSecret(p.secret)
+		if err == nil {
+			_, err = pool.Exec(ctx, `UPDATE webhook_subscriptions SET secret = $3 WHERE id = $1 AND secret = $2 AND secret NOT LIKE 'enc:v1:%'`, p.id, p.secret, sealed)
+		}
+		if log != nil {
+			if err != nil {
+				log.Error("credentials: sealing a signing secret failed", "subscriptionId", p.id, "err", err)
+			} else {
+				log.Info("credentials: sealed a plain-text signing secret", "subscriptionId", p.id)
+			}
+		}
+	}
 }
 
 func sealKey() []byte {

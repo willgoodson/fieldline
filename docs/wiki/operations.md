@@ -33,7 +33,7 @@ Settings come from the environment (`.env`). Set them before the first start.
 | Setting | Default | Purpose |
 |---|---|---|
 | `DATABASE_URL` | (required) | PostgreSQL connection string. |
-| `FIELDLINE_TOKEN_SECRET` | (required) | Signs access tokens. Use at least 32 random characters outside local development. It also derives the key that encrypts file storage credentials, so changing it signs everyone out and makes saved storage credentials unreadable. |
+| `FIELDLINE_TOKEN_SECRET` | (required) | Signs access tokens. Use at least 32 random characters outside local development. It also derives the keys that encrypt saved credentials. Read [The token secret](#the-token-secret) before you change it. |
 | `FIELDLINE_HOST` | `127.0.0.1` | Address to listen on. |
 | `FIELDLINE_PORT` | `57000` | Port to listen on. Must be between 57000 and 57500. |
 | `FIELDLINE_TOKEN_TTL_SECONDS` | `3600` | Lifetime of an access token. |
@@ -50,6 +50,79 @@ Settings come from the environment (`.env`). Set them before the first start.
 The `S3_*` and `FTP_*` settings set up file storage on the first start. See `.env.example` for the full list.
 
 Older `JMS_*` names still work and log a warning. See [Upgrading](../upgrading.md).
+
+## Backups and restore
+
+Back up the database and the file storage at the same time, and keep a copy of `.env`. [Admin tasks](admin-tasks.md) has the full steps.
+
+```bash
+pg_dump "$DATABASE_URL" -Fc -f fieldline.dump
+pg_restore --list fieldline.dump > /dev/null && echo "dump is readable"
+pg_restore --clean --if-exists -d "$DATABASE_URL" fieldline.dump
+```
+
+- The dump includes PostGIS. The server you restore into needs the PostGIS extension installed, and the role that restores
+  must be allowed to create it. The `postgis/postgis` image has it.
+- Stop the server before you restore. Restore the files to the same place they came from, and keep the same
+  `FIELDLINE_TOKEN_SECRET`.
+- File storage: for local disk, copy `FIELDLINE_FILES_DIR`. For S3-compatible storage, back up the bucket with your
+  provider's tools. For FTP or FTPS, copy the folder on the FTP server. Back up every back-end in use, including any you
+  switched away from.
+
+## The token secret
+
+`FIELDLINE_TOKEN_SECRET` is turned into several separate keys, one per use. Each key is derived with a label, so one use
+can't read another's data.
+
+| Used for | If the secret changes |
+|---|---|
+| Access tokens | Issued access tokens stop working. A device with a refresh token gets a new one on its next refresh, so people normally stay signed in. |
+| Sign-in codes | Codes are stored as a keyed hash. Unused codes stop working; issue new ones. |
+| File storage credentials | Can't be read. Enter them again under **File storage**. Signed upload and download links issued earlier stop working; they are short-lived anyway. |
+| SMTP password | Can't be read. Enter it again under **Email**. |
+| Webhook and action target credentials | Can't be read. Open **Edit…** and enter them again. |
+| Integration polling credentials | Can't be read. Open **Edit…** and enter them again. |
+| Calendar feed links | Existing links keep working, because the server checks a hash of each token. The stored copy can't be read, so a link can't be shown again. Rotate the feed to get a new link. |
+
+A sealed value that can't be read fails with `stored credentials cannot be decrypted (the server's token secret changed); enter them again`.
+
+Inbound integration signing secrets (`integrations.inbound_secret`) and webhook signing secrets are now encrypted with the
+token secret too. Plain-text values from older versions are sealed at start. After a token secret change, inbound pushes are
+refused until you use **Rotate secret…**, and deliveries fail with a readable cause until the webhook is recreated.
+
+There is no rotation command and no fallback to an old value. Treat the secret as fixed once it is set. To change it:
+
+1. Back up the database and the files.
+2. Change `FIELDLINE_TOKEN_SECRET` in `.env`, then restart the server.
+3. Enter again the credentials listed above.
+
+## Data growth
+
+Nothing deletes rows from the event log (`events`) or the integration message log (`integration_messages`). Both grow for as
+long as the server runs. The background cleanup removes only idempotency keys and abandoned uploads (see [Background work](#background-work)).
+
+Check their size:
+
+```sql
+SELECT relname AS table_name,
+       pg_size_pretty(pg_total_relation_size(relid)) AS total_size,
+       n_live_tup AS approx_rows
+FROM pg_stat_user_tables
+WHERE relname IN ('events', 'integration_messages');
+```
+
+`n_live_tup` is an estimate. For an exact count, run `SELECT count(*) FROM events;`, which can be slow on a large table.
+
+- **`events` is append-only by design.** The trigger `events_no_update` refuses every `UPDATE` and `DELETE`. The job
+  history, the change feed (`GET /events`), the warehouse export and the webhook relay all read it. Archiving is a
+  database-administrator task. Back up first. Remove only events that the outbox relay has already passed and that no job
+  history or export still needs. In a maintenance window, with the server stopped: copy the rows out (for example with
+  `COPY`), run `ALTER TABLE events DISABLE TRIGGER events_no_update`, delete the rows, run
+  `ALTER TABLE events ENABLE TRIGGER events_no_update`, and check that the trigger is enabled before you start the server.
+  Don't drop the trigger.
+- **`integration_messages` has no trigger.** Its `message_id` stops a repeated message from running twice and stops a
+  polled item from being taken again. Delete only rows older than any time a sender could resend in. If a row is
+  deleted and its message is sent again, it runs again. Keep failed rows you may still want to replay.
 
 ## Outbound network safety
 
@@ -232,6 +305,8 @@ Presets are templates, not separate integrations: each one fills in a URL, the c
 | Automation | Automation platform (Zapier, Make, n8n, Power Automate…) | The tool's webhook trigger URL | None, or **Add credentials…** if the trigger checks a header | Flat fields that any tool can map. Replaces the separate Zapier, Make and n8n presets, which sent the same thing. |
 | Developer | Generic JSON | Your receiver | None; verify the Standard Webhooks signature | The event, summary, link and job. |
 | Developer | Generic REST API (Bearer token) | The API's endpoint | **Token**, sent as `Authorization: Bearer …` | Change the body to what the API expects. |
+
+These presets follow the providers' public docs but were not tested against the live services, so use **Send test event** before relying on one.
 
 The payload shapes follow each provider's public API documentation, with only common fields. Check a new receiver with **Send test event** before relying on it.
 

@@ -82,31 +82,11 @@ Full steps: [Installation](docs/wiki/installation.md) · [Getting started](docs/
 
 ## Architecture
 
-One Go binary serves the API, the background workers and the built frontend. PostgreSQL with PostGIS holds all state; attachments go to S3-compatible object storage (SeaweedFS in development).
+One Go binary serves the API, the background workers and the built frontend. PostgreSQL with PostGIS holds all state; photos and documents go to local disk, S3-compatible storage or FTP.
 
-```mermaid
-flowchart LR
-  subgraph Clients
-    D[Dispatch board]
-    W[Work orders & admin]
-    F[Field app<br/>offline-first]
-    X[External systems]
-  end
-  subgraph Server["fieldline (Go)"]
-    API[REST API<br/>OpenAPI 3.1]
-    WK[Workers<br/>webhooks, polling, SLA, email]
-    WEB[Static frontend<br/>Vue 3 + Vite]
-  end
-  DB[(PostgreSQL<br/>+ PostGIS)]
-  S3[(S3-compatible<br/>storage)]
-  D & W & F --> WEB
-  D & W & F --> API
-  X <-->|webhooks, API, polling| API
-  API --> DB
-  WK --> DB
-  API --> S3
-  WK -->|signed webhooks| X
-```
+![Architecture: clients, the Fieldline server and its parts, the database, file storage and outside services](docs/images/architecture.png)
+
+<sub>Diagram source: [docs/images/architecture.mmd](docs/images/architecture.mmd)</sub>
 
 | Part | Where |
 | --- | --- |

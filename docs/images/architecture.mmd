@@ -1,0 +1,30 @@
+flowchart LR
+  subgraph Clients
+    BR["Browser pages<br/>board, work orders, admin, ops, people"]
+    FA["Field app<br/>phone, offline queue"]
+    SYS["Other systems<br/>CRM, billing, GIS, 811"]
+  end
+
+  subgraph Server["Fieldline server (one Go binary)"]
+    API["REST API<br/>OpenAPI contract, auth, scopes"]
+    PAGES["Pages<br/>embedded in the binary"]
+    IN["Inbound integrations<br/>mapping, message log"]
+    WK["Workers<br/>outbox relay, webhook and email delivery, SLA check, cleanup"]
+  end
+
+  DB[("PostgreSQL + PostGIS<br/>jobs, events, config")]
+  FS["File storage<br/>local disk, S3, FTP"]
+  OUT["Outbound receivers<br/>webhook URLs, SMTP"]
+  GEO["Address services<br/>US Census, Photon, Nominatim"]
+
+  BR --> API
+  FA --> API
+  BR --> PAGES
+  SYS -->|signed messages| IN
+  IN --> API
+  API --> DB
+  API --> FS
+  API -->|address lookup| GEO
+  WK --> DB
+  WK -->|signed webhooks, email| OUT
+  WK --> FS

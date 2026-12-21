@@ -1,7 +1,7 @@
 {
   "name": "fieldline",
   "license": "MIT",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Fieldline: field job management system, the source of truth for field jobs across departments (Go server, Vue frontend)",
   "type": "module",

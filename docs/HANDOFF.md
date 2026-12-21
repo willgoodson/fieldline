@@ -132,7 +132,6 @@ Run these from the repository root. CI (`.github/workflows/ci.yml`) runs the sam
   so the proxy has to apply its own rules. See [Outbound network safety](wiki/operations.md#outbound-network-safety).
 - **Inbound integration and webhook signing secrets are now encrypted** with the token secret. Changing
   `FIELDLINE_TOKEN_SECRET` makes them unreadable until rotated or recreated. See [The token secret](wiki/operations.md#the-token-secret).
-- **The version is not bumped yet.** `package.json` still says `0.1.0`, while `CHANGELOG.md` has a `0.2.0` entry.
 
 ## Ideas for later
 

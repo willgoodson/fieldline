@@ -15,7 +15,7 @@ type JobTypeRow = { key: string; name: string; active: boolean; customFieldSchem
 const props = defineProps<{ open: boolean; queue: QueueJob[]; items: ScheduleItem[] }>();
 const emit = defineEmits<{ close: []; created: [jobId: string] }>();
 
-const HINT = "Pick an address suggestion, or click the map (the address fills in) to place the job (needed for routing and the field app's directions).";
+const HINT = "Pick a suggestion or click the map to drop a pin. Routing and the crew's directions use it.";
 const types = ref<JobTypeRow[]>([]);
 const jobType = ref('');
 const priority = ref('');
@@ -146,7 +146,8 @@ watch(() => props.open, async (open) => {
     return;
   }
   if (!types.value.length) { toast('No job types yet: add one under Workflows → Job types.', 'warn'); emit('close'); return; }
-  jobType.value = types.value[0]!.key;
+  // No silent default: a wrong job type picks the wrong workflow. With only one type there is nothing to choose.
+  jobType.value = types.value.length === 1 ? types.value[0]!.key : '';
   await nextTick();
   initMap();
 });
@@ -167,7 +168,9 @@ async function submit() {
       },
       headers: { 'idempotency-key': crypto.randomUUID() },
     });
-    toast(`Created ${job.number}${point.value ? '' : ' (no map location yet)'}`, point.value ? '' : 'warn');
+    // Without a pin the job can't be scheduled yet, so the toast offers the way to fix it, on the job page's editor.
+    if (point.value) toast(`Created ${job.number}`);
+    else toast(`Created ${job.number}. It has no map location yet.`, 'warn', { label: 'Add location', run: () => { location.href = `/workorders/#job=${encodeURIComponent(job.id)}&locate=1`; } });
     emit('created', job.id);
   } catch (err) {
     error.value = describeError(err);
@@ -180,15 +183,17 @@ async function submit() {
 <template>
   <AppDialog id="new-job-dialog" class="wide" :open="open" title="Create job" @close="emit('close')">
     <form id="new-job-form" @submit.prevent="submit">
+      <p class="form-section">What</p>
+      <label>Title <input v-model="title" name="title" required maxlength="300" placeholder="e.g. Fiber cut at 5th &amp; Lamar"></label>
       <div class="form-row">
-        <label>Job type <select v-model="jobType" name="jobType" required><option v-for="t in types" :key="t.key" :value="t.key">{{ t.name }}</option></select></label>
+        <label>Job type <select v-model="jobType" name="jobType" required><option value="" disabled>Choose a job type</option><option v-for="t in types" :key="t.key" :value="t.key">{{ t.name }}</option></select></label>
         <label>Priority
           <select v-model="priority" name="priority"><option value="">Job type default</option><option value="emergency">Emergency</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select>
         </label>
       </div>
-      <label>Title <input v-model="title" name="title" required maxlength="300" placeholder="e.g. Fiber cut at 5th &amp; Lamar"></label>
-      <label>Notes <textarea v-model="description" name="description" rows="2" placeholder="What the caller said, access notes…" /></label>
-      <div class="form-row">
+      <label><span>Notes <span class="muted">(optional)</span></span><textarea v-model="description" name="description" rows="2" placeholder="What the caller said, access notes…" /></label>
+      <p class="form-section">Where</p>
+      <div class="form-row addr-row">
         <label class="addr-field">Street
           <input v-model="line1" name="line1" autocomplete="off" placeholder="Start typing an address" role="combobox" :aria-expanded="suggestions.length > 0" aria-controls="addr-suggest" @input="onAddressInput" @keydown="onStreetKey" @blur="closeSuggestions">
           <ul v-if="suggestions.length" id="addr-suggest" class="addr-suggest" role="listbox">
@@ -200,8 +205,8 @@ async function submit() {
         <label>ZIP <input v-model="zip" name="zip" maxlength="10" inputmode="numeric" @input="onAddressInput"></label>
       </div>
       <div class="pick-map-wrap">
-        <span id="pick-hint" class="muted small">{{ hint }}</span>
         <div id="pick-map" ref="mapBox" />
+        <span id="pick-hint" class="muted small" :class="{ pinned: !!point }" aria-live="polite">{{ hint }}</span>
       </div>
       <details v-show="specs.length" id="new-job-fields-box">
         <summary>Job details (optional now; steps ask for them when needed)</summary>
@@ -212,7 +217,7 @@ async function submit() {
       <p id="new-job-error" class="error" role="alert">{{ error }}</p>
       <menu>
         <button type="button" @click="emit('close')">Cancel</button>
-        <button type="submit" class="primary" :disabled="busy">Create job</button>
+        <button type="submit" class="primary" :disabled="busy">{{ busy ? 'Creating…' : 'Create job' }}</button>
       </menu>
     </form>
   </AppDialog>

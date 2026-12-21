@@ -6,8 +6,10 @@ export const DAY = 86_400_000;
 /** The job summary on a card: a queue job, or the job inside a schedule item (the contract leaves that one open). */
 export interface CardJob {
   id: string; number: string; title: string; priority: string;
-  stage: string | { name: string; slaDueAt?: string | null };
-  onHold?: boolean; jobType?: string;
+  stage: string | { name: string; slaDueAt?: string | null; department?: string | null };
+  onHold?: boolean; openHoldTypes?: string[]; jobType?: string;
+  /** The department the job is with (schedule items carry it here; queue jobs on their stage). */
+  department?: string | null;
   location?: { coordinates?: unknown } | null;
 }
 export type ScheduleItem = Omit<Answer<'/schedule', 'get'>['items'][number], 'job' | 'crew'> & { job: CardJob; crew: { name: string } };
@@ -68,4 +70,39 @@ export function centroid(geom: { coordinates?: unknown } | null | undefined): [n
 
 export const cssVar = (n: string): string => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
+/** The stage's department, when the card carries it. */
+export const stageDept = (job: CardJob): string | null => (typeof job.stage === 'object' ? job.stage.department ?? null : null) ?? job.department ?? null;
+
+/** A workflow step that abandons the job (Cancel, false alarm): shown quietly, never as the main action. */
+export const isCancelStep = (t: { key: string; to?: string }): boolean => /cancel|void|abandon/i.test(`${t.key} ${t.to ?? ''}`);
+
+/** Saved board preferences (per browser). */
+export function pref(key: string, fallback: string): string {
+  try { return localStorage.getItem(`fieldline.board.${key}`) ?? fallback; } catch { return fallback; }
+}
+export function savePref(key: string, value: string): void {
+  try { localStorage.setItem(`fieldline.board.${key}`, value); } catch { /* private mode */ }
+}
+
 export const REVIEWERS = ['admin', 'dispatcher', 'department_lead'];
+
+/** Minutes past midnight as "HH:MM". */
+const hhmm = (mins: number): string => `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
+/** The working day the board suggests starts in. */
+export const DAY_START = 8 * 60, DAY_END = 18 * 60;
+
+/**
+ * The first sensible start on a day: `after` (minutes past midnight) or 8:00, never in the past when the day is today
+ * (rounded up to the next half hour). Null when nothing is left of the working day.
+ */
+export function sensibleStart(day: Date, after = DAY_START, now = new Date()): string | null {
+  let m = Math.max(DAY_START, after);
+  if (sameDay(day, now)) m = Math.max(m, Math.ceil((now.getHours() * 60 + now.getMinutes() + 1) / 30) * 30);
+  return m >= DAY_END ? null : hhmm(m);
+}
+
+/** A work date ("2026-12-15") in the board's day format ("Tue, Dec 15"). */
+export const fmtWorkDate = (s: string): string => {
+  const [y, m, d] = s.split('-').map(Number) as [number, number, number];
+  return y && m && d ? fmtDay(new Date(y, m - 1, d)) : s;
+};

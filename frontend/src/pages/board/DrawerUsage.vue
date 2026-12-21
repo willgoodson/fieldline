@@ -3,10 +3,10 @@
 import { computed } from 'vue';
 import { api } from '@/shared/api';
 import { askFields } from '@/shared/dialogs';
-import { humanize } from '@/shared/format';
+import { cap, humanize } from '@/shared/format';
 import { describeError } from '@/shared/problem';
 import { toast } from '@/shared/toast';
-import { REVIEWERS, type UsageEntry } from './util';
+import { fmtWorkDate, REVIEWERS, type UsageEntry } from './util';
 
 const props = defineProps<{ usage: UsageEntry[]; role: string }>();
 const emit = defineEmits<{ changed: [] }>();
@@ -30,17 +30,24 @@ async function review(u: UsageEntry, decision: 'approve' | 'reject') {
 </script>
 
 <template>
-  <div class="section">
-    <h3>Time &amp; materials ({{ usage.length }}{{ waiting ? `, ${waiting} to review` : '' }})</h3>
-    <ul v-if="usage.length" class="list">
-      <li v-for="u in usage" :key="u.id">
-        {{ u.workDate }} · {{ humanize(u.code) }} × {{ u.quantity }} {{ u.unit }}{{ u.worker ? ` · ${u.worker}` : '' }} ·
-        <span :class="u.status === 'rejected' ? 'bad' : u.status === 'approved' ? 'ok' : 'muted'">{{ humanize(u.status) }}</span>
-        <span v-if="u.reviewNote" class="muted"> ({{ u.reviewNote }})</span>
-        <span v-if="canReview && u.status === 'submitted'"> <button class="small primary" type="button" @click="review(u, 'approve')">Approve entry</button> <button class="small" type="button" @click="review(u, 'reject')">Reject…</button></span>
-        <span v-if="canReview && u.status === 'approved'"> <button class="small" type="button" @click="review(u, 'reject')">Reopen for review…</button></span>
+  <section class="section usage">
+    <p class="muted small">{{ usage.length ? `${usage.length} entr${usage.length === 1 ? 'y' : 'ies'}${waiting ? `, ${waiting} waiting for review` : ''}.` : 'No time or materials recorded yet. Crews enter them from the field app.' }}</p>
+    <ul v-if="usage.length" class="plain-list">
+      <li v-for="u in usage" :key="u.id" class="row">
+        <div>
+          <strong>{{ cap(humanize(u.code)) }}</strong> × {{ u.quantity }} {{ u.unit }}
+          <div class="muted small">
+            {{ fmtWorkDate(u.workDate) }}{{ u.worker ? ` · ${u.worker}` : '' }} ·
+            <span :class="u.status === 'rejected' ? 'bad' : u.status === 'approved' ? 'ok' : ''">{{ cap(humanize(u.status)) }}</span>
+            <template v-if="u.reviewNote"> · “{{ u.reviewNote }}”</template>
+          </div>
+        </div>
+        <span v-if="canReview && u.status === 'submitted'" class="row-actions">
+          <button class="small" type="button" @click="review(u, 'reject')">Reject…</button>
+          <button class="small" type="button" @click="review(u, 'approve')">Approve</button>
+        </span>
+        <span v-else-if="canReview && u.status === 'approved'" class="row-actions"><button class="small quiet" type="button" @click="review(u, 'reject')">Reopen for review…</button></span>
       </li>
     </ul>
-    <p v-else class="muted">None recorded.</p>
-  </div>
+  </section>
 </template>

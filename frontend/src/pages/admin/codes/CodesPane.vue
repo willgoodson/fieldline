@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { api, type Answer } from '@/shared/api';
+import MoreMenu from '@/shared/components/MoreMenu.vue';
 import { confirmDialog } from '@/shared/dialogs';
 import { fmtDateTime } from '@/shared/format';
 import { describeError } from '@/shared/problem';
@@ -78,18 +79,20 @@ async function applied(n: number) { importing.value = false; toast(`Imported ${n
       <span id="codes-count" class="muted small">{{ shown.length }} of {{ codes.length }} codes</span>
     </div>
     <div class="table-wrap"><table class="grid">
-      <thead><tr><th>Code</th><th>Name</th><th>Kind</th><th>Unit</th><th>Status</th><th /></tr></thead>
+      <thead><tr><th>Code</th><th>Name</th><th>Kind</th><th>Unit</th><th>Last change</th><th /></tr></thead>
       <tbody id="codes-table">
         <tr v-for="c in shown" :key="c.code">
           <td class="code">{{ c.code }}</td>
           <td>{{ c.name }}<div v-if="c.externalRef" class="muted small">ERP {{ Object.values(c.externalRef).join(' · ') }}</div></td>
           <td>{{ KIND[c.kind] ?? c.kind }}</td>
           <td>{{ c.unit }}</td>
-          <td><span v-if="c.active" class="pill ok">Active</span><span v-else class="pill off">Inactive</span><div class="muted small">changed {{ fmtDateTime(c.updatedAt) }}</div></td>
+          <td><span v-if="!c.active" class="pill off">Inactive</span><div class="muted small">Changed {{ fmtDateTime(c.updatedAt) }}</div></td>
           <td class="row-actions">
-            <button type="button" class="small" @click="dialog = { code: c }">Edit code…</button>
-            <button type="button" class="small" :class="{ danger: c.active }" @click="setActive(c, !c.active)">{{ c.active ? 'Deactivate code…' : 'Activate code' }}</button>
-            <button type="button" class="small danger" title="Only a code nothing has used can be deleted" @click="remove(c)">Delete code…</button>
+            <button type="button" class="small" :aria-label="`Edit ${c.code}`" @click="dialog = { code: c }">Edit…</button>
+            <MoreMenu :label="`More for ${c.code}`">
+              <button type="button" role="menuitem" :class="{ danger: c.active }" @click="setActive(c, !c.active)">{{ c.active ? 'Deactivate code…' : 'Activate code' }}</button>
+              <button type="button" role="menuitem" class="danger" title="Only a code nothing has used can be deleted" @click="remove(c)">Delete code…</button>
+            </MoreMenu>
           </td>
         </tr>
         <tr v-if="!shown.length"><td colspan="6" class="empty">{{ codes.length ? 'No code matches.' : 'No codes yet. Add one or import the ERP catalog.' }}</td></tr>

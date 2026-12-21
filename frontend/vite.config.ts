@@ -20,7 +20,7 @@ function apiPrefixes(): string[] {
   const spec = JSON.parse(readFileSync(resolve(root, '../openapi/openapi.json'), 'utf8')) as { paths: Record<string, unknown> };
   const fromSpec = Object.keys(spec.paths).map((p) => p.split('/')[1] ?? '').filter(Boolean);
   // Served by the Go server but not described by the contract.
-  return [...new Set([...fromSpec, 'health', 'ready', 'openapi.json'])].filter((p) => !ported.includes(p));
+  return [...new Set([...fromSpec, 'health', 'ready', 'openapi.json', 'storage', 'calendar'])].filter((p) => !ported.includes(p));
 }
 
 /** Puts the theme script in every page's <head>, so the right colours apply before first paint. */
@@ -36,6 +36,12 @@ function themeInit(): Plugin {
 function keepPlaceholder(): Plugin {
   return { name: 'fieldline-keep-placeholder', apply: 'build', closeBundle: () => writeFileSync(resolve(outDir, '.gitkeep'), '') };
 }
+
+/** Page folders that the contract also uses as an API prefix. */
+const apiShared = (() => {
+  const spec = JSON.parse(readFileSync(resolve(root, '../openapi/openapi.json'), 'utf8')) as { paths: Record<string, unknown> };
+  return ported.filter((d) => Object.keys(spec.paths).some((p) => p.startsWith(`/${d}/`)));
+})();
 
 const target = process.env.FE_API ?? 'http://127.0.0.1:57000';
 const proxied = apiPrefixes();
@@ -67,7 +73,9 @@ export default defineConfig({
     strictPort: true,
     // The API goes to the Go server (FE_API); the pages are served by Vite itself.
     proxy: {
-      [`^/(${proxied.join('|')})(/|$)`]: { target, changeOrigin: false },
+      [`^/(${proxied.join('|')})(/|\\?|$)`]: { target, changeOrigin: false },
+      // A page folder that is also an API prefix (/admin/ page, /admin/storage API): its sub-paths go to the API.
+      ...(apiShared.length ? { [`^/(${apiShared.join('|')})/(?!$|index\\.html|\\?)`]: { target, changeOrigin: false } } : {}),
     },
   },
 });

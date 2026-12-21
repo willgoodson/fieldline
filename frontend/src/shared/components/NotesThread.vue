@@ -209,7 +209,7 @@ defineExpose({ refresh });
     <form v-if="canWrite" class="cm-form" @submit.prevent="post">
       <label :for="`cm-text-${jobId}`">Add a note</label>
       <textarea
-        :id="`cm-text-${jobId}`" v-model="text" :maxlength="MAX_BODY" rows="3" placeholder="Write a note"
+        :id="`cm-text-${jobId}`" v-model="text" :maxlength="MAX_BODY" rows="3"
         @keydown.enter.ctrl.prevent="post" @keydown.enter.meta.prevent="post"
       />
       <div class="cm-form-row">

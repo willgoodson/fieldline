@@ -1,0 +1,390 @@
+[
+  {
+    "key": "slack",
+    "name": "Slack",
+    "category": "chat",
+    "description": "A message in a Slack channel through an incoming webhook (Slack app > Incoming Webhooks > Add New Webhook).",
+    "url": "",
+    "urlHint": "https://hooks.slack.com/services/T000/B000/XXXX",
+    "urlPrefix": "https://hooks.slack.com/",
+    "eventTypes": [
+      "job.stage_changed",
+      "job.sla_breached",
+      "hold.added"
+    ],
+    "credentials": null,
+    "transformConfig": {
+      "body": {
+        "text": "{{ summary }}",
+        "blocks": [
+          {
+            "type": "section",
+            "text": {
+              "type": "mrkdwn",
+              "text": "*{{ summary }}*{{ address | prefix: \"\n\" }}{{ link | prefix: \"\n<\" | suffix: \"|Open job>\" }}"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "key": "teams",
+    "name": "Microsoft Teams",
+    "category": "chat",
+    "description": "An Adaptive Card in a Teams channel through a Workflows webhook (channel > Workflows > Post to a channel when a webhook request is received).",
+    "url": "",
+    "urlHint": "https://prod-00.westus.logic.azure.com/workflows/...",
+    "urlPrefix": "",
+    "eventTypes": [
+      "job.stage_changed",
+      "job.sla_breached",
+      "hold.added"
+    ],
+    "credentials": null,
+    "transformConfig": {
+      "body": {
+        "type": "message",
+        "attachments": [
+          {
+            "contentType": "application/vnd.microsoft.card.adaptive",
+            "content": {
+              "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+              "type": "AdaptiveCard",
+              "version": "1.4",
+              "body": [
+                {
+                  "type": "TextBlock",
+                  "text": "{{ summary }}",
+                  "weight": "Bolder",
+                  "wrap": true
+                },
+                {
+                  "type": "TextBlock",
+                  "text": "{{ address }}",
+                  "isSubtle": true,
+                  "wrap": true,
+                  "spacing": "None"
+                },
+                {
+                  "type": "TextBlock",
+                  "text": "{{ link | prefix: \"[Open job](\" | suffix: \")\" }}",
+                  "wrap": true
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "key": "google-chat",
+    "name": "Google Chat",
+    "category": "chat",
+    "description": "A message in a Google Chat space through an incoming webhook (space > Apps & integrations > Webhooks).",
+    "url": "",
+    "urlHint": "https://chat.googleapis.com/v1/spaces/AAAA/messages?key=...&token=...",
+    "urlPrefix": "https://chat.googleapis.com/",
+    "eventTypes": [
+      "job.stage_changed",
+      "job.sla_breached",
+      "hold.added"
+    ],
+    "credentials": null,
+    "transformConfig": {
+      "body": {
+        "text": "*{{ summary }}*{{ address | prefix: \"\n\" }}{{ link | prefix: \"\n<\" | suffix: \"|Open job>\" }}"
+      }
+    }
+  },
+  {
+    "key": "discord",
+    "name": "Discord",
+    "category": "chat",
+    "description": "A message in a Discord channel through a webhook (channel settings > Integrations > Webhooks).",
+    "url": "",
+    "urlHint": "https://discord.com/api/webhooks/0000/XXXX",
+    "urlPrefix": "https://discord.com/api/webhooks/",
+    "eventTypes": [
+      "job.stage_changed",
+      "job.sla_breached",
+      "hold.added"
+    ],
+    "credentials": null,
+    "transformConfig": {
+      "body": {
+        "username": "Fieldline",
+        "content": "**{{ summary | truncate: 1800 }}**{{ address | prefix: \"\n\" }}{{ link | prefix: \"\n[Open job](\" | suffix: \")\" }}",
+        "allowed_mentions": {
+          "parse": []
+        }
+      }
+    }
+  },
+  {
+    "key": "mattermost",
+    "name": "Mattermost",
+    "category": "chat",
+    "description": "A message in a Mattermost channel through an incoming webhook (Integrations > Incoming Webhooks > Add). Mattermost accepts Slack-style messages, so the text uses Markdown.",
+    "url": "",
+    "urlHint": "https://mattermost.example.com/hooks/xxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "urlPrefix": "",
+    "eventTypes": [
+      "job.stage_changed",
+      "job.sla_breached",
+      "hold.added"
+    ],
+    "credentials": null,
+    "transformConfig": {
+      "body": {
+        "text": "**{{ summary }}**{{ address | prefix: \"\n\" }}{{ link | prefix: \"\n[Open job](\" | suffix: \")\" }}"
+      }
+    }
+  },
+  {
+    "key": "pagerduty",
+    "name": "PagerDuty",
+    "category": "alerting",
+    "description": "Triggers a PagerDuty alert through the Events API v2. Repeats for the same job and event type group into one alert.",
+    "url": "https://events.pagerduty.com/v2/enqueue",
+    "urlHint": "https://events.pagerduty.com/v2/enqueue",
+    "urlPrefix": "",
+    "eventTypes": [
+      "job.sla_breached"
+    ],
+    "credentials": {
+      "type": "secret",
+      "required": true,
+      "name": "",
+      "prefix": "",
+      "label": "Integration key",
+      "usernameLabel": "",
+      "help": "The Integration Key of an Events API v2 integration on the PagerDuty service (Service > Integrations). It is sent in the body as routing_key."
+    },
+    "transformConfig": {
+      "body": {
+        "routing_key": "{{ secret }}",
+        "event_action": "trigger",
+        "dedup_key": "{{ event.type }}:{{ event.subject }}",
+        "payload": {
+          "summary": "{{ summary | truncate: 1000 }}",
+          "source": "Fieldline",
+          "severity": "error",
+          "timestamp": "{{ event.time }}",
+          "class": "{{ event.type }}",
+          "custom_details": {
+            "job": "{{ job.number }}",
+            "title": "{{ job.title }}",
+            "stage": "{{ job.stage.name }}",
+            "priority": "{{ job.priority }}",
+            "address": "{{ address }}",
+            "link": "{{ link }}"
+          }
+        }
+      }
+    }
+  },
+  {
+    "key": "opsgenie",
+    "name": "Opsgenie",
+    "category": "alerting",
+    "description": "Creates an Opsgenie alert through the Alert API. EU accounts use https://api.eu.opsgenie.com/v2/alerts instead.",
+    "url": "https://api.opsgenie.com/v2/alerts",
+    "urlHint": "https://api.opsgenie.com/v2/alerts",
+    "urlPrefix": "",
+    "eventTypes": [
+      "job.sla_breached"
+    ],
+    "credentials": {
+      "type": "header",
+      "required": true,
+      "name": "Authorization",
+      "prefix": "GenieKey",
+      "label": "API key",
+      "usernameLabel": "",
+      "help": "The API key of an API integration in Opsgenie (Settings > Integrations > API)."
+    },
+    "transformConfig": {
+      "body": {
+        "message": "{{ summary | truncate: 130 }}",
+        "alias": "{{ event.type }}:{{ event.subject }}",
+        "description": "{{ summary }}{{ address | prefix: \"\n\" }}{{ link | prefix: \"\n\" }}",
+        "source": "Fieldline",
+        "priority": "P3",
+        "tags": [
+          "fieldline"
+        ],
+        "details": {
+          "event": "{{ event.type }}",
+          "job": "{{ job.number }}",
+          "stage": "{{ job.stage.name }}",
+          "link": "{{ link }}"
+        }
+      }
+    }
+  },
+  {
+    "key": "twilio-sms",
+    "name": "Twilio SMS",
+    "category": "messaging",
+    "description": "A text message through Twilio's Messages API. Put your Account SID in the URL, and the To and From numbers (E.164, like +15551234567) in the template.",
+    "url": "",
+    "urlHint": "https://api.twilio.com/2010-04-01/Accounts/ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/Messages.json",
+    "urlPrefix": "https://api.twilio.com/",
+    "eventTypes": [
+      "job.sla_breached"
+    ],
+    "credentials": {
+      "type": "basic",
+      "required": true,
+      "name": "",
+      "prefix": "",
+      "label": "Auth token",
+      "usernameLabel": "Account SID",
+      "help": "From the Twilio Console's Account Info. An API key SID and secret work too."
+    },
+    "transformConfig": {
+      "format": "form",
+      "body": {
+        "To": "+15551234567",
+        "From": "+15557654321",
+        "Body": "{{ summary | truncate: 300 }}{{ link | prefix: \" \" }}"
+      }
+    }
+  },
+  {
+    "key": "ntfy",
+    "name": "ntfy push",
+    "category": "messaging",
+    "description": "A push notification to phones subscribed to an ntfy topic, on ntfy.sh or your own server. Set the topic in the template.",
+    "url": "https://ntfy.sh/",
+    "urlHint": "https://ntfy.sh/",
+    "urlPrefix": "",
+    "eventTypes": [
+      "job.sla_breached",
+      "hold.added"
+    ],
+    "credentials": {
+      "type": "bearer",
+      "required": false,
+      "name": "",
+      "prefix": "",
+      "label": "Access token",
+      "usernameLabel": "",
+      "help": "Only for topics that need a login. ntfy access tokens start with tk_."
+    },
+    "transformConfig": {
+      "body": {
+        "topic": "fieldline-alerts",
+        "title": "Fieldline",
+        "message": "{{ summary }}{{ address | prefix: \"\n\" }}",
+        "click": "{{ link }}",
+        "tags": [
+          "fieldline"
+        ]
+      }
+    }
+  },
+  {
+    "key": "email",
+    "name": "Email",
+    "category": "email",
+    "description": "Plain-text email through the SMTP server set up in Operations > Email. Put one or more addresses after mailto:, separated by commas.",
+    "url": "",
+    "urlHint": "mailto:dispatch@example.com,noc@example.com",
+    "urlPrefix": "mailto:",
+    "eventTypes": [
+      "job.sla_breached"
+    ],
+    "credentials": null,
+    "transformConfig": {
+      "subject": "[Fieldline] {{ summary | truncate: 120 }}",
+      "text": "{{ summary }}\n\nJob: {{ job.number }} {{ job.title }}\nStage: {{ job.stage.name | default: \"-\" }}\nPriority: {{ job.priority | default: \"-\" }}{{ address | prefix: \"\nAddress: \" }}{{ link | prefix: \"\n\nOpen the job: \" }}\n\nSent by Fieldline for {{ event.type }} at {{ event.time | date }}."
+    }
+  },
+  {
+    "key": "automation",
+    "name": "Automation platform (Zapier, Make, n8n, Power Automate…)",
+    "category": "automation",
+    "description": "Flat fields any workflow tool can map: start a Zap with Webhooks by Zapier > Catch Hook, a Make scenario with Webhooks > Custom webhook, an n8n Webhook node (POST), or a Power Automate flow with When an HTTP request is received.",
+    "url": "",
+    "urlHint": "https://hooks.zapier.com/hooks/catch/000000/xxxxxx/",
+    "urlPrefix": "",
+    "eventTypes": [
+      "job.*"
+    ],
+    "credentials": null,
+    "transformConfig": {
+      "body": {
+        "event_id": "{{ event.id }}",
+        "event_type": "{{ event.type }}",
+        "occurred_at": "{{ event.time }}",
+        "summary": "{{ summary }}",
+        "job_id": "{{ job.id }}",
+        "job_number": "{{ job.number }}",
+        "job_title": "{{ job.title }}",
+        "job_type": "{{ job.jobType }}",
+        "stage": "{{ job.stage.name }}",
+        "priority": "{{ job.priority }}",
+        "address": "{{ address }}",
+        "link": "{{ link }}"
+      }
+    }
+  },
+  {
+    "key": "json",
+    "name": "Generic JSON",
+    "category": "developer",
+    "description": "A compact JSON object with the event, a one-line summary, the job and a link, signed with the Standard Webhooks headers. A good start for your own receiver.",
+    "url": "",
+    "urlHint": "https://receiver.example.com/fieldline",
+    "urlPrefix": "",
+    "eventTypes": [
+      "job.*"
+    ],
+    "credentials": null,
+    "transformConfig": {
+      "body": {
+        "id": "{{ event.id }}",
+        "type": "{{ event.type }}",
+        "time": "{{ event.time }}",
+        "summary": "{{ summary }}",
+        "link": "{{ link }}",
+        "job": "{{ job }}",
+        "data": "{{ data }}"
+      }
+    }
+  },
+  {
+    "key": "rest",
+    "name": "Generic REST API (Bearer token)",
+    "category": "developer",
+    "description": "POSTs JSON to an API that wants Authorization: Bearer <token>. Change the body to the fields that API expects.",
+    "url": "",
+    "urlHint": "https://api.example.com/v1/events",
+    "urlPrefix": "",
+    "eventTypes": [
+      "job.*"
+    ],
+    "credentials": {
+      "type": "bearer",
+      "required": true,
+      "name": "",
+      "prefix": "",
+      "label": "Token",
+      "usernameLabel": "",
+      "help": "An API token or key from the receiving system."
+    },
+    "transformConfig": {
+      "body": {
+        "type": "{{ event.type }}",
+        "id": "{{ event.id }}",
+        "time": "{{ event.time }}",
+        "summary": "{{ summary }}",
+        "link": "{{ link }}",
+        "job": "{{ job }}"
+      }
+    }
+  }
+]

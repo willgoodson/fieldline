@@ -27,7 +27,7 @@ export async function doOrQueue(job: JobRef, now: () => Promise<unknown>, comman
   } catch (err) {
     if (!offline.isNetworkError(err)) throw err;
     offline.enqueue({ jobId: job.id, jobNumber: job.number, ...command });
-    toast(`No signal. ${savedMsg} is saved on this phone and will be sent automatically.`, 'warn');
+    toast(`No signal. ${savedMsg} is saved on this phone.`, 'warn');
     return 'queued';
   }
 }
@@ -35,16 +35,18 @@ export async function doOrQueue(job: JobRef, now: () => Promise<unknown>, comman
 const reload = (job: JobRef, quiet = false) => openJob(job.id, { quiet });
 
 // ---------------------------------------------------------------------------
-// Booking status: On my way, I'm on site, Finish visit
+// Booking status: On my way, Check in at site, Finish visit
 // ---------------------------------------------------------------------------
 
 export async function setBookingStatus(a: Assignment | Booking, status: string, jobId: string): Promise<void> {
-  if (status === 'completed' && !await confirmDialog({ title: 'Mark booking done?', message: 'This tells dispatch the crew has finished on site. It cannot be undone from here.', okLabel: 'Mark booking done' })) return;
+  if (status === 'completed' && !await confirmDialog({ title: 'Finish this visit?', message: 'This tells dispatch the crew is done on site. It cannot be undone from here.', okLabel: 'Finish visit' })) return;
   try {
     const job = state.jobs.find((j) => j.id === jobId) ?? { id: jobId, number: '' };
+    // The words on the button the tech tapped ("On my way"), not the API's status name.
+    const said = ({ en_route: 'On my way', on_site: 'Checked in at site', completed: 'Visit finished' } as Record<string, string>)[status] ?? humanize(status);
     const how = await doOrQueue(job, () => api.patch('/assignments/{id}', { path: { id: a.id }, body: { status } as never, headers: ifMatch(a.version) }),
-      { type: 'updateAssignment', assignmentId: a.id, payload: { status }, label: `Booking: ${humanize(status)}` }, `“${humanize(status)}”`);
-    if (how === 'done') toast(`Booking marked ${humanize(status)}`);
+      { type: 'updateAssignment', assignmentId: a.id, payload: { status }, label: `Booking: ${said}` }, `“${said}”`);
+    if (how === 'done') toast(status === 'completed' ? 'Visit finished. Dispatch can see the crew is done here.' : `Sent: ${said}`);
   } catch (err) {
     toast((err as { status?: number }).status === 412 ? 'This booking changed. Showing the latest.' : describeError(err), 'err');
   }
@@ -223,7 +225,7 @@ export async function uploadFile(job: JobRef, original: File, kind: string, tag:
 
 /** Opens the camera (or file picker) straight away from a tap, then uploads. Resolves when done or cancelled. */
 export function pickAndUpload(job: JobRef, kind: string, tag: string, camera: boolean): Promise<void> {
-  const input = Object.assign(document.createElement('input'), { type: 'file', className: 'sr-only', accept: camera ? 'image/*' : IMAGE_OR_DOC, multiple: !camera });
+  const input = Object.assign(document.createElement('input'), { type: 'file', className: 'visually-hidden', accept: camera ? 'image/*' : IMAGE_OR_DOC, multiple: !camera });
   input.setAttribute('aria-label', 'Choose a file');
   if (camera) input.setAttribute('capture', 'environment');
   document.body.append(input);
@@ -259,7 +261,7 @@ export async function deleteUsage(job: FullJob, entry: UsageEntry): Promise<void
   } catch (err) {
     toast(offline.isNetworkError(err) ? 'No signal. Delete the entry once you have signal.' : describeError(err), 'err');
   }
-  await Promise.all([loadUsageList(), openJob(job.id)]);
+  await Promise.all([loadUsageList(), openJob(job.id, { quiet: true })]);
 }
 
 /** Delete a stored document or as-built the signed-in person added (photos have their own delete in the viewer). */
@@ -289,5 +291,5 @@ export async function saveUsage(job: FullJob, entry: UsageEntry | null, body: { 
       { type: 'recordUsage', payload, label: `T&M: ${body.code} × ${body.quantity}` }, 'This entry');
     if (how === 'done') toast('Entry recorded');
   }
-  await Promise.all([loadUsageList(), openJob(job.id)]);
+  await Promise.all([loadUsageList(), openJob(job.id, { quiet: true })]);
 }

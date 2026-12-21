@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // The job's checklist as big tick boxes. Mine can be ticked; the other departments' tasks are read-only.
 import { computed, ref } from 'vue';
-import { humanize } from '@/shared/format';
 import { isMine, liveTasks, sortedTasks } from './checklist';
+import { departmentName } from './store';
 import type { Task } from './types';
 
 const props = defineProps<{ tasks: Task[]; depts: Set<string> }>();
@@ -31,8 +31,11 @@ function change(t: Task, e: Event) {
           <span class="check-text">
             <span class="check-title">{{ t.title }}</span>
             <span v-if="t.description" class="muted small">{{ t.description }}</span>
-            <template v-if="isMine(t, depts)"><span v-if="t.queued" class="muted small">Saved · waiting for signal</span></template>
-            <span v-else class="muted small">{{ humanize(t.department) }} department</span>
+            <template v-if="isMine(t, depts)">
+              <span v-if="t.queued" class="muted small">Saved · waiting for signal</span>
+              <span v-else-if="t.status === 'done'" class="tap-hint">Done · tap to untick</span>
+            </template>
+            <span v-else class="muted small">For {{ departmentName(t.department) }}</span>
           </span>
         </label>
       </li>

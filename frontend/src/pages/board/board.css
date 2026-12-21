@@ -1,99 +1,250 @@
-/* Dispatch board layout. Shared styles: shared/styles/base.css */
-/* Week, department and search controls get their own row so the shared header (and its app links) never moves. */
+/* Dispatch board layout. Shared styles: shared/styles/base.css
+   Calm by default: one surface colour per area, hairline dividers, an 8px spacing rhythm, and colour only where it
+   means something (priority edge, overdue, on hold, today). */
+
+/* Toolbar: week, search, department, view and the one main action. Its own row so the shared header never moves. */
 .board-app { grid-template-rows: auto auto 1fr; }
-.board-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
-.layout {
-  display: grid; min-height: 0;
-  grid-template-columns: 290px 1fr;
-  grid-template-rows: minmax(0, 1fr) minmax(320px, 48%);
-  grid-template-areas: "queue board" "queue map";
-}
-/* Expanded map: it takes the schedule's place too. */
-.layout:has(.map-wrap.expanded) { grid-template-rows: 0 1fr; }
-.layout:has(.map-wrap.expanded) .board-wrap { display: none; }
-.map-size { position: absolute; z-index: 500; right: 8px; top: 8px; box-shadow: var(--shadow); }
-.queue { grid-area: queue; border-right: 1px solid var(--line); background: var(--panel); overflow: auto; padding: 12px; }
-.queue h2 { margin-bottom: 10px; }
-.board-wrap { grid-area: board; overflow: auto; min-height: 0; }
-.map-wrap { grid-area: map; position: relative; border-top: 1px solid var(--line); }
+.board-toolbar { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.board-toolbar .spacer { flex: 1; }
+.board-toolbar button, .board-toolbar select, .board-toolbar input { min-height: 36px; }
+.week-nav { gap: 4px; }
+.week-nav .icon { width: 36px; padding: 0; font-size: 18px; line-height: 1; }
+.week-nav #today:disabled { color: var(--muted); }
+.board-toolbar .range-label { margin-left: 8px; font-size: 16px; font-weight: 600; white-space: nowrap; }
+.board-toolbar #search { width: 240px; }
+.board-toolbar .dept select { max-width: 200px; }
+.view-toggle { margin: 0; }
+.view-toggle button { padding: 6px 16px; }
+button.quiet { background: none; border-color: transparent; }
+button.quiet:hover:not(:disabled) { background: var(--subtle); }
+button.quiet.danger { color: var(--danger-ink); border-color: transparent; }
+button.quiet.danger:hover:not(:disabled) { background: var(--danger-bg); }
+#review-link { display: inline-flex; align-items: center; gap: 8px; }
+.count-badge { background: var(--info-bg); color: var(--info-ink); border-radius: 999px; padding: 0 8px; font-size: 12px; font-weight: 600; line-height: 20px; }
+
+/* Layout: the queue on the left, then the schedule or the map (one at a time, each gets the whole space). */
+.layout { display: grid; min-height: 0; grid-template-columns: 300px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); grid-template-areas: "queue main"; }
+.board-wrap { grid-area: main; overflow: auto; min-height: 0; background: var(--panel); }
+.map-wrap { grid-area: main; position: relative; min-height: 0; }
 #map { position: absolute; inset: 0; }
-.legend { position: absolute; z-index: 500; right: 8px; bottom: 8px; background: var(--panel-glass); border-radius: 6px; padding: 4px 8px; display: flex; gap: 10px; font-size: 12px; box-shadow: var(--shadow); }
+.legend { position: absolute; z-index: 500; right: 8px; bottom: 24px; background: var(--panel-glass); border-radius: 8px; padding: 6px 10px; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; box-shadow: var(--shadow); }
 .dot, .ring { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
 .ring { border: 2px solid var(--ink); }
 .p-emergency { background: var(--emergency); } .p-high { background: var(--high); } .p-normal { background: var(--normal); } .p-low { background: var(--low); }
 
-/* Board grid */
-.board { display: grid; min-width: 980px; }
-.board .head, .board .crew, .board .cell { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); }
-.board .head { position: sticky; top: 0; z-index: 2; background: var(--panel); padding: 8px; font-weight: 600; }
-.board .head.today { color: var(--accent); }
-.board .crew { position: sticky; left: 0; z-index: 1; background: var(--panel); padding: 8px; }
-.board .crew small { display: block; color: var(--muted); }
-.badge { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 999px; background: var(--info-bg); color: var(--info-ink); margin-left: 4px; }
-.board .cell { min-height: 84px; padding: 4px; display: flex; flex-direction: column; gap: 4px; background: var(--subtle); }
-.board .cell.weekend { background: var(--subtle); }
-.board .cell.drop { background: var(--info-bg); outline: 2px dashed var(--accent); outline-offset: -3px; }
-.empty-board { padding: 40px; color: var(--muted); }
+/* Queue */
+.queue { grid-area: queue; border-right: 1px solid var(--line); background: var(--bg); overflow: auto; padding: 16px; display: grid; align-content: start; gap: 8px; }
+.queue-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.queue > h2 { display: flex; align-items: baseline; gap: 8px; }
+.queue-head .count, .held .count { color: var(--muted); font-weight: 500; font-size: var(--text-sm); }
+.queue-head select { border-color: transparent; background: none; color: var(--muted); font-size: 12px; padding: 4px; cursor: pointer; }
+.queue-head select:hover { color: var(--ink); }
+.queue-summary { margin: 0; font-size: 12px; }
+.queue-head { margin: -4px 0 0; }
+.empty-queue { display: grid; gap: 4px; padding: 24px 8px; text-align: center; list-style: none; }
+.held { margin-top: 8px; }
+.held > summary { cursor: pointer; padding: 8px 0; color: var(--ink-2); font-weight: 600; font-size: var(--text-md); list-style-position: inside; }
+.held > .cards { margin-top: 4px; }
 
-/* Cards */
-.cards { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+/* Cards: the title leads; number and type are quiet; chips only for what needs attention. */
+.cards, .cell-cards { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; min-width: 0; }
 .card {
-  background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--normal); border-radius: var(--radius);
-  padding: 6px 8px; box-shadow: var(--shadow); cursor: grab; font-size: 12px;
+  position: relative; list-style: none; min-width: 0;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 8px 12px 8px 16px; cursor: grab; font-size: var(--text-sm); transition: box-shadow var(--motion-short), border-color var(--motion-short);
 }
-.card.prio-emergency { border-left-color: var(--emergency); } .card.prio-high { border-left-color: var(--high); } .card.prio-low { border-left-color: var(--low); }
-.card { list-style: none; }
-.card .top { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0 6px; font-weight: 600; }
-.card .top .when { font-weight: 400; color: var(--muted); white-space: nowrap; }
-.card .title { margin: 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.card .meta { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; color: var(--muted); }
-.card.selected { outline: 2px solid var(--accent); }
+/* Priority as a slim inset bar rather than a heavy border. Normal and low stay neutral. */
+.card::before { content: ''; position: absolute; left: 4px; top: 8px; bottom: 8px; width: 4px; border-radius: 2px; background: transparent; }
+.card.prio-emergency::before { background: var(--emergency); }
+.card.prio-high::before { background: var(--high); }
+.card:hover { box-shadow: var(--shadow); border-color: var(--muted-2); }
+.card.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .card.dragging { opacity: 0.5; }
-.card .book { margin-top: 4px; }
-
-@media (max-width: 900px) {
-  .layout { grid-template-columns: 1fr; grid-template-rows: auto 1fr 50vh; grid-template-areas: "queue" "board" "map"; }
-  .queue { max-height: 30vh; border-right: none; border-bottom: 1px solid var(--line); }
-}
-
-/* SLA badges, queue sort, drawer forms */
+.card.held { background: var(--subtle); }
+.card .when { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.card .title { font-size: var(--text-md); color: var(--ink); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.card.booking .title { font-size: 12px; }
+.card.booking .sub { white-space: normal; }
+.card.booking .sub .sep { display: none; }
+.card.booking .sub .prio-label { display: block; }
+.card .sub { color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .num { font-variant-numeric: tabular-nums; }
+.card .prio-label { font-weight: 600; color: var(--warn-ink); }
+.card.prio-emergency .prio-label { color: var(--danger-ink); }
+.card .flags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
+.chip { font-weight: 500; line-height: 18px; }
 .chip.sla.soon { background: var(--warn-bg); color: var(--warn-ink); }
 .chip.sla.overdue { background: var(--danger-bg); color: var(--danger-ink); font-weight: 600; }
-.queue .sort { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; font-size: 12px; }
-.hold-form { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
-.hold-form input { flex: 1 1 120px; min-width: 0; }
-.form-fields { display: grid; gap: 8px; }
-.form-fields label { display: grid; gap: 4px; }
+/* Book crew… shows on the card you point at, focus or select; always on touch screens. */
+.card .book { position: absolute; right: 8px; bottom: 8px; opacity: 0; pointer-events: none; transition: opacity var(--motion-short); background: var(--panel); }
+.card:hover .book, .card:focus-within .book, .card.selected .book { opacity: 1; pointer-events: auto; }
+/* A booking's Move… is one path too many for the pointer: clicking the card opens the job, whose Crew section has Move
+   (44px on touch). The button stays for the keyboard and screen readers, and shows itself when it has focus. */
+.card.booking .book.move:not(:focus-visible) { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; min-height: 0; opacity: 1; pointer-events: none; }
+.card.booking .book.move:focus-visible { opacity: 1; pointer-events: auto; position: absolute; }
+@media (hover: none) {
+  .card .book { position: static; opacity: 1; pointer-events: auto; margin-top: 8px; font-size: 14px; }
+}
+
+/* Board grid */
+.board { display: grid; min-width: 1080px; }
+.board .head, .board .crew, .board .cell { border-bottom: 1px solid var(--line); }
+.board .cell { border-left: 1px solid var(--line); }
+.board .head { position: sticky; top: 0; z-index: 2; background: var(--panel); padding: 10px 8px; font-weight: 500; color: var(--muted); display: flex; align-items: baseline; gap: 6px; }
+.board .head.corner { left: 0; z-index: 3; }
+.board .head .dom { color: var(--ink); font-weight: 600; font-size: var(--text-lg); }
+.board .head.today .dow, .board .head.today .dom { color: var(--accent); }
+.board .head .today-tag { margin-left: auto; font-size: 11px; color: var(--accent); background: var(--info-bg); border-radius: 999px; padding: 0 8px; }
+.board .crew { position: sticky; left: 0; z-index: 1; background: var(--panel); padding: 12px 12px 12px 16px; display: grid; align-content: start; gap: 2px; }
+.board .crew-name { font-weight: 600; }
+.board .crew small { display: block; color: var(--muted); font-size: 12px; }
+.badge { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 999px; background: var(--subtle); color: var(--ink-2); }
+.board .cell { min-height: 96px; padding: 8px; display: flex; flex-direction: column; gap: 8px; background: var(--panel); }
+.board .cell.weekend { background: var(--subtle); }
+.board .cell.today { background: color-mix(in srgb, var(--info-bg) 45%, var(--panel)); }
+.board .cell.drop { background: var(--info-bg); outline: 2px dashed var(--accent); outline-offset: -4px; }
+.empty-board { padding: 48px 24px; color: var(--muted); }
 
 /* Route ordering */
-.route-btn { align-self: flex-start; font-size: 11px; padding: 1px 8px; margin-top: auto; }
+.route-btn { align-self: flex-start; margin-top: auto; font-size: 12px; padding: 2px 8px; border-color: transparent; background: none; color: var(--accent); }
+.route-btn:hover { background: var(--info-bg); }
 .route-list { margin: 8px 0; padding-left: 22px; display: grid; gap: 6px; }
 .route-list li { display: grid; }
 .route-list li.fixed .stop { color: var(--muted); }
 
-/* New job */
-.board-toolbar .spacer { flex: 1; }
-#pick-map { height: 280px; border: 1px solid var(--line); border-radius: 8px; margin-top: 4px; }
-#new-job-form details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
-#new-job-fields { margin-top: 8px; }
-a.btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; color: inherit; text-decoration: none; background: var(--panel); font-size: 13px; }
-.count-badge { background: var(--danger-ink); color: var(--on-accent); border-radius: 999px; padding: 0 7px; font-size: 11px; }
+/* Job drawer: title first, one main action, the rest a tab or an expander away. */
+#drawer { width: min(480px, 100vw); }
+#drawer > header { align-items: flex-start; gap: 12px; padding: 16px 16px 12px 24px; border-bottom: none; }
+#drawer .drawer-head { display: grid; gap: 4px; min-width: 0; }
+#drawer .drawer-num { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+#drawer h2 { font-size: 18px; line-height: 1.3; overflow-wrap: anywhere; }
+#drawer .drawer-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+#drawer .chip.prio-emergency { background: var(--danger-bg); color: var(--danger-ink); }
+#drawer .chip.prio-high { background: var(--warn-bg); color: var(--warn-ink); }
+#drawer #drawer-close { flex: none; width: 36px; height: 36px; padding: 0; border-color: transparent; background: none; font-size: 16px; color: var(--muted); }
+#drawer #drawer-close:hover { background: var(--subtle); color: var(--ink); }
+#drawer #drawer-body { padding: 0 24px 24px; gap: 24px; }
+/* overflow visible: a scrolling tab row would let the drawer's grid squash it to nothing once the content is long. */
+#drawer .drawer-tabs { position: sticky; top: 0; z-index: 1; background: var(--panel); margin: 0 -24px; padding: 0 16px; overflow: visible; }
+#drawer .drawer-tabs .count { display: inline-block; margin-left: 4px; background: var(--info-bg); color: var(--info-ink); border-radius: 999px; padding: 0 6px; font-size: 11px; }
+#drawer .section h3 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 8px; }
+#drawer .section-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+#drawer .section-head h3 { margin: 0; }
+#drawer .kv { grid-template-columns: 96px 1fr; gap: 6px 12px; }
+#drawer .plain-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
+#drawer .row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+#drawer .row > div { min-width: 0; }
+#drawer .row.past { opacity: .6; }
+#drawer .row-actions { display: inline-flex; gap: 4px; flex: none; }
+#drawer .done { text-decoration: line-through; color: var(--muted); }
+#drawer .small, .small { font-size: 12px; }
+#drawer #drawer-body button.small { min-height: 32px; }
+@media (pointer: coarse) { #drawer #drawer-body button.small { min-height: var(--tap-min); } }
+#drawer .drawer-links { margin: 0; font-size: var(--text-md); }
+#drawer details.disclosure > summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+#drawer details.disclosure > summary::-webkit-details-marker { display: none; }
+#drawer details.disclosure > summary h3 { margin: 0; }
+#drawer details.disclosure > summary::before { content: '›'; color: var(--muted); transition: transform var(--motion-short); display: inline-block; }
+#drawer details.disclosure[open] > summary::before { transform: rotate(90deg); }
+.next-steps .step-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.next-steps .step-actions button { min-height: 36px; padding: 6px 16px; }
+.next-steps .waiting { margin-top: 8px; }
+.next-steps .waiting summary { cursor: pointer; }
+.next-steps .why { color: var(--muted); font-size: 12px; margin: 6px 0 0; padding-left: 16px; display: grid; gap: 4px; }
+.next-steps .quiet-steps { margin-top: 8px; display: flex; gap: 4px; flex-wrap: wrap; }
+.next-steps p { margin: 8px 0 0; }
+.hold-form { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.hold-form input { width: 100%; }
+.hold-form .form-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.timeline { list-style: none; margin: 0; padding: 0 0 0 12px; border-left: 2px solid var(--line); display: grid; gap: 12px; }
+.timeline li { display: grid; gap: 2px; position: relative; }
+.timeline li::before { content: ''; position: absolute; left: -18px; top: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--muted-2); }
+.form-fields { display: grid; gap: 8px; }
+.form-fields label { display: grid; gap: 4px; }
 .bad { color: var(--danger-ink); }
 .ok { color: var(--ok-ink); }
-.section.history summary { cursor: pointer; }
+
+/* Book crew */
+.book-job { margin: 0; display: grid; gap: 2px; }
+.day-note { margin: -4px 0 0; font-size: 12px; color: var(--muted); }
+.day-note.clash { color: var(--warn-ink); background: var(--warn-bg); padding: 6px 10px; border-radius: var(--radius-sm); }
+.book-more summary, #new-job-form details summary { cursor: pointer; color: var(--accent); font-size: var(--text-md); }
+.book-more[open] summary { margin-bottom: 8px; }
+
+/* New job */
+.form-section { margin: 8px 0 -4px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.form-section:first-child { margin-top: 0; }
+.addr-row { grid-template-columns: 2fr 1fr 80px 100px; }
+#pick-map { height: 220px; border: 1px solid var(--line); border-radius: 8px; }
+.pick-map-wrap { display: grid; gap: 6px; }
+#pick-hint.pinned { color: var(--ok-ink); }
+#new-job-fields { margin-top: 8px; }
 
 /* T&M review */
 .review-tools { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
 .review-tools .spacer { flex: 1; }
 .review-scroll { max-height: 55vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
-.review-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.review-table th { position: sticky; top: 0; background: var(--panel); text-align: left; font-size: 12px; color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--line); }
-.review-table td { padding: 6px 8px; border-bottom: 1px solid var(--subtle); vertical-align: top; }
+.review-table { width: 100%; border-collapse: collapse; font-size: var(--text-md); }
+.review-table th { position: sticky; top: 0; background: var(--panel); text-align: left; font-size: 12px; color: var(--muted); padding: 8px; border-bottom: 1px solid var(--line); }
+.review-table td { padding: 8px; border-bottom: 1px solid var(--subtle); vertical-align: top; }
+.review-table tr.picked td { background: var(--info-bg); }
 .review-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .review-table button.link { background: none; border: none; padding: 0; color: var(--accent); cursor: pointer; }
 
 /* Address suggestions in Create job */
 .addr-field { position: relative; }
 .addr-suggest { position: absolute; z-index: 1000; left: 0; right: 0; top: 100%; margin: 2px 0 0; padding: 4px 0; list-style: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); max-height: 240px; overflow: auto; }
-.addr-suggest li { padding: 6px 10px; cursor: pointer; font-size: 13px; }
-.addr-suggest li.active, .addr-suggest li:hover { background: var(--accent-soft, rgba(127,127,127,.15)); }
+.addr-suggest li { padding: 8px 12px; cursor: pointer; font-size: var(--text-md); color: var(--ink); }
+.addr-suggest li.active, .addr-suggest li:hover { background: var(--accent-soft); }
+
+/* Read-only people see the job but no controls; one quiet line says why. */
+#drawer .readonly-note { margin: 0 0 -8px; }
+
+/* Undo for the last booking move: a small bar of the board's own, bottom left, clear of the toasts in the middle. */
+.undo-live { position: fixed; left: var(--space-4); bottom: calc(env(safe-area-inset-bottom, 0px) + var(--space-4)); z-index: 1500; }
+.undo-bar { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); background: var(--panel-raised); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-2); font-size: var(--text-md); max-width: min(560px, calc(100vw - 2 * var(--space-4))); }
+.undo-bar button { min-height: 32px; }
+.undo-bar .icon { width: 32px; padding: 0; color: var(--muted); }
+
+/* Small actions on cards, the schedule and the drawer: at least 32px to hit on desktop, 44px on touch. */
+.card .book, .route-btn, #drawer .holds button, #drawer .row-actions button, .next-steps .quiet-steps button { min-height: 32px; }
+.route-btn { padding: 4px 8px; }
+.card .book { right: 6px; bottom: 6px; padding: 4px 12px; }
+@media (hover: none) {
+  .card .book { min-height: var(--tap-min); padding: 8px 16px; }
+}
+@media (pointer: coarse) {
+  .card .book, .route-btn, #drawer .holds button, #drawer .row-actions button, .next-steps .quiet-steps button, .undo-bar button { min-height: var(--tap-min); }
+  .undo-bar .icon { width: var(--tap-min); }
+}
+
+/* T&M review: the whole first cell ticks the row's box. */
+.review-table td.pick { padding: 0; width: 44px; }
+.review-check { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-width: 44px; min-height: 40px; cursor: pointer; }
+.review-check input { width: 18px; height: 18px; margin: 0; }
+.review-tools .review-check { justify-content: flex-start; min-width: 0; }
+.review-table .nowrap { white-space: nowrap; }
+@media (pointer: coarse) { .review-check { min-height: var(--tap-min); } .review-check input { width: 24px; height: 24px; } }
+
+/* Narrow screens: the page scrolls; the queue comes first, then the schedule or map at a usable height. */
+@media (max-width: 900px) {
+  .board-app { height: auto; min-height: 100vh; }
+  .board-toolbar { padding: 8px 12px; gap: 8px; }
+  .board-toolbar .spacer { display: none; }
+  .board-toolbar .search-wrap { order: 5; flex: 1 1 100%; }
+  .board-toolbar #search { width: 100%; }
+  .board-toolbar input, .board-toolbar select, .queue-head select, .hold-form input { font-size: var(--text-lg); }
+  .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; grid-template-areas: "queue" "main"; }
+  .queue { max-height: 55vh; border-right: none; border-bottom: 1px solid var(--line); }
+  .board-wrap { height: 70vh; }
+  .map-wrap { height: 70vh; }
+  .addr-row { grid-template-columns: 1fr 1fr; }
+  .addr-row .addr-field { grid-column: 1 / -1; }
+  #drawer > header { padding-left: 16px; }
+  #drawer #drawer-body { padding: 0 16px 24px; }
+  #drawer .drawer-tabs { margin: 0 -16px; padding: 0 8px; }
+  .undo-live { left: var(--space-3); right: var(--space-3); }
+  .board-toolbar button, .board-toolbar select, .board-toolbar input, .queue-head select, .route-btn, .held > summary,
+  .view-toggle button, #drawer .drawer-tabs button, #drawer button, .hold-form input { min-height: var(--tap-min); }
+  .week-nav .icon { width: var(--tap-min); }
+}

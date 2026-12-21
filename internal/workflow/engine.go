@@ -31,6 +31,8 @@ type GuardContext struct {
 	// Input was supplied with the transition request (already merged into Job.CustomData).
 	Input     map[string]any
 	Principal *httpx.Principal
+	// Labels names departments, fields and options in the reasons; nil shows readable keys.
+	Labels *Labels
 }
 
 // JobFacts is what guards read off the job.
@@ -211,7 +213,7 @@ func checkGuard(g Guard, ctx *GuardContext) *GuardFailure {
 			}
 		}
 		if len(missing) > 0 {
-			return fail("missing required fields: "+strings.Join(missing, ", "), map[string]any{"missing": missing})
+			return fail("Missing required fields: "+strings.Join(ctx.Labels.FieldNames(missing), ", "), map[string]any{"missing": missing})
 		}
 	case "requiredInput":
 		missing := []string{}
@@ -222,7 +224,7 @@ func checkGuard(g Guard, ctx *GuardContext) *GuardFailure {
 			}
 		}
 		if len(missing) > 0 {
-			return fail("transition input must include: "+strings.Join(missing, ", "), map[string]any{"missing": missing})
+			return fail("Needs: "+strings.Join(ctx.Labels.FieldNames(missing), ", "), map[string]any{"missing": missing})
 		}
 	case "noOpenHolds":
 		blocking := []string{}
@@ -260,11 +262,18 @@ func checkGuard(g Guard, ctx *GuardContext) *GuardFailure {
 		for i, v := range g.Values {
 			strs[i] = jsString(v)
 		}
-		details := map[string]any{"field": g.Field}
+		details := map[string]any{"field": g.Field, "values": strs}
 		if found {
 			details["value"] = value
 		}
-		return fail(g.Field+" must be one of: "+strings.Join(strs, ", "), details)
+		words := make([]string, len(g.Values))
+		for i, v := range g.Values {
+			words[i] = ctx.Labels.Option(g.Field, v)
+		}
+		if len(words) == 1 {
+			return fail(ctx.Labels.Field(g.Field)+" must be "+words[0], details)
+		}
+		return fail(ctx.Labels.Field(g.Field)+" must be "+orList(words), details)
 	case "hasLocation":
 		if !ctx.Job.HasLocation {
 			return fail("job has no location", nil)
@@ -416,24 +425,26 @@ func checkGuard(g Guard, ctx *GuardContext) *GuardFailure {
 func AuthorizationFailure(t Transition, ctx *GuardContext) *GuardFailure {
 	p := ctx.Principal
 	if !p.HasScope("jobs:transition") {
-		return &GuardFailure{Guard: "scope", Message: "requires scope 'jobs:transition'"}
+		return &GuardFailure{Guard: "scope", Message: "your sign-in can't move jobs on", Details: map[string]any{"scope": "jobs:transition"}}
 	}
 	if p.Role == "admin" {
 		return nil
 	}
 	if t.Roles != nil && !contains(t.Roles, p.Role) {
-		return &GuardFailure{Guard: "role", Message: fmt.Sprintf("role '%s' may not perform '%s'", p.Role, t.Key), Details: map[string]any{"roles": t.Roles}}
+		return &GuardFailure{Guard: "role", Message: fmt.Sprintf("the %s role can't take this step", strings.ToLower(humanizeKey(p.Role))),
+			Details: map[string]any{"roles": t.Roles, "role": p.Role}}
 	}
 	if p.Role == "contractor" && !sameOrg(ctx.Job.AssignedOrgID, p.OrgID) {
 		return &GuardFailure{Guard: "org", Message: "job is not assigned to your organization"}
 	}
 	if (p.Role == "department_lead" || p.Role == "technician") && len(p.Departments) > 0 {
 		if ctx.Job.Department == nil || *ctx.Job.Department == "" || !contains(p.Departments, *ctx.Job.Department) {
-			dept := "none"
-			if ctx.Job.Department != nil {
-				dept = *ctx.Job.Department
+			if ctx.Job.Department == nil || *ctx.Job.Department == "" {
+				return &GuardFailure{Guard: "department", Message: "this stage belongs to no department, so only the office can move it on", Details: map[string]any{"department": nil}}
 			}
-			return &GuardFailure{Guard: "department", Message: fmt.Sprintf("current stage belongs to department '%s'", dept)}
+			dept := *ctx.Job.Department
+			return &GuardFailure{Guard: "department", Message: fmt.Sprintf("this stage belongs to %s", ctx.Labels.Department(dept)),
+				Details: map[string]any{"department": dept, "departmentName": ctx.Labels.Department(dept)}}
 		}
 	}
 	return nil

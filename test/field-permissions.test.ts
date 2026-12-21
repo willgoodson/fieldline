@@ -58,4 +58,20 @@ describe('what people in the field may change', () => {
     const res = await lead.req('PATCH', `/jobs/${job.id}`, { priority: 'high' }, ifMatch(job.version));
     expect(res.statusCode).toBe(403);
   });
+
+  it('a department lead only books, moves or cancels crews on jobs in their own departments', async () => {
+    const job = await bookedJob(); // with scheduling once booked; the lead is splicing
+    const booking = (await dispatcher.req('GET', `/jobs/${job.id}/assignments`)).json().items[0];
+    const book = await lead.req('POST', `/jobs/${job.id}/assignments`, { crewId: crewA, ...slot(48) });
+    expect(book.statusCode).toBe(403);
+    expect(book.json().title).toContain('not your department');
+    const move = await lead.req('PATCH', `/assignments/${booking.id}`, { ...slot(72) }, ifMatch(booking.version));
+    expect(move.statusCode).toBe(403);
+    const cancel = await lead.req('PATCH', `/assignments/${booking.id}`, { status: 'cancelled' }, ifMatch(booking.version));
+    expect(cancel.statusCode).toBe(403);
+
+    const ownLead = await caller(env, 'department_lead', { scopes: ['jobs:read', 'jobs:write', 'jobs:transition'], departments: ['scheduling'], name: 'scheduling-lead' });
+    const ok = await ownLead.req('PATCH', `/assignments/${booking.id}`, { ...slot(72) }, ifMatch(booking.version));
+    expect(ok.statusCode).toBe(200);
+  });
 });

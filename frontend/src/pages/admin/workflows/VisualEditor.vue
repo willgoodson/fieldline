@@ -229,25 +229,72 @@ function startConnect(e: PointerEvent, s: Stage) {
 
 // ---- Model edits ----
 
-function addStage() {
-  const def = model.value;
-  if (props.readOnly || !def) return;
-  const key = uniqueKey('new_stage', new Set(def.stages.map((s) => s.key)));
-  const stage: Stage = { key, name: 'New stage', category: 'active' };
-  let p = { x: (canvas.value?.scrollLeft ?? 0) + 40, y: (canvas.value?.scrollTop ?? 0) + 40 };
-  while (Object.values(pos).some((q) => Math.abs(q.x - p.x) < 30 && Math.abs(q.y - p.y) < 30)) p = { x: p.x + 30, y: p.y + 30 };
-  pos[key] = p;
-  def.stages.push(stage);
-  savePositions();
-  select({ kind: 'stage', obj: def.stages[def.stages.length - 1] as Stage });
+/** A free place for a new stage near `p`: down the column first, then the next column, so it never covers another. */
+function freeSpot(p: { x: number; y: number }): { x: number; y: number } {
+  const taken = (q: { x: number; y: number }) => Object.values(pos).some((o) => Math.abs(o.x - q.x) < W + 24 && Math.abs(o.y - q.y) < H + 24);
+  for (let col = 0; col < 40; col++) {
+    for (let row = 0; row < 12; row++) {
+      const q = { x: Math.max(0, Math.round(p.x + col * (W + 60))), y: Math.max(0, Math.round(p.y + row * (H + 30))) };
+      if (!taken(q)) return q;
+    }
+  }
+  return { x: p.x, y: size.value.height };
 }
 
-function addTransition(from: string, to: string) {
+/** A new stage, placed clear of the others (near `near`, else at the top left of what the canvas shows). */
+function createStage(name = 'New stage', department?: string, near?: string): Stage | null {
+  const def = model.value;
+  if (props.readOnly || !def) return null;
+  const base = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').replace(/^(\d)/, 's_$1') || 'new_stage';
+  const key = uniqueKey(base, new Set(def.stages.map((s) => s.key)));
+  const stage: Stage = { key, name: name.trim() || 'New stage', category: 'active', ...(department ? { department } : {}) };
+  const from = near && near !== '*' ? posOf(near) : null;
+  pos[key] = freeSpot(from ? { x: from.x + W + 110, y: from.y } : { x: (canvas.value?.scrollLeft ?? 0) + 40, y: (canvas.value?.scrollTop ?? 0) + 40 });
+  def.stages.push(stage);
+  savePositions();
+  return def.stages[def.stages.length - 1] as Stage;
+}
+
+function addStage() {
+  const s = createStage();
+  if (s) select({ kind: 'stage', obj: s });
+}
+
+function addTransition(from: string, to: string, name?: string) {
   const def = model.value;
   if (props.readOnly || !def) return;
-  const key = uniqueKey(`${from}_to_${to}`.replace(/[^a-z0-9_]/g, '_'), new Set(def.transitions.map((t) => t.key)));
-  def.transitions.push({ key, name: `${stageName(from)} → ${stageName(to)}`, from: [from], to, roles: ['admin', 'dispatcher'] });
+  const key = uniqueKey(`${from === '*' ? 'any' : from}_to_${to}`.replace(/[^a-z0-9_]/g, '_'), new Set(def.transitions.map((t) => t.key)));
+  def.transitions.push({ key, name: name?.trim() || `${stageName(from)} → ${stageName(to)}`, from: [from], to, roles: ['admin', 'dispatcher'] });
   select({ kind: 'transition', obj: def.transitions[def.transitions.length - 1] as Transition });
+}
+
+// ---- Add transition… (the form way to do what dragging from a stage's handle does) ----
+
+const NEW = '__new__';
+const adding = ref(false);
+const tr = reactive({ from: '', to: '', name: '', stageName: '', department: '' });
+const fromBox = ref<HTMLSelectElement | null>(null);
+const addError = ref('');
+const suggestedName = computed(() => (tr.to === NEW ? (tr.stageName.trim() ? `Move to ${tr.stageName.trim()}` : '') : tr.from && tr.to ? `${stageName(tr.from)} → ${stageName(tr.to)}` : ''));
+async function openAddTransition() {
+  const cur = sel.value;
+  Object.assign(tr, { from: cur?.kind === 'stage' ? cur.obj.key : '', to: '', name: '', stageName: '', department: '' });
+  addError.value = '';
+  adding.value = true;
+  await nextTick();
+  fromBox.value?.focus();
+}
+function submitAddTransition() {
+  if (!tr.from || !tr.to) { addError.value = 'Choose where the step starts and where it leads.'; return; }
+  if (tr.to === NEW && !tr.stageName.trim()) { addError.value = 'Name the new stage.'; return; }
+  let to = tr.to;
+  if (to === NEW) {
+    const s = createStage(tr.stageName, tr.department || undefined, tr.from);
+    if (!s) return;
+    to = s.key;
+  }
+  addTransition(tr.from, to, tr.name || suggestedName.value);
+  adding.value = false;
 }
 
 async function removeStage(s: Stage) {
@@ -341,10 +388,44 @@ defineExpose({ selectPath });
   <div class="ve" :class="{ readonly: readOnly }" @keydown="onKeydown">
     <div v-if="model" class="ve-main">
       <div class="ve-toolbar">
-        <button type="button" :disabled="readOnly" @click="addStage">Add stage</button>
+        <button v-if="!readOnly" type="button" @click="addStage">Add stage</button>
+        <button v-if="!readOnly" id="add-transition" type="button" :aria-expanded="adding" aria-controls="ve-add-tr" @click="adding ? (adding = false) : openAddTransition()">Add transition…</button>
         <button type="button" @click="select(null)">Workflow settings</button>
-        <span class="muted small">Drag stages to move them. Drag from the round handle on a stage’s right edge onto another stage to add a transition.</span>
+        <span class="muted small">{{ readOnly ? 'Click a stage or a transition to see its settings.' : 'Drag stages to move them (or select one and use the arrow keys). Add a transition with the button, or drag from a stage’s round handle onto another stage.' }}</span>
       </div>
+      <form v-if="adding && !readOnly" id="ve-add-tr" class="ve-add-tr" aria-label="Add transition" @submit.prevent="submitAddTransition" @keydown.esc.stop="adding = false">
+        <div class="form-row">
+          <label>From
+            <select ref="fromBox" v-model="tr.from" required>
+              <option value="" disabled>Choose a stage</option>
+              <option v-for="[k, n] in transitionFromOptions" :key="k" :value="k">{{ n }}</option>
+              <option value="*">Any open or active stage</option>
+            </select>
+          </label>
+          <label>To
+            <select v-model="tr.to" required>
+              <option value="" disabled>Choose a stage</option>
+              <option v-for="[k, n] in transitionFromOptions" :key="k" :value="k">{{ n }}</option>
+              <option :value="NEW">New stage…</option>
+            </select>
+          </label>
+          <label>Step name <input v-model="tr.name" :placeholder="suggestedName || 'e.g. Dispatch crew'" maxlength="120"></label>
+        </div>
+        <div v-if="tr.to === NEW" class="form-row">
+          <label>New stage name <input v-model="tr.stageName" required placeholder="e.g. Awaiting permit"></label>
+          <label>Department
+            <select v-model="tr.department">
+              <option value="">None</option>
+              <option v-for="d in lookups.departments" :key="d.key" :value="d.key">{{ d.name }}</option>
+            </select>
+          </label>
+        </div>
+        <p class="error small" role="alert">{{ addError }}</p>
+        <menu>
+          <button type="button" @click="adding = false">Cancel</button>
+          <button type="submit">Add transition</button>
+        </menu>
+      </form>
       <div ref="canvas" class="ve-canvas" tabindex="0" aria-label="Workflow canvas">
         <svg ref="svgEl" class="ve-svg" :width="size.width" :height="size.height" :viewBox="`0 0 ${size.width} ${size.height}`" role="group" aria-label="Workflow editor canvas" @click="select(null)">
           <defs>

@@ -4,6 +4,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { api } from '@/shared/api';
 import { useMe } from '@/shared/app';
+import MoreMenu from '@/shared/components/MoreMenu.vue';
 import NotesThread from '@/shared/components/NotesThread.vue';
 import TabBar, { type TabItem } from '@/shared/components/TabBar.vue';
 import type { Attachment, FormSubmission } from '@/shared/evidence';
@@ -14,7 +15,6 @@ import { departmentName, jobTypeOf, loadReference, type JobType } from '@/shared
 import { toast } from '@/shared/toast';
 import PriorityChip from './PriorityChip.vue';
 import BookingsSection from './sections/BookingsSection.vue';
-import ContactSection from './sections/ContactSection.vue';
 import DependenciesSection from './sections/DependenciesSection.vue';
 import DetailsSection from './sections/DetailsSection.vue';
 import EvidenceSection from './sections/EvidenceSection.vue';
@@ -30,8 +30,8 @@ import SlaChip from './SlaChip.vue';
 import { abilities, type Assignment, type FullJob, type Job, type JobEvent, type JobListItem, type UsageEntry } from './util';
 import WorkOrderPrint, { type PrintNote } from './WorkOrderPrint.vue';
 
-const props = defineProps<{ id: string }>();
-const emit = defineEmits<{ back: [] }>();
+const props = defineProps<{ id: string; locate?: boolean }>();
+const emit = defineEmits<{ back: []; located: [] }>();
 const me = useMe();
 
 interface JobData {
@@ -101,6 +101,20 @@ onBeforeUnmount(() => { token++; });
 
 // The page shows one section at a time under the next steps; bookings and holds stay beside it.
 const tab = ref('overview');
+const siteSection = ref<InstanceType<typeof JobSection> | null>(null);
+/** "Add location…" from Next step: show the Site section and open its editor at the address. */
+async function addLocation() {
+  tab.value = 'overview';
+  await nextTick();
+  await siteSection.value?.startLocation();
+}
+// A link with &locate=1 opens the job straight into the location editor, once.
+watch([() => props.locate, () => data.value?.job.id], async ([want, loaded]) => {
+  if (!want || !loaded) return;
+  emit('located');
+  history.replaceState(null, '', `#job=${encodeURIComponent(props.id)}`);
+  await addLocation();
+}, { immediate: true });
 watch(() => props.id, () => { tab.value = 'overview'; });
 const tabs = computed<TabItem[]>(() => {
   const d = data.value;
@@ -118,6 +132,16 @@ const tabs = computed<TabItem[]>(() => {
 });
 
 const can = computed(() => (data.value ? abilities(me, data.value.job) : null));
+/** One plain line when this person can look but not change: whose job it is, or that they are read-only. */
+const accessNote = computed(() => {
+  if (!data.value || !can.value || closed.value) return '';
+  if (me.role === 'read_only') return 'You have read-only access. You can view this job but not change it.';
+  if (!can.value.ownJob) {
+    const owner = departmentName(data.value.job.stage.department) || cap(humanize(data.value.job.stage.department));
+    return `Owned by ${owner}. You can view it and add notes, but not change it.`;
+  }
+  return '';
+});
 const schema = computed(() => (data.value?.jt?.customFieldSchema ?? {}) as JsonSchema);
 const typeName = computed(() => data.value?.jt?.name ?? cap(humanize(data.value?.job.jobType)));
 const closed = computed(() => !!data.value && !['open', 'active'].includes(data.value.job.stage.category));
@@ -172,7 +196,17 @@ async function copyLink() {
     </div>
     <template v-else-if="data && can">
       <header class="job-head">
-        <p class="crumbs"><a href="#" @click.prevent="emit('back')">← All work orders</a></p>
+        <div class="crumbs">
+          <a href="#" @click.prevent="emit('back')">← All work orders</a>
+          <div class="job-head-actions">
+            <span v-if="printing" class="muted small" role="status">Preparing the work order…</span>
+            <MoreMenu label="More actions for this job">
+              <button type="button" role="menuitem" :disabled="printing" @click="print">Print work order</button>
+              <button type="button" role="menuitem" @click="copyLink">Copy link</button>
+              <a role="menuitem" :href="`/board/?job=${encodeURIComponent(data.job.id)}`">Open on the dispatch board</a>
+            </MoreMenu>
+          </div>
+        </div>
         <div class="job-head-main">
           <div class="job-head-text">
             <p class="job-number">{{ data.job.number }} · {{ typeName }}</p>
@@ -184,22 +218,17 @@ async function copyLink() {
               <span v-if="data.job.onHold" class="chip hold">On hold: {{ data.job.openHoldTypes.map(humanize).join(', ') }}</span>
               <span v-if="closed" class="chip">{{ cap(data.job.stage.category) }} {{ data.job.closedAt ? relTime(data.job.closedAt) : '' }}</span>
             </div>
-          </div>
-          <div class="job-head-actions">
-            <button type="button" @click="copyLink">Copy link</button>
-            <button type="button" :disabled="printing" @click="print">{{ printing ? 'Preparing…' : 'Print work order' }}</button>
-            <a class="button-link" :href="`/board/?job=${encodeURIComponent(data.job.id)}`">Open on the board</a>
+            <p v-if="accessNote" class="access-note">{{ accessNote }}</p>
           </div>
         </div>
       </header>
 
       <div class="job-grid">
+        <StepsSection class="job-steps" :job="data.job" :can="can" :schema="schema" @changed="reload" @add-location="addLocation" />
         <div class="job-main">
-          <StepsSection :job="data.job" :can="can" :schema="schema" @changed="reload" />
           <TabBar v-model="tab" :tabs="tabs" label="Job sections" />
           <template v-if="tab === 'overview'">
-            <JobSection :job="data.job" :can="can" @changed="reload" />
-            <ContactSection :contact="data.job.siteContact" />
+            <JobSection ref="siteSection" :job="data.job" :can="can" @changed="reload" />
             <DetailsSection :job="data.job" :jt="data.jt" :can="can" @changed="reload" />
           </template>
           <TasksSection v-else-if="tab === 'tasks'" :job="data.job" :can="can" @changed="reload" />
@@ -222,3 +251,17 @@ async function copyLink() {
     </template>
   </main>
 </template>
+
+<style>
+main.job-view .access-note { margin: var(--space-2) 0 0; color: var(--ink-2); }
+/* Small controls on the job page: at least 32px tall with a mouse, 44px on touch screens. */
+main.job-view .crumbs > a, main.job-view .card-section summary, main.job-view .card-section p.small > a,
+main.job-view button.small, main.job-view button.link-button {
+  min-height: 32px; display: inline-flex; align-items: center;
+}
+main.job-view .card-section summary { display: list-item; line-height: 32px; }
+@media (pointer: coarse) {
+  main.job-view .crumbs > a, main.job-view .card-section p.small > a, main.job-view button.small, main.job-view button.link-button { min-height: var(--tap-min); }
+  main.job-view .card-section summary { line-height: var(--tap-min); }
+}
+</style>

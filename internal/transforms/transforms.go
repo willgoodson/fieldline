@@ -26,8 +26,8 @@ type Transform struct {
 	Apply func(ctx context.Context, q db.Querier, e events.Row, config map[string]any) (Obj, error)
 }
 
-// Keys in registration order (billing, onecall, alert), as Object.keys(TRANSFORMS).
-var Keys = []string{"billing.v1", "onecall.v1", "alert.v1"}
+// Keys in registration order (billing, onecall, alert, then the data-driven template).
+var Keys = []string{"billing.v1", "onecall.v1", "alert.v1", TemplateKey}
 
 // Get finds a transform by key.
 func Get(key string) *Transform { return registry[key] }
@@ -113,6 +113,16 @@ var registry = map[string]*Transform{
 			"The gateway decides who gets it (for example an on-call rota). Config: `baseUrl` (to build a job link).",
 		EventTypes: []string{"job.notified"},
 		Apply:      applyAlert,
+	},
+	TemplateKey: {
+		Key:  TemplateKey,
+		Name: "Template: your own payload",
+		Description: "Builds the payload from a template in the config instead of code, for chat rooms, automation tools and email. " +
+			"Config: `body` (any JSON; texts may hold {{ expressions }} such as {{ summary }}, {{ job.number }}, {{ link }}), `format` (json, form or text), " +
+			"`headers` (extra non-secret HTTP headers; credentials go in the destination's auth and a template reads a body secret as {{ secret }}), " +
+			"`subject` and `text` (for email), `baseUrl` (for job links). Start from a preset in GET /webhooks/presets.",
+		EventTypes: []string{},
+		Apply:      applyTemplate,
 	},
 }
 

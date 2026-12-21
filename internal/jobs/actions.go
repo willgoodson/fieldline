@@ -16,6 +16,9 @@ import (
 	"github.com/willgoodson/fieldline/internal/workflow"
 )
 
+// AddressLine renders an address object as one line (for messages and feeds).
+func AddressLine(raw json.RawMessage) string { return addressLine(raw) }
+
 // addressLine renders an address object as one line, in postal order (jsonb keeps keys sorted, so plain values
 // read city-first).
 func addressLine(raw json.RawMessage) string {

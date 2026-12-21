@@ -14,6 +14,9 @@ import type { Abilities, Assignment } from '../util';
 const props = defineProps<{ jobId: string; assignments: Assignment[]; can: Abilities }>();
 const emit = defineEmits<{ changed: [] }>();
 const LIVE = ['scheduled', 'en_route', 'on_site'];
+const live = computed(() => sorted.value.filter((a) => LIVE.includes(a.status)));
+/** Finished and cancelled bookings fold away under the live ones. */
+const past = computed(() => sorted.value.filter((a) => !LIVE.includes(a.status)));
 const sorted = computed(() => [...props.assignments].sort((a, b) => (Number(LIVE.includes(b.status)) - Number(LIVE.includes(a.status))) || a.windowStart.localeCompare(b.windowStart)));
 
 async function patch(a: Assignment, body: Record<string, unknown>, ok: string) {
@@ -47,21 +50,27 @@ async function cancel(a: Assignment) {
 
 <template>
   <CardSection title="Crew bookings">
-    <ul v-if="sorted.length" class="plain">
-      <li v-for="a in sorted" :key="a.id" :class="{ muted: a.status === 'cancelled' }" class="ref-line">
+    <ul v-if="live.length" class="plain">
+      <li v-for="a in live" :key="a.id" :class="{ muted: a.status === 'cancelled' }" class="booking-line">
         <div>
           <strong>{{ crewName(a.crewId) }}</strong>{{ ' ' }}
           <span class="chip" :class="`status-${a.status}`">{{ cap(humanize(a.status)) }}</span>
           <span class="small block">{{ fmtWindow(a.windowStart, a.windowEnd) }}</span>
           <span v-if="a.notes" class="muted small block">{{ a.notes }}</span>
         </div>
-        <div v-if="can.book && ['scheduled', 'en_route'].includes(a.status)" class="task-actions">
-          <button class="small" type="button" @click="edit(a)">Change booking…</button>
-          <button class="small danger" type="button" @click="cancel(a)">Cancel booking…</button>
+        <div v-if="can.book && ['scheduled', 'en_route'].includes(a.status)" class="booking-actions">
+          <button class="link-button small" type="button" :aria-label="`Change ${crewName(a.crewId)}'s booking`" @click="edit(a)">Change…</button>
+          <button class="link-button small danger" type="button" :aria-label="`Cancel ${crewName(a.crewId)}'s booking`" @click="cancel(a)">Cancel…</button>
         </div>
       </li>
     </ul>
-    <p v-else class="muted">Not booked yet.</p>
-    <p class="small"><a :href="`/board/?job=${encodeURIComponent(jobId)}`">{{ sorted.length ? 'See it on the dispatch board' : 'Book a crew on the dispatch board' }}</a></p>
+    <p v-else class="muted">{{ past.length ? 'No upcoming booking.' : 'Not booked yet.' }}</p>
+    <details v-if="past.length" class="sub">
+      <summary>Past and cancelled bookings ({{ past.length }})</summary>
+      <ul class="plain">
+        <li v-for="a in past" :key="a.id" class="muted small">{{ crewName(a.crewId) }} · {{ cap(humanize(a.status)) }} · {{ fmtWindow(a.windowStart, a.windowEnd) }}</li>
+      </ul>
+    </details>
+    <p class="small"><a :href="`/board/?job=${encodeURIComponent(jobId)}`">{{ live.length ? 'See it on the dispatch board' : 'Book a crew on the dispatch board' }}</a></p>
   </CardSection>
 </template>

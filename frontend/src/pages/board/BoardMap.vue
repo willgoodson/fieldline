@@ -6,18 +6,14 @@ import L from '@/shared/leaflet';
 import { themePref } from '@/shared/theme';
 import { centroid, cssVar, type CardJob, type QueueJob, type ScheduleItem } from './util';
 
-const props = defineProps<{ queue: QueueJob[]; items: ScheduleItem[]; q: string; selectedJobId: string | null }>();
+const props = defineProps<{ queue: QueueJob[]; items: ScheduleItem[]; q: string; selectedJobId: string | null; active: boolean }>();
 const emit = defineEmits<{ open: [jobId: string] }>();
 const box = ref<HTMLElement | null>(null);
 let map: LMap | null = null;
 let markers: LayerGroup | null = null;
 let fitted = false;
-const expanded = ref(localStorage.getItem('fieldline.board.mapExpanded') === '1');
-function toggleSize() {
-  expanded.value = !expanded.value;
-  localStorage.setItem('fieldline.board.mapExpanded', expanded.value ? '1' : '0');
-  nextTick(() => map?.invalidateSize());
-}
+/** Jobs on the board with no map location: said under the legend, so a missing marker is not a mystery. */
+const unplaced = ref(0);
 
 const matches = (job: { number: string; title: string }) => !props.q
   || job.number.toLowerCase().includes(props.q.toLowerCase()) || job.title.toLowerCase().includes(props.q.toLowerCase());
@@ -26,9 +22,10 @@ function draw() {
   if (!map || !markers) return;
   markers.clearLayers();
   const points: [number, number][] = [];
+  let missing = 0;
   const add = (job: CardJob, scheduled: boolean, label: string) => {
     const at = centroid(job.location);
-    if (!at) return;
+    if (!at) { missing++; return; }
     points.push(at);
     const known = ['emergency', 'high', 'normal', 'low'].includes(job.priority) ? job.priority : 'normal';
     const color = cssVar(`--${known}`);
@@ -42,6 +39,8 @@ function draw() {
   };
   for (const j of props.queue) add(j, false, 'unscheduled');
   for (const i of props.items) if (matches(i.job)) add(i.job, true, i.crew.name);
+  unplaced.value = missing;
+  if (!props.active) return;
   if (points.length && !fitted) {
     map.fitBounds(points, { padding: [30, 30], maxZoom: 13 });
     fitted = true;
@@ -60,18 +59,20 @@ onMounted(() => {
 onBeforeUnmount(() => { map?.remove(); map = null; });
 watch(() => [props.queue, props.items, props.q, props.selectedJobId], draw);
 watch(themePref, () => nextTick(draw));
+// Hidden while the schedule view is on: size it (and fit it to the jobs the first time) once it shows.
+watch(() => props.active, (on) => { if (on) nextTick(() => { map?.invalidateSize(); draw(); }); });
 </script>
 
 <template>
-  <section class="map-wrap" :class="{ expanded }" aria-label="Map">
+  <section v-show="active" class="map-wrap" aria-label="Map">
     <div id="map" ref="box" />
-    <button class="map-size small" type="button" :aria-pressed="expanded" @click="toggleSize">{{ expanded ? 'Show schedule' : 'Expand map' }}</button>
     <div class="legend">
       <span><i class="dot p-emergency" />Emergency</span>
       <span><i class="dot p-high" />High</span>
       <span><i class="dot p-normal" />Normal</span>
       <span><i class="dot p-low" />Low</span>
       <span><i class="ring" />Unscheduled</span>
+      <span v-if="unplaced" class="muted">· {{ unplaced }} without a location</span>
     </div>
   </section>
 </template>

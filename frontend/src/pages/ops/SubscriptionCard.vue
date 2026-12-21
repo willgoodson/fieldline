@@ -6,6 +6,7 @@ import { confirmDialog } from '@/shared/dialogs';
 import { fmtDateTime } from '@/shared/format';
 import { describeError } from '@/shared/problem';
 import { toast } from '@/shared/toast';
+import { pretty } from './config';
 import { sendTest } from './sendTest';
 import type { Sub, Transform } from './WebhooksTab.vue';
 
@@ -17,7 +18,7 @@ const emit = defineEmits<{ edit: []; changed: [] }>();
 const deliveries = ref<Delivery[]>([]);
 const dead = ref<Delivery[]>([]);
 const counts = ref<Record<string, number>>({});
-const result = ref<{ text: string; cls: string }>({ text: '', cls: '' });
+const result = ref<{ text: string; cls: string; payload?: string }>({ text: '', cls: '' });
 const testing = ref(false);
 const isTarget = !!props.sub.targetKey;
 
@@ -64,15 +65,15 @@ async function test() {
   testing.value = true;
   result.value = { text: 'Sending a test event…', cls: '' };
   try {
-    const r = await sendTest(props.sub.id);
-    result.value = { text: r.text, cls: r.ok ? 'ok' : 'bad' };
+    const r = await sendTest(props.sub.id, props.sub.url);
+    result.value = { text: r.text, cls: r.ok ? 'ok' : 'bad', payload: r.payload };
   } catch (err) {
     result.value = { text: describeError(err), cls: 'bad' };
   }
   testing.value = false;
 }
 
-const transformName = () => (props.sub.transform ? (props.transforms.find((t) => t.key === props.sub.transform)?.name ?? props.sub.transform) : 'CloudEvents');
+const transformName = () => (!props.sub.transform && props.sub.url.startsWith('mailto:') ? 'Email with the default message' : props.sub.transform ? (props.transforms.find((t) => t.key === props.sub.transform)?.name ?? props.sub.transform) : 'CloudEvents');
 </script>
 
 <template>
@@ -91,19 +92,23 @@ const transformName = () => (props.sub.transform ? (props.transforms.find((t) =>
       </div>
     </div>
     <div class="sub-actions">
-      <button type="button" class="small" :disabled="testing" @click="test">Send test event</button>
+      <button type="button" class="small" :disabled="testing" :aria-label="`Send a test event to ${sub.name}`" @click="test">Send test event</button>
       <template v-if="!isTarget">
-        <button type="button" class="small" @click="emit('edit')">Edit subscription…</button>
-        <button type="button" class="small" @click="toggle">{{ sub.active ? 'Pause subscription' : 'Resume subscription' }}</button>
-        <button type="button" class="small danger" @click="remove">Delete subscription…</button>
+        <button type="button" class="small" :aria-label="`Edit subscription ${sub.name}`" @click="emit('edit')">Edit subscription…</button>
+        <button type="button" class="small" :aria-label="`${sub.active ? 'Pause' : 'Resume'} subscription ${sub.name}`" @click="toggle">{{ sub.active ? 'Pause subscription' : 'Resume subscription' }}</button>
+        <button type="button" class="small danger sub-delete" :aria-label="`Delete subscription ${sub.name}`" @click="remove">Delete subscription…</button>
       </template>
-      <div class="small test-result" :class="result.cls">{{ result.text }}</div>
+    </div>
+    <div v-if="result.text" class="test-box" :class="result.cls" role="status">
+      <p class="small test-result" :class="result.cls">{{ result.text }}</p>
+      <details v-if="result.payload" class="small"><summary>What was sent</summary><pre class="json">{{ pretty(result.payload) }}</pre></details>
     </div>
     <div v-if="dead.length" class="dead">
       <div class="small muted">Dead deliveries: showing {{ dead.length }} of {{ counts.dead ?? 0 }}</div>
       <ul class="dead-list">
         <li v-for="d in dead" :key="d.id">
-          <code>{{ d.eventType }}</code> · <span class="outcome failed">{{ d.lastError ?? (d.lastStatusCode ? `HTTP ${d.lastStatusCode}` : 'no response') }}</span> · {{ d.attempts }} attempt{{ d.attempts === 1 ? '' : 's' }} · {{ fmtDateTime(d.createdAt) }}
+          <code>{{ d.eventType }}</code> · {{ d.attempts }} attempt{{ d.attempts === 1 ? '' : 's' }} · {{ fmtDateTime(d.createdAt) }}
+          <div class="outcome failed">{{ d.lastError ?? (d.lastStatusCode ? `HTTP ${d.lastStatusCode}` : 'No answer from the receiver') }}</div>
         </li>
       </ul>
     </div>

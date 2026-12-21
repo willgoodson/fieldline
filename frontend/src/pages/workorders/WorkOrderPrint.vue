@@ -45,12 +45,13 @@ function show(f: FieldSpec, v: unknown): string {
           <p>{{ addressText(job.address) || 'No address' }}</p>
           <p v-if="job.location?.type === 'Point'" class="small">GPS {{ (job.location.coordinates as number[])[1]!.toFixed(5) }}, {{ (job.location.coordinates as number[])[0]!.toFixed(5) }}</p>
           <h3>Site contact</h3>
-          <p v-if="job.siteContact">{{ [job.siteContact.name, job.siteContact.phone].filter(Boolean).join(' · ') || '—' }}<span v-if="job.siteContact.notes" class="block">Access: {{ job.siteContact.notes }}</span></p>
+          <p v-if="job.siteContact" class="wo-contact">{{ [job.siteContact.name, job.siteContact.phone].filter(Boolean).join(' · ') || '—' }}<span v-if="job.siteContact.notes" class="block">Access: {{ job.siteContact.notes }}</span></p>
           <p v-else>—</p>
         </div>
         <div>
           <h3>Job</h3>
           <p>Priority: {{ cap(job.priority) }}<span v-if="sla" class="block">SLA due {{ fmtDateTime(sla.due) }}</span><span v-if="job.onHold" class="block">On hold: {{ job.openHoldTypes.map(humanize).join(', ') }}</span></p>
+          <p v-if="job.externalRefs.length" class="small">Refs: {{ job.externalRefs.map((r) => `${r.system.toUpperCase()} ${r.externalId}`).join(' · ') }}</p>
           <h3>Crew</h3>
           <p v-if="booking">{{ crewName(booking.crewId) }}<span class="block">{{ fmtWindow(booking.windowStart, booking.windowEnd) }}</span></p>
           <p v-else>Not booked</p>
@@ -61,7 +62,7 @@ function show(f: FieldSpec, v: unknown): string {
         <h3>Details</h3>
         <dl class="wo-kv"><template v-for="f in filled" :key="f.name"><dt>{{ f.label }}</dt><dd>{{ show(f, data[f.name]) }}</dd></template></dl>
       </div>
-      <h3>Tasks ({{ tasks.filter((t) => t.status === 'done').length }} of {{ tasks.filter((t) => t.status !== 'cancelled').length }} done)</h3>
+      <h3>Tasks<template v-if="tasks.length"> ({{ tasks.filter((t) => t.status === 'done').length }} of {{ tasks.filter((t) => t.status !== 'cancelled').length }} done)</template></h3>
       <table v-if="tasks.length" class="wo-table">
         <thead><tr><th /><th>Task</th><th>Department</th><th>Due</th><th>Status</th></tr></thead>
         <tbody>
@@ -75,7 +76,7 @@ function show(f: FieldSpec, v: unknown): string {
         </tbody>
       </table>
       <p v-else>No tasks.</p>
-      <h3>Notes on the job ({{ notes.length }})</h3>
+      <h3>Notes on the job<template v-if="notes.length"> ({{ notes.length }})</template></h3>
       <ol v-if="notes.length" class="wo-notes">
         <li v-for="n in notes" :key="n.id">
           <span class="small">{{ fmtDateTime(n.createdAt) }} · {{ n.author.name ?? 'Someone' }}{{ n.visibility === 'office' ? ' · office only' : '' }}</span>
@@ -84,7 +85,7 @@ function show(f: FieldSpec, v: unknown): string {
       </ol>
       <p v-else>No notes.</p>
       <h3>Work done</h3>
-      <div class="wo-lines"><span /><span /><span /></div>
+      <div class="wo-lines"><span /><span /><span /><span /></div>
       <div class="wo-times"><span>Arrived ________</span><span>Left ________</span></div>
       <div class="wo-sign">
         <div><span class="line" /><span>Technician signature</span></div>

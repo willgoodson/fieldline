@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// The job itself: address, map pin, dates, notes, and (for people who may) the edit form. The map sits beside it.
-import { computed, reactive, ref } from 'vue';
+// The job's site: address, who to call and how to get in, the description, and (for people who may) the edit form.
+// The map sits beside it; dates, the pin's coordinates and the workflow version are under "More about this job".
+import { computed, nextTick, reactive, ref } from 'vue';
 import { api, ifMatch } from '@/shared/api';
 import { addressText, cap, fmtDateTime, humanize } from '@/shared/format';
 import { describeError } from '@/shared/problem';
@@ -16,6 +17,9 @@ type LonLat = [number, number];
 const ADDRESS_KEYS = [['line1', 'Street'], ['line2', 'Unit / building'], ['city', 'City'], ['state', 'State'], ['postcode', 'ZIP / postcode']] as const;
 
 const editing = ref(false);
+const findNote = ref('');
+const finding = ref(false);
+const editForm = ref<HTMLFormElement | null>(null);
 const error = ref('');
 const pin = ref<LonLat | null>(null);
 const pinTouched = ref(false);
@@ -25,10 +29,15 @@ const form = reactive({
   contact: { name: '', phone: '', notes: '' },
 });
 
+const contact = computed(() => {
+  const c = props.job.siteContact;
+  return c && (c.name || c.phone || c.notes) ? c : null;
+});
 const isPoint = computed(() => !props.job.location || props.job.location.type === 'Point');
 const jobPin = computed<LonLat | null>(() => (props.job.location?.type === 'Point' ? ([...(props.job.location.coordinates as LonLat)] as LonLat) : null));
 const shownPin = computed(() => (editing.value ? pin.value : jobPin.value));
 const pinHint = computed(() => {
+  if (findNote.value) return findNote.value;
   if (!isPoint.value) return 'This job\'s location is a line or area from GIS; it is not changed here.';
   if (!pinTouched.value) return 'Drag the pin, or click the map to move it.';
   return pin.value ? `Pin at ${pin.value[1].toFixed(5)}, ${pin.value[0].toFixed(5)}. Drag it or click the map to move it.` : 'No pin. Click the map to place one.';
@@ -49,10 +58,37 @@ function startEdit() {
   pin.value = jobPin.value;
   pinTouched.value = false;
   error.value = '';
+  findNote.value = '';
   editing.value = true;
 }
+/** Opens the editor at the address (from "Add location…" in Next step) and puts the cursor in the street field. */
+async function startLocation() {
+  if (!editing.value) startEdit();
+  await nextTick();
+  editForm.value?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  editForm.value?.querySelector<HTMLInputElement>('[name="addr_line1"]')?.focus({ preventScroll: true });
+}
+defineExpose({ startLocation });
+
+/** Looks the typed address up (GET /geocode) and drops the pin on the best match; the map can still be clicked to adjust. */
+async function findOnMap() {
+  const q = ADDRESS_KEYS.map(([k]) => (form.addr[k] ?? '').trim()).filter(Boolean).join(', ');
+  if (!q) {
+    findNote.value = 'Type a street address first, or click the map to place the pin.';
+    editForm.value?.querySelector<HTMLInputElement>('[name="addr_line1"]')?.focus();
+    return;
+  }
+  finding.value = true;
+  try {
+    const { data } = await api.get('/geocode', { query: { q } });
+    const hit = data.items[0];
+    if (!hit) { findNote.value = 'No match for that address. Click the map to place the pin.'; return; }
+    setPin([Number(hit.lon.toFixed(6)), Number(hit.lat.toFixed(6))]);
+    findNote.value = `Pinned at ${hit.label}${hit.exact ? '' : ' (street only: drag the pin onto the house)'}. Drag it or click the map to move it.`;
+  } catch (err) { findNote.value = describeError(err); } finally { finding.value = false; }
+}
 function stopEdit() { editing.value = false; }
-function setPin(p: LonLat | null) { pin.value = p; pinTouched.value = true; }
+function setPin(p: LonLat | null) { pin.value = p; pinTouched.value = true; findNote.value = ''; }
 
 async function save() {
   const job = props.job;
@@ -94,28 +130,40 @@ async function save() {
 </script>
 
 <template>
-  <CardSection title="Job">
+  <CardSection title="Site">
+    <template v-if="can.editJob && !editing" #actions><button type="button" class="link-button small" @click="startEdit">Edit job</button></template>
     <div class="job-split">
       <div>
         <div v-show="!editing" id="job-info" class="job-info">
-          <dl class="kv">
-            <dt>Address</dt><dd>{{ addressText(job.address) }}<span v-if="!addressText(job.address)" class="muted">No address</span></dd>
-            <dt>Map pin</dt><dd>{{ pinText }}<span v-if="!pinText" class="muted">Not placed yet</span></dd>
-            <dt>Created</dt><dd>{{ fmtDateTime(job.createdAt) }}</dd>
-            <dt>Updated</dt><dd>{{ fmtDateTime(job.updatedAt) }}</dd>
-            <dt>Workflow</dt><dd>{{ humanize(job.workflow.key) }} v{{ job.workflow.version }}</dd>
-          </dl>
-          <h4>Notes</h4>
-          <p v-if="job.description" class="job-description">{{ job.description }}</p>
-          <p v-else class="muted">No notes.</p>
-          <p v-if="can.editJob"><button type="button" @click="startEdit">Edit job</button></p>
+          <p class="site-address">{{ addressText(job.address) }}<span v-if="!addressText(job.address)" class="muted">No address</span></p>
+          <div v-if="contact" class="site-contact">
+            <p>
+              <strong v-if="contact.name">{{ contact.name }}</strong>
+              <a v-if="contact.phone" class="phone" :href="`tel:${contact.phone.replace(/[^\d+]/g, '')}`">{{ contact.phone }}</a>
+            </p>
+            <p v-if="contact.notes" class="pre access">{{ contact.notes }}</p>
+          </div>
+          <p v-else class="muted">No site contact.</p>
+          <template v-if="job.description">
+            <h4>Description</h4>
+            <p class="job-description pre">{{ job.description }}</p>
+          </template>
+          <details class="sub more-about">
+            <summary>More about this job</summary>
+            <dl class="kv">
+              <dt>Map pin</dt><dd>{{ pinText }}<span v-if="!pinText" class="muted">Not placed yet</span></dd>
+              <dt>Created</dt><dd>{{ fmtDateTime(job.createdAt) }}</dd>
+              <dt>Updated</dt><dd>{{ fmtDateTime(job.updatedAt) }}</dd>
+              <dt>Workflow</dt><dd>{{ humanize(job.workflow.key) }} v{{ job.workflow.version }}</dd>
+            </dl>
+          </details>
         </div>
-        <form v-if="editing" id="job-edit" class="job-edit" @submit.prevent="save">
+        <form v-if="editing" id="job-edit" ref="editForm" class="job-edit" @submit.prevent="save">
           <label>Title <input v-model="form.title" name="title" required maxlength="300"></label>
           <label>Priority
             <select v-model="form.priority" name="priority"><option v-for="p in ['emergency', 'high', 'normal', 'low']" :key="p" :value="p">{{ cap(p) }}</option></select>
           </label>
-          <label>Notes <textarea v-model="form.description" name="description" rows="4" maxlength="10000" /></label>
+          <label>Description <textarea v-model="form.description" name="description" rows="4" maxlength="10000" /></label>
           <fieldset>
             <legend>Address</legend>
             <div class="addr-grid"><label v-for="[k, label] in ADDRESS_KEYS" :key="k">{{ label }} <input v-model="form.addr[k]" :name="`addr_${k}`"></label></div>
@@ -128,7 +176,8 @@ async function save() {
             </div>
             <label>Access notes <textarea v-model="form.contact.notes" name="contact_notes" rows="2" maxlength="2000" placeholder="Gate code, dog, which door…" /></label>
           </fieldset>
-          <p id="pin-hint" class="muted small">{{ pinHint }}</p>
+          <p v-if="isPoint" class="pin-find"><button type="button" class="small" :disabled="finding" @click="findOnMap">{{ finding ? 'Finding…' : 'Find address on map' }}</button></p>
+          <p id="pin-hint" class="muted small" aria-live="polite">{{ pinHint }}</p>
           <p id="edit-error" class="error" role="alert">{{ error }}</p>
           <menu>
             <button v-if="isPoint" id="remove-pin" type="button" @click="setPin(null)">Remove pin</button>

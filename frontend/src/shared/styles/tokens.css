@@ -1,0 +1,95 @@
+/* Theme tokens. Light is a soft grey, not paper white; dark follows the OS unless the person picks one
+   (shared/theme.ts sets data-theme on <html>). Page styles use only these tokens.
+   This file holds custom properties only, so a page that cannot take base.css (the API docs) can still use them.
+   base.css imports it; references/tokens.md in the frontend-ui-ux skill describes every token. */
+:root {
+  color-scheme: light;
+  --bg: #e8ebef;
+  --panel: #f5f6f8;
+  --panel-raised: #fafbfc;
+  --panel-glass: rgb(245 246 248 / .92);
+  --subtle: #edf0f3;
+  --ink: #1d2330;
+  --ink-2: #3a4456;
+  --muted: #5a6678;
+  /* Decoration only (icons, dividers, map pins, diagram edges): below 4.5:1, never text. */
+  --muted-2: #8a94a4;
+  --line: #d5dae1;
+  /* The border of an input, select, textarea or checkbox: at least 3:1 on --panel and --panel-raised (WCAG 1.4.11). */
+  --field-line: #7a8494;
+  --accent: #1f62d6;
+  --accent-hover: #1a54b8;
+  /* A quiet fill for a highlighted or keyboard-active row (address suggestions); text on it stays --ink. */
+  --accent-soft: #e7edfb;
+  --accent-ink: #ffffff;
+  --on-accent: #ffffff;
+  --emergency: #c8281c;
+  --high: #e07c00;
+  --normal: #1f62d6;
+  --low: #8a94a4;
+  --hold: #6a4be8;
+  --ok: #12a05c;
+  --danger-ink: #b42318; --danger-bg: #fbe9e7; --danger-line: #f3a59c;
+  --warn-ink: #9a4a06;   --warn-bg: #fbf3dc;   --warn-line: #f0cf74;
+  --ok-ink: #0b6b3f;     --ok-bg: #e3f5ea;     --ok-line: #9bdcb5;
+  --info-ink: #2f3fb8;   --info-bg: #e7edfb;   --info-line: #a9c1f2;
+  --shadow-rgb: 16 24 40;
+  --map-filter: none;
+
+  /* Spacing: a 4px scale (M3's 4dp density step). Lay out with these only. */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px; --space-7: 48px;
+  /* Type: seven sizes. xs chips and badges, sm labels and meta, md body, lg section titles and phone inputs,
+     xl page titles, 2xl the job title on a phone, 3xl rare display numbers. Nothing smaller than xs. */
+  --text-xs: 11px; --text-sm: 12px; --text-md: 14px; --text-lg: 16px; --text-xl: 18px; --text-2xl: 22px; --text-3xl: 28px;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Layout: the width and gutter of a page, the padding of a card, the gap between fields, and the three dialog sizes. */
+  --page-max: 1320px; --page-pad: var(--space-4); --card-pad: 12px 14px; --stack: var(--space-3);
+  --dialog-sm: 440px; --dialog-md: 560px; --dialog-lg: 880px;
+  /* Touch: 48px for field-app buttons (M3, web.dev); 44px is the floor for anything tappable. */
+  --tap: 48px; --tap-min: 44px;
+
+  /* Shape and elevation. --radius for cards, tables and fieldsets; --radius-sm for buttons and inputs.
+     --shadow rests under things that float; --shadow-2 is a drawer or popover; --shadow-3 a dialog. */
+  --radius: 8px; --radius-sm: 6px;
+  --shadow: 0 1px 2px rgb(var(--shadow-rgb) / .06), 0 1px 3px rgb(var(--shadow-rgb) / .1);
+  --shadow-2: 0 8px 24px rgb(var(--shadow-rgb) / .16);
+  --shadow-3: 0 20px 40px rgb(var(--shadow-rgb) / .25);
+
+  /* Motion: short and functional (M3 short3). Reduced motion turns it off (base.css). */
+  --motion-short: 150ms;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0e1217;
+  --panel: #161b22;
+  --panel-raised: #1b212a;
+  --panel-glass: rgb(22 27 34 / .92);
+  --subtle: #1e252e;
+  --ink: #e4e8ee;
+  --ink-2: #c4cbd5;
+  --muted: #949eac;
+  --muted-2: #6f7a88;
+  --line: #2b333e;
+  --field-line: #667180;
+  --accent: #4d8dff;
+  --accent-hover: #6a9fff;
+  --accent-soft: #19233d;
+  --accent-ink: #0b1220;
+  --on-accent: #0b1220;
+  --emergency: #ff6b5e;
+  --high: #ffad42;
+  --normal: #4d8dff;
+  --low: #7d8796;
+  --hold: #a38bff;
+  --ok: #3ccf8e;
+  --danger-ink: #ff9b91; --danger-bg: #3a1a18; --danger-line: #7a332c;
+  --warn-ink: #f6c46b;   --warn-bg: #3a2c12;   --warn-line: #7a5a1c;
+  --ok-ink: #7ee2b0;     --ok-bg: #12301f;     --ok-line: #2f6b49;
+  --info-ink: #a9bcff;   --info-bg: #19233d;   --info-line: #34508f;
+  --shadow-rgb: 0 0 0;
+  --map-filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9);
+}
+
+@media (max-width: 600px) { :root { --page-pad: var(--space-3); } }

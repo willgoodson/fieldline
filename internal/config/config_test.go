@@ -38,3 +38,28 @@ func TestNewNamesWinAndDoNotWarn(t *testing.T) {
 		t.Fatalf("port %d, warnings %v", c.Port, c.Deprecations)
 	}
 }
+
+func TestOutboundPolicy(t *testing.T) {
+	base := map[string]string{"DATABASE_URL": "postgres://x", "FIELDLINE_TOKEN_SECRET": secret}
+	c, err := Load(mapEnv(base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Outbound.BlockPrivate || !c.Outbound.Allow.Empty() {
+		t.Fatalf("default should allow private networks: %+v", c.Outbound)
+	}
+	base["FIELDLINE_OUTBOUND_PRIVATE"] = "block"
+	base["FIELDLINE_OUTBOUND_ALLOW"] = "10.0.0.0/8, mail.internal"
+	if c, err = Load(mapEnv(base)); err != nil || !c.Outbound.BlockPrivate || c.Outbound.Allow.Empty() {
+		t.Fatalf("block with allowlist: %+v %v", c, err)
+	}
+	base["FIELDLINE_OUTBOUND_PRIVATE"] = "maybe"
+	if _, err := Load(mapEnv(base)); err == nil || !strings.Contains(err.Error(), "FIELDLINE_OUTBOUND_PRIVATE") {
+		t.Fatalf("bad mode: %v", err)
+	}
+	base["FIELDLINE_OUTBOUND_PRIVATE"] = "allow"
+	base["FIELDLINE_OUTBOUND_ALLOW"] = "10.0.0.0/99"
+	if _, err := Load(mapEnv(base)); err == nil || !strings.Contains(err.Error(), "FIELDLINE_OUTBOUND_ALLOW") {
+		t.Fatalf("bad allowlist: %v", err)
+	}
+}

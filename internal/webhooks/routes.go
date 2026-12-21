@@ -6,15 +6,18 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/willgoodson/fieldline/internal/app"
 	"github.com/willgoodson/fieldline/internal/db"
+	"github.com/willgoodson/fieldline/internal/email"
 	"github.com/willgoodson/fieldline/internal/events"
 	"github.com/willgoodson/fieldline/internal/httpx"
 	"github.com/willgoodson/fieldline/internal/ids"
+	"github.com/willgoodson/fieldline/internal/netguard"
 	"github.com/willgoodson/fieldline/internal/transforms"
 )
 
@@ -31,16 +34,25 @@ type SubscriptionRow struct {
 	TransformConfig json.RawMessage
 	TargetKey       *string
 	CreatedAt       time.Time
+	AuthView        *AuthView // what may be shown of the credential (nil: none)
+	AuthSealed      *string   // the credential, sealed; open it with OpenAuth
 }
 
 // SubscriptionColumns is the column list ScanSubscription reads.
-const SubscriptionColumns = "id, name, url, secret, event_types, active, owner_client, transform, transform_config, target_key, created_at"
+const SubscriptionColumns = "id, name, url, secret, event_types, active, owner_client, transform, transform_config, target_key, created_at, auth, auth_sealed"
 
 // ScanSubscription reads one row of SubscriptionColumns.
 func ScanSubscription(row pgx.Row) (*SubscriptionRow, error) {
 	var s SubscriptionRow
-	if err := row.Scan(&s.ID, &s.Name, &s.URL, &s.Secret, &s.EventTypes, &s.Active, &s.OwnerClient, &s.Transform, &s.TransformConfig, &s.TargetKey, &s.CreatedAt); err != nil {
+	var view []byte
+	if err := row.Scan(&s.ID, &s.Name, &s.URL, &s.Secret, &s.EventTypes, &s.Active, &s.OwnerClient, &s.Transform, &s.TransformConfig, &s.TargetKey, &s.CreatedAt, &view, &s.AuthSealed); err != nil {
 		return nil, err
+	}
+	if len(view) > 0 {
+		s.AuthView = &AuthView{}
+		if err := json.Unmarshal(view, s.AuthView); err != nil {
+			return nil, err
+		}
 	}
 	if s.EventTypes == nil {
 		s.EventTypes = []string{}
@@ -59,6 +71,7 @@ type SubscriptionView struct {
 	Transform       *string         `json:"transform"`
 	TransformConfig json.RawMessage `json:"transformConfig"`
 	TargetKey       *string         `json:"targetKey"`
+	Auth            *AuthView       `json:"auth"`
 	CreatedAt       string          `json:"createdAt"`
 }
 
@@ -69,7 +82,7 @@ func ViewOf(s *SubscriptionRow) SubscriptionView {
 		cfg = json.RawMessage("{}")
 	}
 	return SubscriptionView{ID: s.ID, Name: s.Name, URL: s.URL, EventTypes: s.EventTypes, Active: s.Active, OwnerClient: s.OwnerClient,
-		Transform: s.Transform, TransformConfig: cfg, TargetKey: s.TargetKey, CreatedAt: httpx.ISOTime(s.CreatedAt)}
+		Transform: s.Transform, TransformConfig: cfg, TargetKey: s.TargetKey, Auth: s.AuthView, CreatedAt: httpx.ISOTime(s.CreatedAt)}
 }
 
 type createdView struct {
@@ -99,7 +112,8 @@ func CheckTransform(t *string) error {
 	return nil
 }
 
-// CheckURL requires an absolute http(s) URL.
+// CheckURL requires an absolute http(s) URL, and refuses (422) an IP literal the outbound policy never sends to.
+// Host names are not resolved here: deliveries are checked again on every connection.
 func CheckURL(raw string) error {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme == "" || ((u.Scheme == "http" || u.Scheme == "https") && u.Host == "") {
@@ -107,6 +121,9 @@ func CheckURL(raw string) error {
 	}
 	if u.Scheme != "https" && u.Scheme != "http" {
 		return httpx.BadRequest("invalid_url", "url must be http or https")
+	}
+	if err := netguard.CheckLiteral(u.Hostname()); err != nil {
+		return httpx.Unprocessable("blocked_url", err.Error())
 	}
 	return nil
 }
@@ -122,6 +139,9 @@ func nilIfEmpty(s *string) *string {
 func Register(rt *httpx.Router, a *app.App) {
 	pool := a.Pool
 	const manage = "webhooks:manage"
+	ConfigureAuth(a.Config.TokenSecret)
+	MovePlainAuthHeaders(context.Background(), pool, a.Log)
+	registerOutbound(rt, a)
 
 	// Event filtering by org is not applied to webhooks, so contractors use the scoped change feed instead.
 	notContractor := func(r *http.Request) error {
@@ -161,21 +181,33 @@ func Register(rt *httpx.Router, a *app.App) {
 			EventTypes      []string        `json:"eventTypes"`
 			Transform       *string         `json:"transform"`
 			TransformConfig json.RawMessage `json:"transformConfig"`
+			Auth            json.RawMessage `json:"auth"`
 		}
 		if err := httpx.Bind(r, &in); err != nil {
-			return err
-		}
-		if err := CheckURL(in.URL); err != nil {
 			return err
 		}
 		if err := CheckTransform(in.Transform); err != nil {
 			return err
 		}
+		if err := CheckDestination(in.URL, in.Transform); err != nil {
+			return err
+		}
+		if err := CheckTransformConfig(in.Transform, in.TransformConfig); err != nil {
+			return err
+		}
+		auth, err := ReadAuthChange(httpx.BodyMap(r), in.URL)
+		if err != nil {
+			return err
+		}
+		authView, authSealed, err := auth.Columns()
+		if err != nil {
+			return err
+		}
 		secret := NewSecret()
 		s, err := ScanSubscription(pool.QueryRow(r.Context(),
-			`INSERT INTO webhook_subscriptions (id, name, url, secret, event_types, owner_client, transform, transform_config)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING `+SubscriptionColumns,
-			ids.New("whk"), in.Name, in.URL, secret, in.EventTypes, httpx.PrincipalOf(r).ClientID, nilIfEmpty(in.Transform), cfgJSON(in.TransformConfig)))
+			`INSERT INTO webhook_subscriptions (id, name, url, secret, event_types, owner_client, transform, transform_config, auth, auth_sealed)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING `+SubscriptionColumns,
+			ids.New("whk"), in.Name, in.URL, secret, in.EventTypes, httpx.PrincipalOf(r).ClientID, nilIfEmpty(in.Transform), cfgJSON(in.TransformConfig), authView, authSealed))
 		if err != nil {
 			return err
 		}
@@ -230,7 +262,8 @@ func Register(rt *httpx.Router, a *app.App) {
 			return err
 		}
 		id := r.PathValue("id")
-		if _, err := owned(r.Context(), httpx.PrincipalOf(r), id); err != nil {
+		cur, err := owned(r.Context(), httpx.PrincipalOf(r), id)
+		if err != nil {
 			return err
 		}
 		var in struct {
@@ -240,20 +273,44 @@ func Register(rt *httpx.Router, a *app.App) {
 			Active          *bool           `json:"active"`
 			Transform       *string         `json:"transform"`
 			TransformConfig json.RawMessage `json:"transformConfig"`
+			Auth            json.RawMessage `json:"auth"`
 		}
 		if err := httpx.Bind(r, &in); err != nil {
 			return err
 		}
 		body := httpx.BodyMap(r)
-		if in.URL != nil && *in.URL != "" {
-			if err := CheckURL(*in.URL); err != nil {
-				return err
-			}
-		}
 		if err := CheckTransform(in.Transform); err != nil {
 			return err
 		}
 		_, hasTransform := body["transform"]
+		effective, effectiveCfg := cur.Transform, cur.TransformConfig
+		if hasTransform {
+			effective = in.Transform
+		}
+		effectiveURL := cur.URL
+		if in.URL != nil && *in.URL != "" {
+			effectiveURL = *in.URL
+		}
+		if err := CheckDestination(effectiveURL, effective); err != nil {
+			return err
+		}
+		if in.TransformConfig != nil {
+			effectiveCfg = in.TransformConfig
+		}
+		if err := CheckTransformConfig(effective, effectiveCfg); err != nil {
+			return err
+		}
+		auth, err := ReadAuthChange(body, effectiveURL)
+		if err != nil {
+			return err
+		}
+		if !auth.Set && cur.AuthSealed != nil && strings.HasPrefix(strings.ToLower(effectiveURL), "mailto:") {
+			return httpx.BadRequest("invalid_auth", "email (mailto:) destinations take no credentials: remove them with auth: null")
+		}
+		authView, authSealed, err := auth.Columns()
+		if err != nil {
+			return err
+		}
 		var cfg any
 		if in.TransformConfig != nil {
 			cfg = string(in.TransformConfig)
@@ -261,9 +318,10 @@ func Register(rt *httpx.Router, a *app.App) {
 		s, err := ScanSubscription(pool.QueryRow(r.Context(),
 			`UPDATE webhook_subscriptions SET name = COALESCE($2, name), url = COALESCE($3, url),
               event_types = COALESCE($4, event_types), active = COALESCE($5, active),
-              transform = CASE WHEN $6 THEN $7 ELSE transform END, transform_config = COALESCE($8::jsonb, transform_config)
+              transform = CASE WHEN $6 THEN $7 ELSE transform END, transform_config = COALESCE($8::jsonb, transform_config),
+              auth = CASE WHEN $9 THEN $10::jsonb ELSE auth END, auth_sealed = CASE WHEN $9 THEN $11 ELSE auth_sealed END
        WHERE id = $1 RETURNING `+SubscriptionColumns,
-			id, in.Name, nilIfEmpty(in.URL), in.EventTypes, in.Active, hasTransform, nilIfEmpty(in.Transform), cfg))
+			id, in.Name, nilIfEmpty(in.URL), in.EventTypes, in.Active, hasTransform, nilIfEmpty(in.Transform), cfg, auth.Set, authView, authSealed))
 		if err != nil {
 			return err
 		}
@@ -380,12 +438,52 @@ func Register(rt *httpx.Router, a *app.App) {
 		if err != nil {
 			return err
 		}
-		body, err := CloudEventJSON(ev)
+		// A template renders the test event, so a chat room shows the real message; built-in transforms skip
+		// webhook.test, so their receivers get the CloudEvent.
+		auth, err := OpenAuth(s.AuthSealed)
 		if err != nil {
-			return err
+			return httpx.BadRequest("invalid_auth", err.Error())
 		}
+		var send, show *transforms.Rendered
+		var body string
+		var res PostResult
 		started := time.Now()
-		res := PostSigned(r.Context(), s.URL, s.Secret, ev.ID, body, "application/cloudevents+json", 10*time.Second)
+		cfgMap := map[string]any{}
+		_ = json.Unmarshal(s.TransformConfig, &cfgMap)
+		if cfgMap == nil {
+			cfgMap = map[string]any{}
+		}
+		if email.IsMailto(s.URL) {
+			var mail *transforms.Rendered
+			res, mail = SendEmail(r.Context(), pool, s.URL, s.Transform, ev, cfgMap, 15*time.Second)
+			if mail != nil {
+				body = "Subject: " + mail.Subject + "\n\n" + mail.Text
+			}
+		} else if s.Transform != nil && *s.Transform == transforms.TemplateKey {
+			if send, show, err = renderBoth(r.Context(), pool, ev, cfgMap, auth); err != nil {
+				return httpx.BadRequest("invalid_template", err.Error())
+			}
+		}
+		if send != nil {
+			// What was sent, as the receiver got it, but with the credential masked.
+			b, _, err := transforms.Encode(show)
+			if err != nil {
+				return httpx.BadRequest("invalid_template", err.Error())
+			}
+			body = string(b)
+			if res, err = SendRendered(r.Context(), s.URL, s.Secret, ev.ID, send, auth, 10*time.Second); err != nil {
+				return httpx.BadRequest("invalid_template", err.Error())
+			}
+		} else if !email.IsMailto(s.URL) {
+			if body, err = CloudEventJSON(ev); err != nil {
+				return err
+			}
+			res = PostSignedWith(r.Context(), s.URL, s.Secret, ev.ID, body, "application/cloudevents+json", auth.Headers(), 10*time.Second)
+		}
+		if res.Error != nil {
+			m := auth.Scrub(*res.Error)
+			res.Error = &m
+		}
 		latency := int(time.Since(started).Seconds()*1000 + 0.5)
 		ok := res.Status != nil && *res.Status >= 200 && *res.Status < 300
 		deliveryID := ids.New("dlv")
@@ -416,7 +514,7 @@ func Register(rt *httpx.Router, a *app.App) {
 		}
 		// Fastify serializes optional properties after the required ones, so `error` comes last.
 		out := transforms.Obj{{K: "ok", V: ok}, {K: "status", V: res.Status}, {K: "latencyMs", V: latency},
-			{K: "eventId", V: ev.ID}, {K: "deliveryId", V: deliveryID}}
+			{K: "eventId", V: ev.ID}, {K: "deliveryId", V: deliveryID}, {K: "payload", V: body}}
 		if lastError != nil {
 			out = append(out, transforms.KV{K: "error", V: *lastError})
 		}

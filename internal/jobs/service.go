@@ -86,7 +86,9 @@ func AssertMayChangeJob(ctx context.Context, tx db.Querier, p *httpx.Principal, 
 		}
 	}
 	if p.Role == "department_lead" && len(p.Departments) > 0 && job.Department != nil && *job.Department != "" && !containsStr(p.Departments, *job.Department) {
-		return httpx.Forbidden(fmt.Sprintf("this job is with department '%s', not yours", *job.Department))
+		name := *job.Department
+		_ = tx.QueryRow(ctx, "SELECT name FROM departments WHERE key = $1", *job.Department).Scan(&name)
+		return httpx.Forbidden(fmt.Sprintf("This job is with %s, not your department. You can view it but not change it.", name))
 	}
 	return nil
 }
@@ -120,6 +122,15 @@ func normalizeContact(c *SiteContact) *SiteContact {
 		return nil
 	}
 	return out
+}
+
+// onCancelled runs in the transaction that moves a job to a cancelled stage. Packages that hang work off a job
+// (scheduling's crew bookings) register here, since they import jobs and not the other way round.
+var onCancelled []func(ctx context.Context, c Ctx, tx pgx.Tx, jobID string) error
+
+// OnCancelled registers work to run when a job is cancelled, in the same transaction.
+func OnCancelled(f func(ctx context.Context, c Ctx, tx pgx.Tx, jobID string) error) {
+	onCancelled = append(onCancelled, f)
 }
 
 func (c Ctx) emit(ctx context.Context, tx pgx.Tx, typ, jobID string, data map[string]any) error {
@@ -225,6 +236,8 @@ func insertExternalRef(ctx context.Context, tx pgx.Tx, jobID string, r ExternalR
 type createOpts struct {
 	spawnKey     string
 	skipOrgCheck bool
+	// preview leaves the job number sequence alone (a dry run is rolled back, and a sequence is not).
+	preview bool
 }
 
 func rawIsNull(r json.RawMessage) bool { return len(r) == 0 || string(r) == "null" }
@@ -285,11 +298,16 @@ func createJobTx(ctx context.Context, c Ctx, tx pgx.Tx, in CreateInput, opts cre
 		return nil, err
 	}
 	id := ids.New("job")
-	var seq int64
-	if err := tx.QueryRow(ctx, "SELECT nextval('job_number_seq')").Scan(&seq); err != nil {
-		return nil, err
+	var number string
+	if opts.preview {
+		number = "JOB-PREVIEW-" + id
+	} else {
+		var seq int64
+		if err := tx.QueryRow(ctx, "SELECT nextval('job_number_seq')").Scan(&seq); err != nil {
+			return nil, err
+		}
+		number = fmt.Sprintf("JOB-%d-%06d", time.Now().UTC().Year(), seq)
 	}
-	number := fmt.Sprintf("JOB-%d-%06d", time.Now().UTC().Year(), seq)
 	due, err := slaDue(def, initial.Key)
 	if err != nil {
 		return nil, err
@@ -505,8 +523,13 @@ type UpsertResult struct {
 // UpsertByExternalRef creates or updates the job linked to an external record. Lets source systems (BSS orders,
 // NOC alarms...) push state without ever storing Fieldline ids. body is the typed request; fields are the keys it had.
 func UpsertByExternalRef(ctx context.Context, c Ctx, system, externalID string, body CreateInput, fields Patch, expected *int) (*UpsertResult, error) {
+	return upsertIn(ctx, c, c.DB, system, externalID, body, fields, expected, createOpts{})
+}
+
+// upsertIn is UpsertByExternalRef in a transaction begun on b: the pool, or a transaction (a savepoint then).
+func upsertIn(ctx context.Context, c Ctx, b db.TxBeginner, system, externalID string, body CreateInput, fields Patch, expected *int, opts createOpts) (*UpsertResult, error) {
 	for attempt := 0; attempt < 2; attempt++ {
-		res, err := db.InTx(ctx, c.DB, func(tx pgx.Tx) (*UpsertResult, error) {
+		res, err := db.InTx(ctx, b, func(tx pgx.Tx) (*UpsertResult, error) {
 			existingID, err := FindJobIDByExternalRef(ctx, tx, system, externalID)
 			if err != nil {
 				return nil, err
@@ -521,7 +544,7 @@ func UpsertByExternalRef(ctx context.Context, c Ctx, system, externalID string, 
 				refs = append(refs, ExternalRefInput{System: system, ExternalID: externalID, Snapshot: body.Snapshot})
 				in := body
 				in.ExternalRefs = refs
-				job, err := createJobTx(ctx, c, tx, in, createOpts{})
+				job, err := createJobTx(ctx, c, tx, in, opts)
 				if err != nil {
 					return nil, err
 				}
@@ -663,6 +686,11 @@ func GuardContext(ctx context.Context, q db.Querier, job *Row, p *httpx.Principa
 	if gc.Input == nil {
 		gc.Input = map[string]any{}
 	}
+	labels, err := guardLabels(ctx, q, job.JobType)
+	if err != nil {
+		return nil, err
+	}
+	gc.Labels = labels
 	holds, err := ListHolds(ctx, q, job.ID, true)
 	if err != nil {
 		return nil, err
@@ -748,6 +776,34 @@ func GuardContext(ctx context.Context, q db.Querier, job *Row, p *httpx.Principa
 		return nil, err
 	}
 	return gc, nil
+}
+
+// guardLabels gathers the names the guard reasons use: department names and the job type's field titles.
+func guardLabels(ctx context.Context, q db.Querier, jobType string) (*workflow.Labels, error) {
+	l := &workflow.Labels{Departments: map[string]string{}}
+	rows, err := q.Query(ctx, "SELECT key, name FROM departments")
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var k, n string
+		if err := rows.Scan(&k, &n); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		l.Departments[k] = n
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var schema []byte
+	err = q.QueryRow(ctx, "SELECT custom_field_schema FROM job_types WHERE key = $1", jobType).Scan(&schema)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, err
+	}
+	workflow.FieldLabelsFromSchema(schema, l)
+	return l, nil
 }
 
 // Transitions is the body of GET /jobs/{id}/transitions.
@@ -948,6 +1004,11 @@ func TransitionJob(ctx context.Context, c Ctx, jobID string, req TransitionInput
 			}
 		}
 		if to.Category == workflow.CategoryCancelled {
+			for _, hook := range onCancelled {
+				if err := hook(ctx, c, tx, jobID); err != nil {
+					return nil, err
+				}
+			}
 			if err := c.emit(ctx, tx, "job.cancelled", jobID, map[string]any{"job": View(final), "comment": req.Comment}); err != nil {
 				return nil, err
 			}
@@ -977,7 +1038,9 @@ func assertTaskAccess(ctx context.Context, tx pgx.Tx, p *httpx.Principal, job *R
 	switch p.Role {
 	case "technician", "contractor", "department_lead":
 		if len(p.Departments) > 0 && !containsStr(p.Departments, department) {
-			return httpx.Forbidden(fmt.Sprintf("task belongs to department '%s'", department))
+			name := department
+			_ = tx.QueryRow(ctx, "SELECT name FROM departments WHERE key = $1", department).Scan(&name)
+			return httpx.Forbidden(fmt.Sprintf("This task belongs to %s, not your department.", name))
 		}
 	}
 	if p.Role != "technician" {

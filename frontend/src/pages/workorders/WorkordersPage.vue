@@ -3,26 +3,28 @@
 // The route is the hash; the filters are the query string. The list stays mounted while a job is open.
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import AppShell from '@/shared/components/AppShell.vue';
-import type { Me } from '@/shared/app';
 import JobList from './JobList.vue';
 import JobPage from './JobPage.vue';
 
-const OFFICE = ['admin', 'dispatcher', 'department_lead', 'read_only'];
-const allow = (me: Me) => (OFFICE.includes(me.role)
-  ? null
-  : 'This page is for the office: dispatchers, department leads, admins and read-only users. Field techs and contractors: use the Field app.');
+import { allowPage } from '@/shared/nav';
 
+const allow = allowPage('workorders');
+
+// #job=<id>, optionally followed by &locate=1 (open the job with its location editor ready: the "Add location" links).
 const jobIdFromHash = () => {
-  const m = /^#job=(.+)$/.exec(location.hash);
+  const m = /^#job=([^&]+)/.exec(location.hash);
   return m ? decodeURIComponent(m[1]!) : null;
 };
+const locateFromHash = () => /^#job=[^&]+&locate=1\b/.test(location.hash);
 
 const jobId = ref<string | null>(jobIdFromHash());
+const locate = ref(locateFromHash());
 let cameFromList = false;
 const onHash = () => {
   const next = jobIdFromHash();
   if (next && !jobId.value) cameFromList = true;
   if (!next) cameFromList = false;
+  locate.value = locateFromHash();
   jobId.value = next;
 };
 
@@ -42,9 +44,9 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', onHash));
 <template>
   <AppShell
     title="Work orders" current="workorders" app-class="jobs-app" :allow="allow"
-    login-intro="Sign in with an API client that has the dispatcher, department lead, admin or read-only role."
+    login-intro="For the office: dispatchers, department leads and admins."
   >
     <JobList v-show="!jobId" :active="!jobId" />
-    <JobPage v-if="jobId" :id="jobId" @back="goList" />
+    <JobPage v-if="jobId" :id="jobId" :locate="locate" @back="goList" @located="locate = false" />
   </AppShell>
 </template>

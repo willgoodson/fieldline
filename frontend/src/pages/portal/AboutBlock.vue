@@ -5,7 +5,13 @@ import { fieldsFromSchema, type JsonSchema } from '@/shared/fields';
 import { fmtDateTime, humanize } from '@/shared/format';
 import type { FullJob, JobEvent } from './types';
 
-const props = defineProps<{ job: FullJob; schema: JsonSchema | null | undefined; history: JobEvent[] }>();
+const props = defineProps<{
+  job: FullJob; schema: JsonSchema | null | undefined; history: JobEvent[];
+  /** brief: what the office wrote for the crew (why it came back, the job notes); rest: the job's fields and history. */
+  part?: 'brief' | 'rest';
+}>();
+const brief = computed(() => props.part !== 'rest');
+const rest = computed(() => props.part !== 'brief');
 
 // Fields worth showing a tech up front: why the work came back, and how it should be done.
 const BACK_NOTES = ['qa_rejection_reason', 'review_notes', 'qa_notes', 'rejection_reason'];
@@ -34,18 +40,20 @@ function what(e: JobEvent): string {
   return 'Job created';
 }
 const who = (e: JobEvent) => ((e.data ?? {}) as EventData).actor?.name ?? 'system';
-const any = computed(() => !!(props.job.description || back.value.length || details.value.length || recent.value.length));
+const any = computed(() => !!((brief.value && (props.job.description || back.value.length)) || (rest.value && (details.value.length || recent.value.length))));
 </script>
 
 <template>
   <section v-if="any" class="card-block">
-    <header><h3>About this job</h3></header>
-    <div v-for="b in back" :key="b.key" class="blocker"><strong>{{ b.label }}</strong>{{ b.text }}</div>
-    <p v-if="job.description" class="job-notes">{{ job.description }}</p>
-    <dl v-if="details.length" class="kv">
+    <header><h3>{{ part === 'brief' ? 'From the office' : 'About this job' }}</h3></header>
+    <template v-if="brief">
+      <div v-for="b in back" :key="b.key" class="blocker"><strong>{{ b.label }}</strong>{{ b.text }}</div>
+      <p v-if="job.description" class="job-notes">{{ job.description }}</p>
+    </template>
+    <dl v-if="rest && details.length" class="kv">
       <template v-for="[k, v] in details" :key="k"><dt>{{ label(k) }}</dt><dd>{{ show(k, v) }}</dd></template>
     </dl>
-    <details v-if="recent.length">
+    <details v-if="rest && recent.length">
       <summary class="muted small">Recent history</summary>
       <ul class="history">
         <li v-for="e in recent" :key="e.sequence"><span class="muted small">{{ fmtDateTime(e.time) }} · {{ who(e) }}: </span>{{ what(e) }}</li>

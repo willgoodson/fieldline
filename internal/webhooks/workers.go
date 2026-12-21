@@ -4,26 +4,25 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"math"
 	"math/rand/v2"
-	"net"
 	"net/http"
 	"sort"
 	"strconv"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/willgoodson/fieldline/internal/db"
+	"github.com/willgoodson/fieldline/internal/email"
 	"github.com/willgoodson/fieldline/internal/events"
 	"github.com/willgoodson/fieldline/internal/httpx"
 	"github.com/willgoodson/fieldline/internal/ids"
+	"github.com/willgoodson/fieldline/internal/netguard"
 	"github.com/willgoodson/fieldline/internal/transforms"
 )
 
@@ -54,8 +53,10 @@ func DefaultWorkerOptions() WorkerOptions {
 	return WorkerOptions{PollInterval: 500 * time.Millisecond, BatchSize: 100, MaxAttempts: 12, Backoff: DefaultBackoff, RequestTimeout: 10 * time.Second}
 }
 
-// noRedirect keeps a 3xx answer as the answer (fetch's redirect: 'manual').
-var client = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+// client keeps a 3xx answer as the answer (fetch's redirect: 'manual'), so a delivery never follows a redirect. Its
+// connections go through netguard: link-local, cloud metadata and reserved addresses are refused when dialled (and
+// loopback and private networks with FIELDLINE_OUTBOUND_PRIVATE=block).
+var client = &http.Client{Transport: netguard.Transport(), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 // PostResult is what came back from a POST: a status, or an error when the receiver was not reached.
 type PostResult struct {
@@ -63,48 +64,28 @@ type PostResult struct {
 	Error  *string
 }
 
-func describeError(err error, timeout time.Duration) string {
-	var ne net.Error
-	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()) {
-		return fmt.Sprintf("no answer within %d s", int(math.Round(timeout.Seconds())))
-	}
-	code := ""
-	switch {
-	case errors.Is(err, syscall.ECONNREFUSED):
-		code = "ECONNREFUSED"
-	case errors.Is(err, syscall.ECONNRESET):
-		code = "ECONNRESET"
-	case errors.Is(err, syscall.EHOSTUNREACH):
-		code = "EHOSTUNREACH"
-	case errors.Is(err, syscall.ENETUNREACH):
-		code = "ENETUNREACH"
-	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
-		code = "UND_ERR_SOCKET"
-	default:
-		var dns *net.DNSError
-		if errors.As(err, &dns) {
-			code = "ENOTFOUND"
-		}
-	}
-	if code != "" {
-		return "fetch failed: " + code
-	}
-	return "fetch failed"
-}
-
 // PostSigned POSTs one signed body (Standard Webhooks headers). Used by the delivery worker and by test sends, so
 // a test is signed exactly like a real delivery. A network failure comes back as Error.
 func PostSigned(ctx context.Context, url, secret, webhookID, body, contentType string, timeout time.Duration) PostResult {
+	return PostSignedWith(ctx, url, secret, webhookID, body, contentType, nil, timeout)
+}
+
+// PostSignedWith is PostSigned with extra headers (a template's), set before the signature headers so they cannot
+// replace them.
+func PostSignedWith(ctx context.Context, url, secret, webhookID, body, contentType string, headers map[string]string, timeout time.Duration) PostResult {
 	ts := time.Now().Unix()
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader([]byte(body)))
 	if err != nil {
-		msg := "fetch failed"
+		msg := "the URL cannot be used: " + err.Error()
 		return PostResult{Error: &msg}
 	}
 	req.Header.Set("content-type", contentType)
 	req.Header.Set("user-agent", "fieldline-webhooks/1")
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
 	req.Header.Set("webhook-id", webhookID)
 	req.Header.Set("webhook-timestamp", strconv.FormatInt(ts, 10))
 	req.Header.Set("webhook-signature", Sign(secret, webhookID, ts, body))
@@ -113,9 +94,13 @@ func PostSigned(ctx context.Context, url, secret, webhookID, body, contentType s
 		msg := describeError(err, timeout)
 		return PostResult{Error: &msg}
 	}
-	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 1<<16))
+	answer, _ := io.ReadAll(io.LimitReader(res.Body, 1<<16))
 	res.Body.Close()
 	s := res.StatusCode
+	if s < 200 || s >= 300 {
+		msg := describeStatus(s, res.Header.Get("content-type"), answer)
+		return PostResult{Status: &s, Error: &msg}
+	}
 	return PostResult{Status: &s}
 }
 
@@ -229,6 +214,7 @@ type claimed struct {
 	secret         string
 	transform      *string
 	config         map[string]any
+	authSealed     *string
 	event          events.Row
 }
 
@@ -251,7 +237,7 @@ func DeliverOnce(ctx context.Context, pool *db.Pool, opts WorkerOptions, log *sl
      UPDATE webhook_deliveries d SET next_attempt_at = now() + make_interval(secs => $2)
      FROM due, webhook_subscriptions s, events e
      WHERE d.id = due.id AND s.id = d.subscription_id AND e.seq = d.event_seq
-     RETURNING d.id, d.subscription_id, d.attempts, s.url, s.secret, s.transform, s.transform_config,
+     RETURNING d.id, d.subscription_id, d.attempts, s.url, s.secret, s.transform, s.transform_config, s.auth_sealed,
                e.seq, e.id, e.type, e.subject, e.job_id, e.actor, e.request_id, e.data, e.occurred_at`,
 		opts.BatchSize, leaseSeconds)
 	if err != nil {
@@ -262,7 +248,7 @@ func DeliverOnce(ctx context.Context, pool *db.Pool, opts WorkerOptions, log *sl
 		var c claimed
 		var cfg []byte
 		e := &c.event
-		if err := rows.Scan(&c.id, &c.subscriptionID, &c.attempts, &c.url, &c.secret, &c.transform, &cfg,
+		if err := rows.Scan(&c.id, &c.subscriptionID, &c.attempts, &c.url, &c.secret, &c.transform, &cfg, &c.authSealed,
 			&e.Seq, &e.ID, &e.Type, &e.Subject, &e.JobID, &e.Actor, &e.RequestID, &e.Data, &e.OccurredAt); err != nil {
 			rows.Close()
 			return 0, err
@@ -302,41 +288,42 @@ func DeliverOnce(ctx context.Context, pool *db.Pool, opts WorkerOptions, log *sl
 func deliver(ctx context.Context, pool *db.Pool, opts WorkerOptions, log *slog.Logger, d claimed) error {
 	var status *int
 	var errMsg *string
-	var payload string
-	contentType := "application/cloudevents+json"
-	if d.transform != nil && *d.transform != "" {
-		contentType = "application/json"
-		t := transforms.Get(*d.transform)
-		var obj transforms.Obj
-		var err error
-		if t == nil {
-			err = fmt.Errorf("unknown transform '%s'", *d.transform)
-		} else {
-			obj, err = t.Apply(ctx, pool, d.event, d.config)
-		}
+	auth, authErr := OpenAuth(d.authSealed)
+	if authErr != nil {
+		m := authErr.Error()
+		errMsg = &m
+	} else if email.IsMailto(d.url) {
+		res, _ := SendEmail(ctx, pool, d.url, d.transform, d.event, d.config, opts.RequestTimeout)
+		status, errMsg = res.Status, res.Error
+	} else if d.transform != nil && *d.transform != "" {
+		rendered, err := transforms.Render(ctx, pool, *d.transform, d.event, d.config, auth.Secret())
 		if err != nil {
 			m := "transform failed: " + err.Error()
 			errMsg = &m
-		} else if obj == nil {
+		} else if rendered == nil {
 			_, err := pool.Exec(ctx, `UPDATE webhook_deliveries SET status = 'skipped', attempts = $2, last_error = NULL WHERE id = $1`, d.id, d.attempts+1)
 			return err
 		} else {
-			b, err := transforms.Marshal(obj)
+			res, err := SendRendered(ctx, d.url, d.secret, d.event.ID, rendered, auth, opts.RequestTimeout)
 			if err != nil {
-				return err
+				m := "transform failed: " + err.Error()
+				errMsg = &m
+			} else {
+				status, errMsg = res.Status, res.Error
 			}
-			payload = string(b)
 		}
 	} else {
-		p, err := CloudEventJSON(d.event)
+		payload, err := CloudEventJSON(d.event)
 		if err != nil {
 			return err
 		}
-		payload = p
-	}
-	if errMsg == nil {
-		res := PostSigned(ctx, d.url, d.secret, d.event.ID, payload, contentType, opts.RequestTimeout)
+		res := PostSignedWith(ctx, d.url, d.secret, d.event.ID, payload, "application/cloudevents+json", auth.Headers(), opts.RequestTimeout)
 		status, errMsg = res.Status, res.Error
+	}
+	if errMsg != nil {
+		// A receiver may echo what it was sent: the delivery log and the server log never hold the credential.
+		m := auth.Scrub(*errMsg)
+		errMsg = &m
 	}
 	attempts := d.attempts + 1
 	if status != nil && *status >= 200 && *status < 300 {

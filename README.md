@@ -1,41 +1,43 @@
 # Fieldline
 
-Fieldline tracks field work (installs, construction, splicing, locates and repairs) across every team that touches a job, from dispatch to the crew in the field to billing. Job types, workflows and forms are configured in the browser, so it isn't tied to one kind of work.
-
-## Features
+Fieldline is the system of record for field jobs: installs, construction, splicing, locates and repairs. It follows each job from dispatch to the crew in the field to billing. Job types, workflows and forms are set up in the browser, not in code.
 
 - Dispatch board with a map and crew schedule
-- Job search and a full job page with printable work orders
+- Job pages with printable work orders
 - Field app for phones that works offline
 - Configurable workflows, job types and forms
-- Holds, SLA tracking and reports
-- Projects with dependencies between jobs
-- Photos and documents on every job
+- SLA tracking, holds and reports
 - REST API, webhooks and integrations
-- Light and dark themes
 
-## Stack
+Stack: Go, Vue 3 with TypeScript, PostgreSQL with PostGIS, OpenAPI 3.1.
 
-Go, Vue 3 with TypeScript, PostgreSQL with PostGIS, OpenAPI 3.1.
+## Quick start
 
-## Run it
-
-Requires Go, Node 22+ and podman-compose.
+You need Go 1.27 or newer (see `go.mod`), Node.js 22.9 or newer, and podman-compose.
 
 ```bash
-npm install && npm run fe:install
+npm install
+npm run fe:install
 cp .env.example .env
 npm run db:up
 npm run go:build
 npm run serve
 ```
 
-Open http://127.0.0.1:57000 and create the admin account. Tests: `npm test`.
+Open http://127.0.0.1:57000 and create the first admin account.
 
-User guide: [docs/wiki](docs/wiki/README.md)
+The step-by-step guide, including first-run setup and your first job, is in [Getting started](docs/wiki/getting-started.md).
 
-Upgrading from Field JMS: [docs/upgrading.md](docs/upgrading.md)
+## Documentation
+
+- [User guide](docs/wiki/README.md): daily use, operations and the API
+- [Design](docs/DESIGN.md): architecture, data model and rules
+- [Upgrading from Field JMS](docs/upgrading.md): renamed settings and containers
+
+## Tests
+
+`npm test` runs the API suite. It needs the database from `npm run db:up` and a binary from `npm run go:build`.
 
 ## License
 
-MIT
+MIT. See [LICENSE](LICENSE).

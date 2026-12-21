@@ -77,13 +77,13 @@ describe('POST /webhooks/{id}/test', () => {
   it('reports a receiver error or an unreachable URL, records it as dead, and does not retry it', async () => {
     const broken = (await admin.req('POST', '/webhooks', { name: 'broken', url: `${base}/broken`, eventTypes: ['job.*'] })).json();
     const r1 = (await admin.req('POST', `/webhooks/${broken.id}/test`)).json();
-    expect(r1).toMatchObject({ ok: false, status: 503, error: 'HTTP 503' });
+    expect(r1).toMatchObject({ ok: false, status: 503, error: expect.stringMatching(/^HTTP 503 Service Unavailable/) });
 
     const closed = (await admin.req('POST', '/webhooks', { name: 'closed', url: `http://127.0.0.1:${CLOSED_PORT}/x`, eventTypes: ['job.*'] })).json();
     const r2 = (await admin.req('POST', `/webhooks/${closed.id}/test`)).json();
     expect(r2.ok).toBe(false);
     expect(r2.status).toBeNull();
-    expect(r2.error).toMatch(/ECONNREFUSED|fetch failed/);
+    expect(r2.error).toMatch(/^Connection refused by 127.0.0.1:\d+/);
 
     // A paused subscription can still be tested.
     await admin.req('PATCH', `/webhooks/${broken.id}`, { active: false });

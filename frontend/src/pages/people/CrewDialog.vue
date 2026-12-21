@@ -18,12 +18,16 @@ const form = reactive({
   department: c?.department ?? '',
 });
 const error = ref('');
+const nameErr = ref('');
 let keyEdited = !!c;
 const markKey = () => { keyEdited = true; };
 const onName = () => { if (!keyEdited) form.key = keyFrom(form.name, true); };
 
 async function save() {
   error.value = '';
+  // A missing name gets an inline message, not the browser's bubble.
+  nameErr.value = form.name.trim() ? '' : 'Enter a name.';
+  if (nameErr.value) { document.querySelector<HTMLElement>('#crew-form [name=name]')?.focus(); return; }
   const department = form.department || null;
   try {
     if (c) await api.patch('/crews/{id}', { path: { id: c.id }, body: { name: form.name.trim(), department } });
@@ -38,8 +42,11 @@ async function save() {
 
 <template>
   <AppDialog id="crew-dialog" class="setup-dialog" open :title="c ? `Edit ${c.name}` : 'Add crew'" @close="emit('cancel')">
-    <form id="crew-form" @submit.prevent="save">
-      <label>Name <input v-model="form.name" name="name" required placeholder="e.g. Splice crew 3" @input="onName"></label>
+    <form id="crew-form" novalidate @submit.prevent="save">
+      <label>Name
+        <input v-model="form.name" name="name" required placeholder="e.g. Splice crew 3" :aria-invalid="!!nameErr" :aria-describedby="nameErr ? 'c-name-err' : undefined" @input="onName(); nameErr = ''">
+        <span v-if="nameErr" id="c-name-err" class="field-error" aria-hidden="true">{{ nameErr }}</span>
+      </label>
       <p class="muted small">A crew is a team that gets booked on jobs together. After adding it, add its field people to it.</p>
       <div class="form-row">
         <label>Company (yours or a contractor)

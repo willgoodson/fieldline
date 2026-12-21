@@ -44,11 +44,11 @@ async function edit() {
 
 <template>
   <CardSection title="Job details">
+    <template v-if="can.editDetails && specs.length" #actions><button type="button" class="link-button small" @click="edit">Edit details</button></template>
     <p v-if="nothing" class="muted">This job type has no extra fields.</p>
     <template v-else>
       <SubmissionView v-if="Object.keys(filled).length" class="details-view" :template="template" :submission="{ data: filled }" hide-head />
       <p v-else class="muted">Nothing filled in yet. Steps ask for these when they need them.</p>
-      <p v-if="can.editDetails && specs.length"><button type="button" @click="edit">Edit details</button></p>
     </template>
   </CardSection>
 </template>

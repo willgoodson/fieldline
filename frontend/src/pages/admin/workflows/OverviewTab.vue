@@ -12,7 +12,8 @@ watch(() => props.def, () => { selected.value = null; });
 async function pick(key: string) {
   selected.value = key;
   await nextTick();
-  root.value?.querySelector('.rule.highlight')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  root.value?.querySelector('.rule.highlight')?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'nearest' });
 }
 </script>
 

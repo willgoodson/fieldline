@@ -11,3 +11,7 @@ coverage/
 .demo-credentials.json
 .demo-integrations.json
 bin/
+
+# Agent worktrees
+.claude/worktrees/
+/fieldline

@@ -1,0 +1,89 @@
+{
+  "key": "bss",
+  "name": "BSS / CRM service orders",
+  "description": "Turns service orders into field jobs, linked as `bss:<orderId>`. Updates change the job; cancellations cancel it. Customer details stay in the BSS: the job keeps the account id, not the customer's name or phone.",
+  "config": {
+    "settings": {
+      "system": "bss",
+      "jobTypes": { "install": "drop_install" },
+      "jobLabels": { "install": "Drop install" },
+      "customFields": { "serviceTier": "service_tier", "installMethod": "install_method" },
+      "cancelTransition": "cancel",
+      "cancelReasonField": "cancel_reason"
+    },
+    "messages": [
+      {
+        "type": "service_order.created",
+        "description": "New order: creates the job (or updates it if it already exists).",
+        "fields": [
+          { "path": "orderId", "type": "string", "required": true },
+          { "path": "orderType", "type": "string", "required": true },
+          { "path": "address", "type": "object", "required": true },
+          { "path": "notes", "type": "string" }
+        ],
+        "let": [
+          { "name": "jobType", "value": "(settings.jobTypes ?? {})[data.orderType]" },
+          { "name": "title", "value": "((settings.jobLabels ?? {})[data.orderType] ?? data.orderType) + \" – \" + (type(data.address.line1) == \"string\" ? data.address.line1 : data.orderId)" }
+        ],
+        "steps": [
+          { "op": "stop", "when": "jobType == nil || jobType == \"\"", "status": "ignored", "reason": "\"order type '\" + data.orderType + \"' is not field work\"" },
+          {
+            "op": "upsertJob", "as": "order",
+            "system": "settings.system", "externalId": "data.orderId", "jobType": "jobType",
+            "set": { "title": "title", "address": "data.address", "location": "data.location", "description": "data.notes" },
+            "customData": "remap(data, settings.customFields)",
+            "snapshot": "{accountId: data.accountId, orderType: data.orderType, requestedDate: data.requestedDate, status: data.status ?? \"open\"}",
+            "ifClosed": "ignore", "closedReason": "\"the job is closed; order changes no longer apply\""
+          }
+        ],
+        "result": { "action": "order.created ? \"created\" : \"updated\"", "number": "job.number" }
+      },
+      {
+        "type": "service_order.updated",
+        "description": "Changed order: updates address, location, tier or install method.",
+        "fields": [
+          { "path": "orderId", "type": "string", "required": true },
+          { "path": "orderType", "type": "string", "required": true },
+          { "path": "address", "type": "object", "required": true },
+          { "path": "notes", "type": "string" }
+        ],
+        "let": [
+          { "name": "jobType", "value": "(settings.jobTypes ?? {})[data.orderType]" },
+          { "name": "title", "value": "((settings.jobLabels ?? {})[data.orderType] ?? data.orderType) + \" – \" + (type(data.address.line1) == \"string\" ? data.address.line1 : data.orderId)" }
+        ],
+        "steps": [
+          { "op": "stop", "when": "jobType == nil || jobType == \"\"", "status": "ignored", "reason": "\"order type '\" + data.orderType + \"' is not field work\"" },
+          {
+            "op": "upsertJob", "as": "order",
+            "system": "settings.system", "externalId": "data.orderId", "jobType": "jobType",
+            "set": { "title": "title", "address": "data.address", "location": "data.location", "description": "data.notes" },
+            "customData": "remap(data, settings.customFields)",
+            "snapshot": "{accountId: data.accountId, orderType: data.orderType, requestedDate: data.requestedDate, status: data.status ?? \"open\"}",
+            "ifClosed": "ignore", "closedReason": "\"the job is closed; order changes no longer apply\""
+          }
+        ],
+        "result": { "action": "order.created ? \"created\" : \"updated\"", "number": "job.number" }
+      },
+      {
+        "type": "service_order.cancelled",
+        "description": "Cancelled order: cancels the job if it is still open.",
+        "fields": [
+          { "path": "orderId", "type": "string", "required": true },
+          { "path": "reason", "type": "string" }
+        ],
+        "steps": [
+          {
+            "op": "findJob", "by": "externalRef", "system": "settings.system", "externalId": "data.orderId",
+            "ifMissing": "ignore", "missingReason": "\"no job for order \" + data.orderId",
+            "ifClosed": "ignore", "closedReason": "\"job is already \" + job.stage.category"
+          },
+          {
+            "op": "cancel", "transition": "settings.cancelTransition", "reasonField": "settings.cancelReasonField",
+            "reason": "\"Cancelled in BSS: \" + (data.reason ?? \"no reason given\")"
+          }
+        ],
+        "result": { "action": "\"cancelled\"", "number": "job.number" }
+      }
+    ]
+  }
+}

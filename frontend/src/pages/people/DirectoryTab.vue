@@ -2,6 +2,7 @@
 // Departments and companies: two near-identical lists (name and key, with counts of people and crews).
 import { ref } from 'vue';
 import { api } from '@/shared/api';
+import CalendarLinkDialog from '@/shared/components/CalendarLinkDialog.vue';
 import { confirmDialog } from '@/shared/dialogs';
 import { attempt } from '@/shared/guard';
 import type { CrewRow, Department, Org, Person } from './SetupMain.vue';
@@ -11,6 +12,7 @@ const props = defineProps<{ kind: 'department' | 'org'; departments: Department[
 const emit = defineEmits<{ changed: [] }>();
 
 const editing = ref<{ item: Department | Org | null } | null>(null);
+const calendarFor = ref<Department | null>(null);
 const isOrg = props.kind === 'org';
 
 const nPeople = (item: Department | Org) => props.people.filter((p) => p.active && ('id' in item ? p.orgId === item.id : p.departments.includes(item.key))).length;
@@ -43,8 +45,8 @@ async function remove(item: Department | Org) {
             <td class="num">{{ nPeople(o) }}</td>
             <td class="num">{{ nCrews(o) }}</td>
             <td class="row-actions">
-              <button class="small" type="button" @click="editing = { item: o }">Rename company…</button>
-              <button class="small danger" type="button" @click="remove(o)">Delete company…</button>
+              <button class="small" type="button" :aria-label="`Rename company ${o.name}…`" @click="editing = { item: o }">Rename company…</button>
+              <button class="small danger" type="button" :aria-label="`Delete company ${o.name}…`" @click="remove(o)">Delete company…</button>
             </td>
           </tr>
           <tr v-if="!orgs.length"><td colspan="5" class="empty">No companies yet. Add your own company first, then the contractors you send work to.</td></tr>
@@ -56,8 +58,9 @@ async function remove(item: Department | Org) {
             <td class="num">{{ nPeople(d) }}</td>
             <td class="num">{{ nCrews(d) }}</td>
             <td class="row-actions">
-              <button class="small" type="button" @click="editing = { item: d }">Rename department…</button>
-              <button class="small danger" type="button" @click="remove(d)">Delete department…</button>
+              <button class="small" type="button" @click="calendarFor = d">Calendar link…</button>
+              <button class="small" type="button" :aria-label="`Rename department ${d.name}…`" @click="editing = { item: d }">Rename department…</button>
+              <button class="small danger" type="button" :aria-label="`Delete department ${d.name}…`" @click="remove(d)">Delete department…</button>
             </td>
           </tr>
           <tr v-if="!departments.length"><td colspan="5" class="empty">No departments yet. Add the groups that own workflow stages, like Engineering or Splicing.</td></tr>
@@ -65,5 +68,6 @@ async function remove(item: Department | Org) {
       </tbody>
     </table></div>
     <NameDialog v-if="editing" :kind="kind" :item="editing.item" @cancel="editing = null" @saved="editing = null; emit('changed')" />
+    <CalendarLinkDialog v-if="calendarFor" scope="department" :scope-id="calendarFor.key" :name="calendarFor.name" @close="calendarFor = null" />
   </section>
 </template>

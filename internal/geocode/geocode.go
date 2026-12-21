@@ -71,25 +71,42 @@ func Register(rt *httpx.Router, _ *app.App) {
 // house numbers along streets (TIGER data), so a click between mapped houses still gets a number. One request per
 // pin drop fits Nominatim's usage policy (no autocomplete there).
 func Reverse(ctx context.Context, lat, lon float64) *Suggestion {
-	v := url.Values{"lat": {strconv.FormatFloat(lat, 'f', 6, 64)}, "lon": {strconv.FormatFloat(lon, 'f', 6, 64)},
-		"format": {"jsonv2"}, "addressdetails": {"1"}, "zoom": {"18"}}
+	// Points are rounded to 5 decimals (about a metre) so nearby clicks share a cached answer.
+	rl, rn := strconv.FormatFloat(lat, 'f', 5, 64), strconv.FormatFloat(lon, 'f', 5, 64)
+	s, err := memo(ctx, "rev|"+country()+"|"+rl+"|"+rn, func(ctx context.Context) (*Suggestion, error) {
+		return reverse(ctx, rl, rn)
+	})
+	if err != nil || s == nil {
+		return nil
+	}
+	out := *s
+	out.Lat, out.Lon = lat, lon
+	return &out
+}
+
+// reverse asks Nominatim for the address at the point. A nil result with no error means nothing usable is there.
+func reverse(ctx context.Context, lat, lon string) (*Suggestion, error) {
+	v := url.Values{"lat": {lat}, "lon": {lon}, "format": {"jsonv2"}, "addressdetails": {"1"}, "zoom": {"18"}}
 	var body struct {
 		Address map[string]string `json:"address"`
 	}
-	if getJSON(ctx, "https://nominatim.openstreetmap.org/reverse?"+v.Encode(), &body) != nil || body.Address == nil {
-		return nil
+	if err := getJSON(ctx, nominatimLimit, nominatimURL+"?"+v.Encode(), &body); err != nil {
+		return nil, err
+	}
+	if body.Address == nil {
+		return nil, nil
 	}
 	ad := body.Address
 	if !strings.EqualFold(ad["country_code"], country()) {
-		return nil
+		return nil, nil
 	}
 	line1 := strings.TrimSpace(ad["house_number"] + " " + first(ad["road"], ad["pedestrian"], ad["footway"]))
 	if line1 == "" {
-		return nil
+		return nil, nil
 	}
 	city, state := first(ad["city"], ad["town"], ad["village"], ad["hamlet"], ad["county"]), abbrev(ad["state"])
 	return &Suggestion{Label: strings.Join(nonEmpty(line1, city, strings.TrimSpace(state+" "+ad["postcode"])), ", "),
-		Line1: line1, City: city, State: state, Zip: ad["postcode"], Lat: lat, Lon: lon, Exact: ad["house_number"] != ""}
+		Line1: line1, City: city, State: state, Zip: ad["postcode"], Exact: ad["house_number"] != ""}, nil
 }
 
 type photonResult struct {
@@ -179,8 +196,22 @@ func refine(ctx context.Context, list []Suggestion) {
 	wg.Wait()
 }
 
+// fromCensus returns the Census matches for an address, or nothing when the Census is slow, busy or down.
 func fromCensus(ctx context.Context, q string) []Suggestion {
-	u := "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?" + url.Values{
+	out, err := memo(ctx, "census|"+normalize(q), func(ctx context.Context) ([]Suggestion, error) {
+		return censusLookup(ctx, q)
+	})
+	if err != nil {
+		return nil
+	}
+	return append([]Suggestion(nil), out...)
+}
+
+// normalize lower-cases a query and collapses its spacing so equivalent typing shares a cache entry.
+func normalize(q string) string { return strings.ToLower(strings.Join(strings.Fields(q), " ")) }
+
+func censusLookup(ctx context.Context, q string) ([]Suggestion, error) {
+	u := censusURL + "?" + url.Values{
 		"address": {q}, "benchmark": {"Public_AR_Current"}, "format": {"json"}}.Encode()
 	var body struct {
 		Result struct {
@@ -195,8 +226,8 @@ func fromCensus(ctx context.Context, q string) []Suggestion {
 			} `json:"addressMatches"`
 		} `json:"result"`
 	}
-	if getJSON(ctx, u, &body) != nil {
-		return nil
+	if err := getJSON(ctx, censusLimit, u, &body); err != nil {
+		return nil, err
 	}
 	var out []Suggestion
 	for _, m := range body.Result.AddressMatches {
@@ -204,19 +235,37 @@ func fromCensus(ctx context.Context, q string) []Suggestion {
 		out = append(out, Suggestion{Label: title(m.MatchedAddress), Line1: title(line1), City: title(m.Components.City),
 			State: m.Components.State, Zip: m.Components.Zip, Lat: m.Coordinates.Y, Lon: m.Coordinates.X, Exact: true})
 	}
-	return out
+	return out, nil
 }
 
+// fromPhoton returns the Photon matches, or nothing when Photon is slow, busy or down. The map bias is rounded to
+// 3 decimals (about 100 m) so small pans share a cache entry.
 func fromPhoton(ctx context.Context, search, typed string, lat, lon float64, near bool) []Suggestion {
-	v := url.Values{"q": {search}, "limit": {"15"}, "lang": {"en"}, "layer": {"house", "street"}}
+	bias := ""
 	if near {
-		v.Set("lat", strconv.FormatFloat(lat, 'f', 4, 64))
-		v.Set("lon", strconv.FormatFloat(lon, 'f', 4, 64))
+		bias = strconv.FormatFloat(lat, 'f', 3, 64) + "," + strconv.FormatFloat(lon, 'f', 3, 64)
+	}
+	key := "photon|" + country() + "|" + normalize(search) + "|" + normalize(typed) + "|" + bias
+	out, err := memo(ctx, key, func(ctx context.Context) ([]Suggestion, error) {
+		return photonLookup(ctx, search, typed, bias)
+	})
+	if err != nil {
+		return nil
+	}
+	return append([]Suggestion(nil), out...)
+}
+
+func photonLookup(ctx context.Context, search, typed, bias string) ([]Suggestion, error) {
+	v := url.Values{"q": {search}, "limit": {"15"}, "lang": {"en"}, "layer": {"house", "street"}}
+	if bias != "" {
+		lat, lon, _ := strings.Cut(bias, ",")
+		v.Set("lat", lat)
+		v.Set("lon", lon)
 		v.Set("location_bias_scale", "0.5")
 	}
 	var body photonResult
-	if getJSON(ctx, "https://photon.komoot.io/api/?"+v.Encode(), &body) != nil {
-		return nil
+	if err := getJSON(ctx, photonLimit, photonURL+"?"+v.Encode(), &body); err != nil {
+		return nil, err
 	}
 	typedNumber := ""
 	if m := leadingNumber.FindStringSubmatch(typed); m != nil {
@@ -252,10 +301,14 @@ func fromPhoton(ctx context.Context, search, typed string, lat, lon float64, nea
 		out = append(out, Suggestion{Label: label, Line1: line1, City: city, State: state, Zip: p["postcode"],
 			Lat: f.Geometry.Coordinates[1], Lon: f.Geometry.Coordinates[0], Exact: exact})
 	}
-	return out
+	return out, nil
 }
 
-func getJSON(ctx context.Context, u string, into any) error {
+// getJSON waits for the upstream's rate limit, then fetches u and decodes the JSON answer.
+func getJSON(ctx context.Context, lim *limiter, u string, into any) error {
+	if err := lim.wait(ctx); err != nil {
+		return err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return err

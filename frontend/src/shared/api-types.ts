@@ -661,8 +661,11 @@ export interface paths {
                                 to: string;
                                 allowed: boolean;
                                 failures: {
+                                    /** @description Which check failed: a guard type (requiredFields, fieldIn, tasksComplete, …) or an access check (scope, role, org, department). */
                                     guard: string;
+                                    /** @description Plain-language reason. Departments, custom fields and their options are named by their labels, not keys. */
                                     message: string;
+                                    /** @description Structured reason for clients that word it themselves: missing (field paths) for requiredFields/requiredInput; field, values and value for fieldIn; department and departmentName for department; scope for scope; role and roles for role; counts for tasksComplete, attachments and the usage guards. */
                                     details?: {
                                         [key: string]: unknown;
                                     };
@@ -1521,8 +1524,11 @@ export interface paths {
                                 to: string;
                                 allowed: boolean;
                                 failures: {
+                                    /** @description Which check failed: a guard type (requiredFields, fieldIn, tasksComplete, …) or an access check (scope, role, org, department). */
                                     guard: string;
+                                    /** @description Plain-language reason. Departments, custom fields and their options are named by their labels, not keys. */
                                     message: string;
+                                    /** @description Structured reason for clients that word it themselves: missing (field paths) for requiredFields/requiredInput; field, values and value for fieldIn; department and departmentName for department; scope for scope; role and roles for role; counts for tasksComplete, attachments and the usage guards. */
                                     details?: {
                                         [key: string]: unknown;
                                     };
@@ -3064,6 +3070,19 @@ export interface paths {
                                 targetKey: null | string;
                                 /** Format: date-time */
                                 createdAt: string;
+                                /** @description Saved credentials, write-only: only that they are set, their type and header, and at most the last 4 characters. Null when there are none. */
+                                auth: null | {
+                                    /** @enum {string} */
+                                    type: "bearer" | "basic" | "header" | "secret";
+                                    /** @description The header the credential is sent in (null for secret) */
+                                    name: null | string;
+                                    /** @description The word before the value: Bearer, Basic, GenieKey… */
+                                    prefix: null | string;
+                                    /** @description The secret's last 4 characters, for recognising it; null when it is shorter than 12 characters */
+                                    last4: null | string;
+                                    /** @description basic: the same for the user name */
+                                    usernameLast4: null | string;
+                                };
                             }[];
                         };
                     };
@@ -3109,7 +3128,7 @@ export interface paths {
         put?: never;
         /**
          * Subscribe a URL to events
-         * @description Returns the signing secret once. Deliveries are CloudEvents (structured JSON) signed per the Standard Webhooks spec.
+         * @description Returns the signing secret once. Deliveries are CloudEvents (structured JSON) signed per the Standard Webhooks spec. A URL whose host is an IP literal the server never sends to (link-local such as 169.254.169.254, cloud metadata, "this network", multicast or reserved; loopback and private networks too with `FIELDLINE_OUTBOUND_PRIVATE=block`) answers 422 `blocked_url`. Host names are not resolved when saving: every delivery is checked again when it connects.
          */
         post: {
             parameters: {
@@ -3122,12 +3141,34 @@ export interface paths {
                 content: {
                     "application/json": {
                         name: string;
+                        /** @description An http(s) URL, or mailto: with one or more comma-separated addresses to deliver by email (see /email/settings; transform template.v1 or none) */
                         url: string;
                         /** @description Exact event types or prefixes, e.g. ["job.*", "task.completed"]; ["*"] for everything */
                         eventTypes: string[];
                         transform?: null | string;
+                        /** @description template.v1: body (any JSON; for format form an object of fields, for format text one text), format (json, form or text; default json), headers (extra non-secret headers; Authorization belongs in auth), subject and text (email), baseUrl */
                         transformConfig?: {
                             [key: string]: unknown;
+                        };
+                        /** @description Secret credentials for the receiver's API, stored encrypted and never returned. Leave out to keep the saved ones, null to remove them, or give a new object to replace them. Not for mailto: destinations. */
+                        auth?: null | {
+                            /**
+                             * @description bearer: Authorization: Bearer <token>. basic: HTTP Basic with username and password. header: <name>: [<prefix> ]<value>, e.g. Authorization: GenieKey <key> or X-Api-Key: <key>. secret: no header; the template reads the value as {{ secret }} (e.g. PagerDuty's routing_key).
+                             * @enum {string}
+                             */
+                            type: "bearer" | "basic" | "header" | "secret";
+                            /** @description bearer */
+                            token?: string;
+                            /** @description basic */
+                            username?: string;
+                            /** @description basic */
+                            password?: string;
+                            /** @description header: the header name */
+                            name?: string;
+                            /** @description header: an optional word before the value, such as GenieKey or Token */
+                            prefix?: string;
+                            /** @description header and secret */
+                            value?: string;
                         };
                     };
                 };
@@ -3154,6 +3195,19 @@ export interface paths {
                             /** Format: date-time */
                             createdAt: string;
                             secret: string;
+                            /** @description Saved credentials, write-only: only that they are set, their type and header, and at most the last 4 characters. Null when there are none. */
+                            auth: null | {
+                                /** @enum {string} */
+                                type: "bearer" | "basic" | "header" | "secret";
+                                /** @description The header the credential is sent in (null for secret) */
+                                name: null | string;
+                                /** @description The word before the value: Bearer, Basic, GenieKey… */
+                                prefix: null | string;
+                                /** @description The secret's last 4 characters, for recognising it; null when it is shorter than 12 characters */
+                                last4: null | string;
+                                /** @description basic: the same for the user name */
+                                usernameLast4: null | string;
+                            };
                         };
                     };
                 };
@@ -3195,6 +3249,24 @@ export interface paths {
                 };
                 /** @description RFC 9457 problem details */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description The URL points at an address the server does not send to (`blocked_url`). */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -3349,7 +3421,10 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Update a subscription */
+        /**
+         * Update a subscription
+         * @description A URL whose host is an IP literal the server never sends to (link-local such as 169.254.169.254, cloud metadata, "this network", multicast or reserved; loopback and private networks too with `FIELDLINE_OUTBOUND_PRIVATE=block`) answers 422 `blocked_url`. Host names are not resolved when saving: every delivery is checked again when it connects.
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -3363,13 +3438,35 @@ export interface paths {
                 content: {
                     "application/json": {
                         name?: string;
+                        /** @description An http(s) URL, or mailto: with one or more comma-separated addresses to deliver by email (see /email/settings; transform template.v1 or none) */
                         url?: string;
                         /** @description Exact event types or prefixes, e.g. ["job.*", "task.completed"]; ["*"] for everything */
                         eventTypes?: string[];
                         active?: boolean;
                         transform?: null | string;
+                        /** @description template.v1: body (any JSON; for format form an object of fields, for format text one text), format (json, form or text; default json), headers (extra non-secret headers; Authorization belongs in auth), subject and text (email), baseUrl */
                         transformConfig?: {
                             [key: string]: unknown;
+                        };
+                        /** @description Secret credentials for the receiver's API, stored encrypted and never returned. Leave out to keep the saved ones, null to remove them, or give a new object to replace them. Not for mailto: destinations. */
+                        auth?: null | {
+                            /**
+                             * @description bearer: Authorization: Bearer <token>. basic: HTTP Basic with username and password. header: <name>: [<prefix> ]<value>, e.g. Authorization: GenieKey <key> or X-Api-Key: <key>. secret: no header; the template reads the value as {{ secret }} (e.g. PagerDuty's routing_key).
+                             * @enum {string}
+                             */
+                            type: "bearer" | "basic" | "header" | "secret";
+                            /** @description bearer */
+                            token?: string;
+                            /** @description basic */
+                            username?: string;
+                            /** @description basic */
+                            password?: string;
+                            /** @description header: the header name */
+                            name?: string;
+                            /** @description header: an optional word before the value, such as GenieKey or Token */
+                            prefix?: string;
+                            /** @description header and secret */
+                            value?: string;
                         };
                     };
                 };
@@ -3395,6 +3492,19 @@ export interface paths {
                             targetKey: null | string;
                             /** Format: date-time */
                             createdAt: string;
+                            /** @description Saved credentials, write-only: only that they are set, their type and header, and at most the last 4 characters. Null when there are none. */
+                            auth: null | {
+                                /** @enum {string} */
+                                type: "bearer" | "basic" | "header" | "secret";
+                                /** @description The header the credential is sent in (null for secret) */
+                                name: null | string;
+                                /** @description The word before the value: Bearer, Basic, GenieKey… */
+                                prefix: null | string;
+                                /** @description The secret's last 4 characters, for recognising it; null when it is shorter than 12 characters */
+                                last4: null | string;
+                                /** @description basic: the same for the user name */
+                                usernameLast4: null | string;
+                            };
                         };
                     };
                 };
@@ -3470,6 +3580,24 @@ export interface paths {
                         };
                     };
                 };
+                /** @description The URL points at an address the server does not send to (`blocked_url`). */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
             };
         };
         trace?: never;
@@ -3514,6 +3642,7 @@ export interface paths {
                                 /** Format: date-time */
                                 nextAttemptAt: string;
                                 lastStatusCode: null | number;
+                                /** @description Why the last attempt failed, in words: the HTTP status with a short excerpt of the answer, or the network cause */
                                 lastError: null | string;
                                 /** Format: date-time */
                                 createdAt: string;
@@ -3716,7 +3845,7 @@ export interface paths {
         put?: never;
         /**
          * Send a test event to the subscription now
-         * @description Sends one `webhook.test` CloudEvent, signed like every delivery, straight to the subscription's URL (paused or not; transforms are not applied) and answers with the receiver's HTTP status and the time it took. The attempt is kept in the delivery history; it is not retried.
+         * @description Sends one `webhook.test` event, signed like every delivery, straight to the subscription's URL (paused or not) and answers with the receiver's HTTP status and the time it took. A subscription using the `template.v1` transform gets the test event rendered through its template (so a chat room shows a real message); otherwise it gets the CloudEvent (built-in transforms are not applied). `payload` is the body that was sent. The attempt is kept in the delivery history; it is not retried.
          */
         post: {
             parameters: {
@@ -3740,9 +3869,12 @@ export interface paths {
                             ok: boolean;
                             status: null | number;
                             latencyMs: number;
+                            /** @description Why it failed, in words: the receiver's HTTP status with a short excerpt of its answer, or the network cause (connection refused, DNS lookup failed, timed out, TLS error) */
                             error?: string;
                             eventId: string;
                             deliveryId: string;
+                            /** @description The body that was sent */
+                            payload?: string;
                         };
                     };
                 };
@@ -13158,7 +13290,7 @@ export interface paths {
         put?: never;
         /**
          * Receive a message from an external system
-         * @description Body: `{ "type": "...", "data": { ... } }`, signed per the Standard Webhooks spec (`webhook-id`, `webhook-timestamp`, `webhook-signature`) with the integration's inbound secret. No bearer token. Retries with the same `webhook-id` are answered from the first result. A message that fails on its data or on the job's state answers 422, is kept, and runs again on retry or replay.
+         * @description Body: `{ "type": "...", "data": { ... } }` (or what the integration's `envelope` says), signed per the Standard Webhooks spec (`webhook-id`, `webhook-timestamp`, `webhook-signature`) with the integration's inbound secret. No bearer token. Retries with the same `webhook-id` are answered from the first result. A message that fails on its data or on the job's state answers 422, is kept, and runs again on retry or replay. An integration that checks a URL (`mode: poll`) takes its items from that URL only: a correctly signed message pushed to it answers 409 `integration_polls`, saying so, and is not stored.
          */
         post: {
             parameters: {
@@ -13202,6 +13334,10 @@ export interface paths {
                                 payload: unknown;
                                 receivedAt: string;
                                 processedAt: string;
+                                /** @description Number of the job the message touched */
+                                jobNumber?: null | string;
+                                /** @description The external id (or job number) the mapping reads from the message, for the log */
+                                reference?: null | string;
                             };
                         };
                     };
@@ -13226,6 +13362,24 @@ export interface paths {
                 };
                 /** @description RFC 9457 problem details */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description The integration checks a URL (`mode: poll`) and does not accept pushed messages (`integration_polls`). */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -13275,7 +13429,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Adapters an integration can use, the messages each understands, and its config defaults */
+        /**
+         * What `adapter` can be: `generic` (the configurable mapping) and each template key
+         * @description Kept for clients written before integrations were configurable. `bss`, `onecall` and `gis` are templates: their `configDefaults` are the template's settings. New clients use GET /integrations/presets.
+         */
         get: {
             parameters: {
                 query?: never;
@@ -13304,6 +13461,186 @@ export interface paths {
                                     [key: string]: unknown;
                                 };
                             }[];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/integrations/presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Templates an integration can start from (BSS service orders, 811 one-call, GIS features), with their full configs */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                key: string;
+                                name: string;
+                                description: string;
+                                messages: {
+                                    type: string;
+                                    description: string;
+                                }[];
+                                /** @description The mapping: `{ preset?, envelope?: { type, data }, settings: { ... }, messages: [{ type, description, fields: [{ path, type, required }], let: [{ name, value }], steps: [{ op, when?, as?, ... }], result: { name: expression } }] }`. Values are expressions in the mapping language (see GET /integrations/operations and the Integrations guide). */
+                                config: {
+                                    [key: string]: unknown;
+                                };
+                            }[];
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/integrations/operations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The operations a message type can run, with their settings, for the mapping editor */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                op: string;
+                                label: string;
+                                /** @description Acts on the job an earlier step found or created */
+                                needsJob: boolean;
+                                /** @description Finds or creates the job later steps act on */
+                                setsJob: boolean;
+                                fields: {
+                                    name: string;
+                                    /** @enum {string} */
+                                    kind: "expression" | "choice" | "map" | "boolean";
+                                    required: boolean;
+                                    /** @description For `choice`: the allowed values; the first is the default */
+                                    choices?: string[];
+                                    /** @description For `map`: the names that may be set */
+                                    keys?: string[];
+                                    help?: string;
+                                }[];
+                            }[];
+                            /** @description Types an expected message field can have */
+                            fieldTypes: string[];
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
                         };
                     };
                 };
@@ -13360,6 +13697,56 @@ export interface paths {
                                     failed: number;
                                 };
                                 lastMessageAt?: null | string;
+                                /**
+                                 * @description push: receives signed messages at inboundUrl; poll: checks a URL
+                                 * @enum {string}
+                                 */
+                                mode: "push" | "poll";
+                                poll: null | {
+                                    url: string;
+                                    intervalMinutes: number;
+                                    /** @enum {string} */
+                                    format: "json" | "csv";
+                                    /** @description JSON: where the list of items is, as a path (`data.orders`) or an expression over `response`; empty when the answer is the list */
+                                    itemsPath: string;
+                                    /** @description Expression over `item` giving each item's message id; an id already in the log is skipped */
+                                    messageId: string;
+                                    /** @description The message type of every item (when typeExpr is empty) */
+                                    type: string;
+                                    /** @description Expression over `item` giving its message type */
+                                    typeExpr: string;
+                                    /** @description Extra request headers (not secret; use auth for credentials) */
+                                    headers: {
+                                        [key: string]: string;
+                                    };
+                                    auth: null | {
+                                        /** @enum {string} */
+                                        kind: "bearer" | "basic";
+                                        username?: string;
+                                        /** @description Always `********`: the secret is never returned */
+                                        token?: string;
+                                        /** @description Always `********`: the secret is never returned */
+                                        password?: string;
+                                    };
+                                };
+                                pollStatus: null | {
+                                    lastAt: null | string;
+                                    status: null | ("ok" | "failed");
+                                    error: null | string;
+                                    nextAt: null | string;
+                                    /** @description Failed checks in a row; each doubles the wait (up to 6 hours) */
+                                    failures: number;
+                                    counts: null | {
+                                        fetched: number;
+                                        new: number;
+                                        seen: number;
+                                        processed: number;
+                                        ignored: number;
+                                        failed: number;
+                                        skipped: number;
+                                    };
+                                    running: boolean;
+                                };
                             }[];
                         };
                     };
@@ -13420,7 +13807,7 @@ export interface paths {
         get?: never;
         /**
          * Create or update an integration
-         * @description Creating one also creates its service API client and returns the inbound signing secret once. The adapter cannot change later.
+         * @description Creating one also creates its service API client and returns the inbound signing secret once. `adapter` is `generic` (the configurable mapping; `config` is the whole mapping) or a template key (`bss`, `onecall`, `gis`): a new integration then starts from that template, and a `config` without `messages` is read as settings laid over the template's own, as before. Stored integrations use `generic`. The config is checked on save: a config with problems answers 422 `invalid_config` with `details.problems` ([{ path, message }]). `mode: poll` makes it check a URL instead (`poll` settings; required unless already stored); a problem with them answers 422 `invalid_poll` with `details.problems`.
          */
         put: {
             parameters: {
@@ -13436,10 +13823,42 @@ export interface paths {
                     "application/json": {
                         adapter: string;
                         name: string;
+                        /** @description The mapping: `{ preset?, envelope?: { type, data }, settings: { ... }, messages: [{ type, description, fields: [{ path, type, required }], let: [{ name, value }], steps: [{ op, when?, as?, ... }], result: { name: expression } }] }`. Values are expressions in the mapping language (see GET /integrations/operations and the Integrations guide). */
                         config?: {
                             [key: string]: unknown;
                         };
                         active?: boolean;
+                        /**
+                         * @description push (the default for a new integration): it receives signed messages; poll: Fieldline checks `poll.url`. Left out keeps the stored mode.
+                         * @enum {string}
+                         */
+                        mode?: "push" | "poll";
+                        /** @description The URL check's settings. `auth` left out keeps the stored credential; null removes it; a token or password of `********` keeps the stored secret. */
+                        poll?: {
+                            url: string;
+                            /** @default 5 */
+                            intervalMinutes?: number;
+                            /**
+                             * @default json
+                             * @enum {string}
+                             */
+                            format?: "json" | "csv";
+                            itemsPath?: string;
+                            messageId: string;
+                            type?: string;
+                            typeExpr?: string;
+                            /** @description Extra request headers (not secret; use auth for credentials) */
+                            headers?: {
+                                [key: string]: string;
+                            };
+                            auth?: null | {
+                                /** @enum {string} */
+                                kind: "none" | "bearer" | "basic";
+                                token?: string;
+                                username?: string;
+                                password?: string;
+                            };
+                        };
                     };
                 };
             };
@@ -13471,6 +13890,56 @@ export interface paths {
                                     failed: number;
                                 };
                                 lastMessageAt?: null | string;
+                                /**
+                                 * @description push: receives signed messages at inboundUrl; poll: checks a URL
+                                 * @enum {string}
+                                 */
+                                mode: "push" | "poll";
+                                poll: null | {
+                                    url: string;
+                                    intervalMinutes: number;
+                                    /** @enum {string} */
+                                    format: "json" | "csv";
+                                    /** @description JSON: where the list of items is, as a path (`data.orders`) or an expression over `response`; empty when the answer is the list */
+                                    itemsPath: string;
+                                    /** @description Expression over `item` giving each item's message id; an id already in the log is skipped */
+                                    messageId: string;
+                                    /** @description The message type of every item (when typeExpr is empty) */
+                                    type: string;
+                                    /** @description Expression over `item` giving its message type */
+                                    typeExpr: string;
+                                    /** @description Extra request headers (not secret; use auth for credentials) */
+                                    headers: {
+                                        [key: string]: string;
+                                    };
+                                    auth: null | {
+                                        /** @enum {string} */
+                                        kind: "bearer" | "basic";
+                                        username?: string;
+                                        /** @description Always `********`: the secret is never returned */
+                                        token?: string;
+                                        /** @description Always `********`: the secret is never returned */
+                                        password?: string;
+                                    };
+                                };
+                                pollStatus: null | {
+                                    lastAt: null | string;
+                                    status: null | ("ok" | "failed");
+                                    error: null | string;
+                                    nextAt: null | string;
+                                    /** @description Failed checks in a row; each doubles the wait (up to 6 hours) */
+                                    failures: number;
+                                    counts: null | {
+                                        fetched: number;
+                                        new: number;
+                                        seen: number;
+                                        processed: number;
+                                        ignored: number;
+                                        failed: number;
+                                        skipped: number;
+                                    };
+                                    running: boolean;
+                                };
                             };
                             inboundSecret: null | string;
                         };
@@ -13503,6 +13972,56 @@ export interface paths {
                                     failed: number;
                                 };
                                 lastMessageAt?: null | string;
+                                /**
+                                 * @description push: receives signed messages at inboundUrl; poll: checks a URL
+                                 * @enum {string}
+                                 */
+                                mode: "push" | "poll";
+                                poll: null | {
+                                    url: string;
+                                    intervalMinutes: number;
+                                    /** @enum {string} */
+                                    format: "json" | "csv";
+                                    /** @description JSON: where the list of items is, as a path (`data.orders`) or an expression over `response`; empty when the answer is the list */
+                                    itemsPath: string;
+                                    /** @description Expression over `item` giving each item's message id; an id already in the log is skipped */
+                                    messageId: string;
+                                    /** @description The message type of every item (when typeExpr is empty) */
+                                    type: string;
+                                    /** @description Expression over `item` giving its message type */
+                                    typeExpr: string;
+                                    /** @description Extra request headers (not secret; use auth for credentials) */
+                                    headers: {
+                                        [key: string]: string;
+                                    };
+                                    auth: null | {
+                                        /** @enum {string} */
+                                        kind: "bearer" | "basic";
+                                        username?: string;
+                                        /** @description Always `********`: the secret is never returned */
+                                        token?: string;
+                                        /** @description Always `********`: the secret is never returned */
+                                        password?: string;
+                                    };
+                                };
+                                pollStatus: null | {
+                                    lastAt: null | string;
+                                    status: null | ("ok" | "failed");
+                                    error: null | string;
+                                    nextAt: null | string;
+                                    /** @description Failed checks in a row; each doubles the wait (up to 6 hours) */
+                                    failures: number;
+                                    counts: null | {
+                                        fetched: number;
+                                        new: number;
+                                        seen: number;
+                                        processed: number;
+                                        ignored: number;
+                                        failed: number;
+                                        skipped: number;
+                                    };
+                                    running: boolean;
+                                };
                             };
                             inboundSecret: null | string;
                         };
@@ -13564,6 +14083,24 @@ export interface paths {
                 };
                 /** @description RFC 9457 problem details */
                 409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -13829,6 +14366,10 @@ export interface paths {
                                 payload: unknown;
                                 receivedAt: string;
                                 processedAt: string;
+                                /** @description Number of the job the message touched */
+                                jobNumber: null | string;
+                                /** @description The external id (or job number) the mapping reads from the message, for the log */
+                                reference: null | string;
                             }[];
                             nextCursor: null | string;
                         };
@@ -13945,6 +14486,10 @@ export interface paths {
                             payload: unknown;
                             receivedAt: string;
                             processedAt: string;
+                            /** @description Number of the job the message touched */
+                            jobNumber: null | string;
+                            /** @description The external id (or job number) the mapping reads from the message, for the log */
+                            reference: null | string;
                         };
                     };
                 };
@@ -14004,6 +14549,549 @@ export interface paths {
                 };
                 /** @description RFC 9457 problem details */
                 409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/integrations/{key}/dry-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test a message: what it would do, without changing anything
+         * @description Runs a sample message through the integration's mapping, or through `config` (a draft, not saved), and reports each step: what it would do and with which values. Jobs are looked up and transition guards checked, but nothing is created, changed or sent, and nothing is logged. `config` also works for a key that does not exist yet. A config with problems answers 422 `invalid_config` with `details.problems`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description The body a sender would post */
+                        message: {
+                            [key: string]: unknown;
+                        };
+                        /** @description Test this config instead of the saved one */
+                        config?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: null | string;
+                            /** @description A message type in the config handles it */
+                            matched: boolean;
+                            /**
+                             * @description What the message would be logged as
+                             * @enum {string}
+                             */
+                            status: "processed" | "ignored" | "failed";
+                            jobId: null | string;
+                            result: null | {
+                                [key: string]: unknown;
+                            };
+                            error: null | {
+                                [key: string]: unknown;
+                            };
+                            /** @description The message type's named values (`let`) */
+                            values: {
+                                [key: string]: unknown;
+                            };
+                            operations: {
+                                step: number;
+                                op: string;
+                                label: string;
+                                /** @enum {string} */
+                                status: "run" | "skipped" | "stopped" | "refused" | "failed";
+                                summary: string;
+                                /** @description The values the step evaluated */
+                                values?: {
+                                    [key: string]: unknown;
+                                };
+                            }[];
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/integrations/{key}/poll-now": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a polling integration's URL now
+         * @description Fetches the URL, runs each new item through the mapping (logged like a received message) and records the check. 409 `not_polling` for an integration that receives messages, `integration_inactive`, or `poll_running` while a check is in progress. A failed fetch answers 200 with `status: failed` and a readable `error`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            status: "ok" | "failed";
+                            error: null | string;
+                            counts: {
+                                fetched: number;
+                                new: number;
+                                seen: number;
+                                processed: number;
+                                ignored: number;
+                                failed: number;
+                                skipped: number;
+                            };
+                            /** @description The messages this check logged (at most 50) */
+                            messages: {
+                                id: string;
+                                integration: string;
+                                /** @description The sender's webhook-id */
+                                messageId: string;
+                                type: null | string;
+                                /** @enum {string} */
+                                status: "processed" | "ignored" | "failed";
+                                attempts: number;
+                                jobId: null | string;
+                                result: null | {
+                                    [key: string]: unknown;
+                                };
+                                error: null | {
+                                    [key: string]: unknown;
+                                };
+                                payload: unknown;
+                                receivedAt: string;
+                                processedAt: string;
+                                /** @description Number of the job the message touched */
+                                jobNumber: null | string;
+                                /** @description The external id (or job number) the mapping reads from the message, for the log */
+                                reference: null | string;
+                            }[];
+                            nextAt: string;
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/integrations/{key}/poll-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fetch a polling integration's URL once and show what each item would do
+         * @description Nothing is saved, changed or logged. `poll` tests draft settings (a credential of `********` uses the stored one), `config` a draft mapping. Up to 20 items come back; each new one with a dry run. A failed fetch answers 200 with a readable `error`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description The URL check's settings. `auth` left out keeps the stored credential; null removes it; a token or password of `********` keeps the stored secret. */
+                        poll?: {
+                            url: string;
+                            /** @default 5 */
+                            intervalMinutes?: number;
+                            /**
+                             * @default json
+                             * @enum {string}
+                             */
+                            format?: "json" | "csv";
+                            itemsPath?: string;
+                            messageId: string;
+                            type?: string;
+                            typeExpr?: string;
+                            /** @description Extra request headers (not secret; use auth for credentials) */
+                            headers?: {
+                                [key: string]: string;
+                            };
+                            auth?: null | {
+                                /** @enum {string} */
+                                kind: "none" | "bearer" | "basic";
+                                token?: string;
+                                username?: string;
+                                password?: string;
+                            };
+                        };
+                        /** @description Test this mapping instead of the saved one */
+                        config?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: null | string;
+                            fetched: number;
+                            new: number;
+                            seen: number;
+                            items: {
+                                index: number;
+                                messageId: null | string;
+                                type: null | string;
+                                /** @description Its message id is already in the log, so a check would skip it */
+                                seen: boolean;
+                                data: {
+                                    [key: string]: unknown;
+                                };
+                                error: null | string;
+                                dryRun: null | {
+                                    type: null | string;
+                                    /** @description A message type in the config handles it */
+                                    matched: boolean;
+                                    /**
+                                     * @description What the message would be logged as
+                                     * @enum {string}
+                                     */
+                                    status: "processed" | "ignored" | "failed";
+                                    jobId: null | string;
+                                    result: null | {
+                                        [key: string]: unknown;
+                                    };
+                                    error: null | {
+                                        [key: string]: unknown;
+                                    };
+                                    /** @description The message type's named values (`let`) */
+                                    values: {
+                                        [key: string]: unknown;
+                                    };
+                                    operations: {
+                                        step: number;
+                                        op: string;
+                                        label: string;
+                                        /** @enum {string} */
+                                        status: "run" | "skipped" | "stopped" | "refused" | "failed";
+                                        summary: string;
+                                        /** @description The values the step evaluated */
+                                        values?: {
+                                            [key: string]: unknown;
+                                        };
+                                    }[];
+                                };
+                            }[];
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -14145,6 +15233,19 @@ export interface paths {
                                 /** @description Its deliveries are at /webhooks/{subscriptionId}/deliveries */
                                 subscriptionId: string;
                                 createdAt: string;
+                                /** @description Saved credentials, write-only: only that they are set, their type and header, and at most the last 4 characters. Null when there are none. */
+                                auth: null | {
+                                    /** @enum {string} */
+                                    type: "bearer" | "basic" | "header" | "secret";
+                                    /** @description The header the credential is sent in (null for secret) */
+                                    name: null | string;
+                                    /** @description The word before the value: Bearer, Basic, GenieKey… */
+                                    prefix: null | string;
+                                    /** @description The secret's last 4 characters, for recognising it; null when it is shorter than 12 characters */
+                                    last4: null | string;
+                                    /** @description basic: the same for the user name */
+                                    usernameLast4: null | string;
+                                };
                             }[];
                         };
                     };
@@ -14205,7 +15306,7 @@ export interface paths {
         get?: never;
         /**
          * Set up (or change) a target for workflow actions
-         * @description Creating one returns its signing secret once. Receivers verify it per the Standard Webhooks spec.
+         * @description Creating one returns its signing secret once. Receivers verify it per the Standard Webhooks spec. A URL whose host is an IP literal the server never sends to (link-local such as 169.254.169.254, cloud metadata, "this network", multicast or reserved; loopback and private networks too with `FIELDLINE_OUTBOUND_PRIVATE=block`) answers 422 `blocked_url`. Host names are not resolved when saving: every delivery is checked again when it connects.
          */
         put: {
             parameters: {
@@ -14220,12 +15321,34 @@ export interface paths {
                 content: {
                     "application/json": {
                         name: string;
+                        /** @description An http(s) URL, or mailto: with one or more comma-separated addresses to deliver by email (see /email/settings; transform template.v1 or none) */
                         url: string;
                         transform?: null | string;
+                        /** @description template.v1: body (any JSON; for format form an object of fields, for format text one text), format (json, form or text; default json), headers (extra non-secret headers; Authorization belongs in auth), subject and text (email), baseUrl */
                         transformConfig?: {
                             [key: string]: unknown;
                         };
                         active?: boolean;
+                        /** @description Secret credentials for the receiver's API, stored encrypted and never returned. Leave out to keep the saved ones, null to remove them, or give a new object to replace them. Not for mailto: destinations. */
+                        auth?: null | {
+                            /**
+                             * @description bearer: Authorization: Bearer <token>. basic: HTTP Basic with username and password. header: <name>: [<prefix> ]<value>, e.g. Authorization: GenieKey <key> or X-Api-Key: <key>. secret: no header; the template reads the value as {{ secret }} (e.g. PagerDuty's routing_key).
+                             * @enum {string}
+                             */
+                            type: "bearer" | "basic" | "header" | "secret";
+                            /** @description bearer */
+                            token?: string;
+                            /** @description basic */
+                            username?: string;
+                            /** @description basic */
+                            password?: string;
+                            /** @description header: the header name */
+                            name?: string;
+                            /** @description header: an optional word before the value, such as GenieKey or Token */
+                            prefix?: string;
+                            /** @description header and secret */
+                            value?: string;
+                        };
                     };
                 };
             };
@@ -14249,6 +15372,19 @@ export interface paths {
                                 /** @description Its deliveries are at /webhooks/{subscriptionId}/deliveries */
                                 subscriptionId: string;
                                 createdAt: string;
+                                /** @description Saved credentials, write-only: only that they are set, their type and header, and at most the last 4 characters. Null when there are none. */
+                                auth: null | {
+                                    /** @enum {string} */
+                                    type: "bearer" | "basic" | "header" | "secret";
+                                    /** @description The header the credential is sent in (null for secret) */
+                                    name: null | string;
+                                    /** @description The word before the value: Bearer, Basic, GenieKey… */
+                                    prefix: null | string;
+                                    /** @description The secret's last 4 characters, for recognising it; null when it is shorter than 12 characters */
+                                    last4: null | string;
+                                    /** @description basic: the same for the user name */
+                                    usernameLast4: null | string;
+                                };
                             };
                             secret: null | string;
                         };
@@ -14273,6 +15409,19 @@ export interface paths {
                                 /** @description Its deliveries are at /webhooks/{subscriptionId}/deliveries */
                                 subscriptionId: string;
                                 createdAt: string;
+                                /** @description Saved credentials, write-only: only that they are set, their type and header, and at most the last 4 characters. Null when there are none. */
+                                auth: null | {
+                                    /** @enum {string} */
+                                    type: "bearer" | "basic" | "header" | "secret";
+                                    /** @description The header the credential is sent in (null for secret) */
+                                    name: null | string;
+                                    /** @description The word before the value: Bearer, Basic, GenieKey… */
+                                    prefix: null | string;
+                                    /** @description The secret's last 4 characters, for recognising it; null when it is shorter than 12 characters */
+                                    last4: null | string;
+                                    /** @description basic: the same for the user name */
+                                    usernameLast4: null | string;
+                                };
                             };
                             secret: null | string;
                         };
@@ -14316,6 +15465,24 @@ export interface paths {
                 };
                 /** @description RFC 9457 problem details */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description The URL points at an address the server does not send to (`blocked_url`). */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -16661,7 +17828,7 @@ export interface paths {
         };
         /**
          * Address at a point
-         * @description The address nearest a point, from Photon (OpenStreetMap); `item` is null when nothing is near. Needs `jobs:write`.
+         * @description The address nearest a point, from Nominatim (OpenStreetMap). The point is sent to that service; `item` is null when nothing is near. Needs `jobs:write`.
          */
         get: {
             parameters: {
@@ -16700,6 +17867,1421 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ready-made templates for chat, alerting, SMS and push, email, automation tools and APIs
+         * @description Presets are data: a URL (or a hint), the credential the receiver needs, and a `template.v1` config. Start a webhook subscription or an action target from one, then edit the template freely. Nothing stores which preset was used. Needs webhooks:manage or admin:config.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                key: string;
+                                name: string;
+                                /**
+                                 * @description chat: a chat room incoming webhook; alerting: paging and on-call tools; messaging: SMS and push; email: a mailto: target; automation: workflow tools; developer: generic JSON and REST APIs
+                                 * @enum {string}
+                                 */
+                                category: "chat" | "alerting" | "messaging" | "email" | "automation" | "developer";
+                                description: string;
+                                /** @description An example URL, shown as the placeholder */
+                                urlHint: string;
+                                /** @description What the receiver's URLs start with when that is fixed ("" when not) */
+                                urlPrefix: string;
+                                /** @description Suggested event types for a webhook subscription */
+                                eventTypes: string[];
+                                /** @description Always template.v1 */
+                                transform: string;
+                                transformConfig: {
+                                    [key: string]: unknown;
+                                };
+                                /** @description The receiver's address when it is the same for everyone ("" when each user has their own) */
+                                url: string;
+                                /** @description The credential (auth) the receiver needs; null when none */
+                                credentials: null | {
+                                    /** @enum {string} */
+                                    type: "bearer" | "basic" | "header" | "secret";
+                                    /** @description false: optional (only some receivers need it) */
+                                    required: boolean;
+                                    /** @description header: the header name */
+                                    name: string;
+                                    /** @description header: the word before the value */
+                                    prefix: string;
+                                    /** @description What the secret value is called, such as API key */
+                                    label: string;
+                                    /** @description basic: what the user name is called, such as Account SID */
+                                    usernameLabel: string;
+                                    /** @description Where to find it */
+                                    help: string;
+                                };
+                            }[];
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Render a payload without sending it
+         * @description Renders what a subscription or action target with these settings would send, for the newest stored event it would get (or, when there is none yet, a made-up `sample` event on the newest job). Nothing is sent or stored. A template error comes back in `error`; a transform that skips the event answers `skipped: true`. Needs webhooks:manage or admin:config.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description The receiver URL; a mailto: URL previews an email (subject and text) */
+                        url?: string;
+                        eventTypes?: string[];
+                        targetKey?: null | string;
+                        transform?: null | string;
+                        transformConfig?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The credential's shape (as the auth of a subscription shows it), to preview its header masked. Secret values are not needed and never shown. */
+                        auth?: null | ({
+                            /** @enum {string} */
+                            type: "bearer" | "basic" | "header" | "secret";
+                            name?: null | string;
+                            prefix?: null | string;
+                            last4?: null | string;
+                            usernameLast4?: null | string;
+                        } & {
+                            [key: string]: unknown;
+                        });
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            eventId: string;
+                            eventType: string;
+                            /** @description No matching event is stored yet, so a made-up one was used */
+                            sample: boolean;
+                            /** @description The transform skips this event: nothing would be sent */
+                            skipped: boolean;
+                            contentType: string;
+                            /** @description Extra headers from the template (the signature headers are added on sending) */
+                            headers: {
+                                [key: string]: string;
+                            };
+                            /** @description The body exactly as it would be sent */
+                            payload: string;
+                            subject: null | string;
+                            error: null | string;
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/email/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The SMTP server email is sent through
+         * @description Subscriptions and action targets whose URL is `mailto:` are delivered as email through this server. The password is stored encrypted and never returned.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description false until an SMTP server is saved; the other fields are then defaults */
+                            configured: boolean;
+                            host: string;
+                            port: number;
+                            /** @enum {string} */
+                            tls: "none" | "starttls" | "tls";
+                            username: null | string;
+                            /** @description A password is stored (it is never returned) */
+                            passwordSet: boolean;
+                            from: string;
+                            fromName: null | string;
+                            updatedAt: null | string;
+                            updatedBy: null | string;
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        /**
+         * Set the SMTP server
+         * @description `password`: leave it out to keep the stored one, send null or "" to remove it. Without a username no password is kept. TLS: `starttls` (usually port 587), `tls` (implicit, usually 465) or `none` (only for a relay on a trusted network; the password is then refused except on localhost). A host that is an IP literal the server never connects to (link-local, cloud metadata, reserved; private networks too with `FIELDLINE_OUTBOUND_PRIVATE=block`) answers 422 `blocked_host`. Host names are checked when the server connects.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        host: string;
+                        port: number;
+                        /** @enum {string} */
+                        tls: "none" | "starttls" | "tls";
+                        username?: null | string;
+                        password?: null | string;
+                        /** @description The sender address */
+                        from: string;
+                        fromName?: null | string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description false until an SMTP server is saved; the other fields are then defaults */
+                            configured: boolean;
+                            host: string;
+                            port: number;
+                            /** @enum {string} */
+                            tls: "none" | "starttls" | "tls";
+                            username: null | string;
+                            /** @description A password is stored (it is never returned) */
+                            passwordSet: boolean;
+                            from: string;
+                            fromName: null | string;
+                            updatedAt: null | string;
+                            updatedBy: null | string;
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description The host is an address the server does not connect to (`blocked_host`). */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
+        /**
+         * Remove the SMTP server
+         * @description Email deliveries then fail (and are retried) until a server is set up again.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Removed */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/email/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a test email
+         * @description Sends one short email to the address given, through the saved settings, and answers with what the server said.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        to: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                            latencyMs: number;
+                            error?: string;
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar-feeds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every live calendar link
+         * @description For admins to review who has links and when they were last read. The links themselves are left out (url and webcalUrl are empty).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                id: string;
+                                /** @enum {string} */
+                                scope: "crew" | "person" | "department";
+                                scopeId: string;
+                                /** @description The crew, person or department */
+                                name: string;
+                                /** @description The secret https link to the .ics file; anyone with it can read these bookings */
+                                url: string;
+                                /** @description The same link as webcal://, which opens the calendar app */
+                                webcalUrl: string;
+                                createdBy: string;
+                                /** Format: date-time */
+                                createdAt: string;
+                                lastUsedAt: null | string;
+                            }[];
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Get the calendar link of a crew, person or department
+         * @description Answers the live read-only iCalendar link, making one on first use (201). One link per crew, person or department is shared by everyone allowed to get it. A person: themselves, or anyone with admin:clients. A crew: its members, admins, dispatchers and leads of its department. A department: admins, dispatchers and its own people (not contractors). The feed holds bookings (not cancelled) from 30 days ago to 180 days ahead, in UTC.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        scope: "crew" | "person" | "department";
+                        /** @description Crew ID, person (client) ID or department key */
+                        scopeId: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            /** @enum {string} */
+                            scope: "crew" | "person" | "department";
+                            scopeId: string;
+                            /** @description The crew, person or department */
+                            name: string;
+                            /** @description The secret https link to the .ics file; anyone with it can read these bookings */
+                            url: string;
+                            /** @description The same link as webcal://, which opens the calendar app */
+                            webcalUrl: string;
+                            createdBy: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            lastUsedAt: null | string;
+                        };
+                    };
+                };
+                /** @description A new link */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            /** @enum {string} */
+                            scope: "crew" | "person" | "department";
+                            scopeId: string;
+                            /** @description The crew, person or department */
+                            name: string;
+                            /** @description The secret https link to the .ics file; anyone with it can read these bookings */
+                            url: string;
+                            /** @description The same link as webcal://, which opens the calendar app */
+                            webcalUrl: string;
+                            createdBy: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            lastUsedAt: null | string;
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar-feeds/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Look up the calendar link of a crew, person or department
+         * @description Answers the live link if one exists, and 404 if none has been made yet. Unlike POST /calendar-feeds it never makes one. Same access rules as POST /calendar-feeds.
+         */
+        get: {
+            parameters: {
+                query: {
+                    scope: "crew" | "person" | "department";
+                    scopeId: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            /** @enum {string} */
+                            scope: "crew" | "person" | "department";
+                            scopeId: string;
+                            /** @description The crew, person or department */
+                            name: string;
+                            /** @description The secret https link to the .ics file; anyone with it can read these bookings */
+                            url: string;
+                            /** @description The same link as webcal://, which opens the calendar app */
+                            webcalUrl: string;
+                            createdBy: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            lastUsedAt: null | string;
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar-feeds/{id}/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace a calendar link
+         * @description The old link stops working at once; everyone subscribed to it must subscribe to the new one.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The new link */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            /** @enum {string} */
+                            scope: "crew" | "person" | "department";
+                            scopeId: string;
+                            /** @description The crew, person or department */
+                            name: string;
+                            /** @description The secret https link to the .ics file; anyone with it can read these bookings */
+                            url: string;
+                            /** @description The same link as webcal://, which opens the calendar app */
+                            webcalUrl: string;
+                            createdBy: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            lastUsedAt: null | string;
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar-feeds/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Turn off a calendar link
+         * @description The link stops working at once. Asking for the link again makes a new one.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Turned off */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A calendar feed (iCalendar)
+         * @description Public: the secret token in the link is the only key. `file` is `<token>.ics`. Read-only RFC 5545 with one VEVENT per booking (UID `<assignment id>@fieldline`, times in UTC). An unknown or turned-off link answers 404.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    file: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The calendar */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/calendar": string;
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/jobs/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create or update jobs from rows (CSV import)
+         * @description Each row is a job keyed by an external ref (system + externalId), or an existing job by its number (then a ref on the row is linked to that job), so importing the same rows again changes nothing. A new ref creates a job (jobType and title needed); a known ref updates that job with the fields the row has. Fields left out are kept; address parts and customData are merged into what the job has. Every row is applied on its own: a bad row fails alone and the results say why. With dryRun every row is checked the same way and rolled back, so the results show what an import would do. At most 200 rows per request; send bigger files in chunks. A finished job only fails if the row would change it.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @default false */
+                        dryRun?: boolean;
+                        rows: {
+                            /** @description Job number of an existing job to update, e.g. `JOB-2026-000012`. Never creates a job. Give this, or system and externalId, or all three */
+                            number?: string;
+                            /** @description External system of the ref that identifies the job, e.g. `crm` */
+                            system?: string;
+                            /** @description The job's id in that system */
+                            externalId?: string;
+                            /** @description Job type key. Needed to create a job; on an existing job it must match (or be left out) */
+                            jobType?: string;
+                            /** @description Needed to create a job */
+                            title?: string;
+                            description?: string;
+                            /** @description emergency, high, normal or low */
+                            priority?: string;
+                            /** @description Address parts, e.g. line1, city, postcode. Merged into the address of an existing job */
+                            address?: {
+                                [key: string]: unknown;
+                            };
+                            /** @description GeoJSON geometry in WGS84, [longitude, latitude] order */
+                            location?: {
+                                [key: string]: unknown;
+                            };
+                            /** @description Merged into the job's custom data. Text is converted to the number, boolean, array or object the job type's schema asks for */
+                            customData?: {
+                                [key: string]: unknown;
+                            };
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            dryRun: boolean;
+                            summary: {
+                                created: number;
+                                updated: number;
+                                unchanged: number;
+                                failed: number;
+                            };
+                            results: {
+                                /** @description Index of the row in the request */
+                                row: number;
+                                /** @enum {string} */
+                                status: "created" | "updated" | "unchanged" | "failed";
+                                jobId: null | string;
+                                number: null | string;
+                                error?: {
+                                    code: string;
+                                    title: string;
+                                    problems?: {
+                                        [key: string]: unknown;
+                                    }[];
+                                };
+                            }[];
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description RFC 9457 problem details */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            type: string;
+                            title: string;
+                            status: number;
+                            code: string;
+                            detail?: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;

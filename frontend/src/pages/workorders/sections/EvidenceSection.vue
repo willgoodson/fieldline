@@ -102,10 +102,10 @@ watch(sorted, (list) => {
     <PhotoGrid v-else :attachments="items" :remove="canAdd ? remove : undefined" />
     <div v-if="canAdd" class="upload-row">
       <label class="button-link" :class="{ busy }">Add photos
-        <input ref="photoInput" type="file" class="sr-only" accept="image/*" multiple aria-label="Add photos" :disabled="busy" @change="chosen(photoInput, 'photo')">
+        <input ref="photoInput" type="file" class="visually-hidden" accept="image/*" multiple aria-label="Add photos" :disabled="busy" @change="chosen(photoInput, 'photo')">
       </label>
       <label class="button-link" :class="{ busy }">Add documents
-        <input ref="fileInput" type="file" class="sr-only" :accept="UPLOAD_ACCEPT" multiple aria-label="Add documents" :disabled="busy" @change="chosen(fileInput, 'document')">
+        <input ref="fileInput" type="file" class="visually-hidden" :accept="UPLOAD_ACCEPT" multiple aria-label="Add documents" :disabled="busy" @change="chosen(fileInput, 'document')">
       </label>
     </div>
   </CardSection>

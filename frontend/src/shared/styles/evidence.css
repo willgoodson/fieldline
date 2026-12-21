@@ -6,7 +6,7 @@
 .ev-fields { display: grid; grid-template-columns: minmax(110px, max-content) 1fr; gap: 4px 12px; margin: 0; }
 .ev-fields dt { color: var(--muted); }
 .ev-fields dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
-.ev-fields dd.ev-empty { color: var(--muted-2); }
+.ev-fields dd.ev-empty { color: var(--muted); }
 .ev-table-wrap { overflow-x: auto; }
 .ev-table { border-collapse: collapse; font-size: 12px; min-width: 100%; }
 .ev-table th, .ev-table td { border: 1px solid var(--line); padding: 3px 6px; text-align: left; vertical-align: top; }
@@ -24,7 +24,7 @@
 .ev-ext { font-size: 11px; }
 .ev-meta { margin-top: -2px; }
 .ev-cap { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ev-badge { font-size: 10px; color: var(--warn-ink); background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 999px; padding: 0 5px; justify-self: start; }
+.ev-badge { font-size: var(--text-xs); color: var(--warn-ink); background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 999px; padding: 0 5px; justify-self: start; }
 .ev-chip { display: inline-flex; gap: 6px; align-items: center; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
 .ev-viewer { position: fixed; inset: 0; z-index: 3000; display: grid; grid-template-rows: auto 1fr auto; background: var(--bg); color: var(--ink); }
 .ev-viewer header, .ev-viewer footer { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--panel); border-color: var(--line); border-style: solid; border-width: 0; }
@@ -33,7 +33,7 @@
 .ev-viewer .ev-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .ev-viewer .ev-stage { display: grid; place-items: center; min-height: 0; padding: 12px; overflow: auto; }
 .ev-viewer .ev-stage img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 4px; background: var(--subtle); }
-.ev-viewer header a { padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; text-decoration: none; color: var(--ink); background: var(--panel-raised); }
+.ev-viewer header a { padding: 5px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); text-decoration: none; color: var(--ink); background: var(--panel-raised); }
 .ev-viewer header a:hover { background: var(--subtle); }
 .ev-viewer .ev-info { color: var(--muted); font-size: 12px; text-align: center; }
 @media print { .ev-viewer { display: none !important; } }

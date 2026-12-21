@@ -5,13 +5,17 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/http"
 	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/smithy-go"
+
+	"github.com/willgoodson/fieldline/internal/netguard"
 )
 
 // S3Config is an S3-compatible bucket. Clients upload and download with presigned URLs.
@@ -42,8 +46,15 @@ func newS3(cfg S3Config) (*s3Backend, error) {
 	if cfg.PresignSeconds <= 0 {
 		cfg.PresignSeconds = 900
 	}
+	// The endpoint is admin-supplied: the server's own requests go through netguard (no link-local or cloud metadata
+	// addresses, and no private networks with FIELDLINE_OUTBOUND_PRIVATE=block). Presigned links are for browsers.
+	httpClient := awshttp.NewBuildableClient().WithTransportOptions(func(t *http.Transport) {
+		guarded := netguard.Transport()
+		t.DialContext, t.Proxy = guarded.DialContext, guarded.Proxy
+	})
 	client := func(endpoint string) *s3.Client {
 		return s3.New(s3.Options{
+			HTTPClient:   httpClient,
 			Region:       cfg.Region,
 			BaseEndpoint: aws.String(endpoint),
 			UsePathStyle: cfg.ForcePathStyle,

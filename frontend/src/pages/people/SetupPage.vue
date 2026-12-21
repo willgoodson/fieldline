@@ -1,14 +1,15 @@
 <script setup lang="ts">
 // Setup: the people, crews, departments and companies the rest of the system runs on.
 import AppShell from '@/shared/components/AppShell.vue';
-import type { Me } from '@/shared/app';
 import SetupMain from './SetupMain.vue';
 
-const allow = (me: Me) => (me.scopes.includes('admin:config') ? null : 'Setup needs an admin sign-in (admin:config).');
+import { allowPage } from '@/shared/nav';
+
+const allow = allowPage('people');
 </script>
 
 <template>
-  <AppShell title="People" current="people" :allow="allow" login-intro="Sign in as an admin (admin:config; admin:clients to manage people).">
+  <AppShell title="People" current="people" :allow="allow" login-intro="For admins: people, crews and departments.">
     <SetupMain />
   </AppShell>
 </template>

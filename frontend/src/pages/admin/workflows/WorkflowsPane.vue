@@ -3,6 +3,7 @@
 // Job types. Holds the draft (text and name) so switching tabs or pages never loses unsaved edits.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { api } from '@/shared/api';
+import MoreMenu from '@/shared/components/MoreMenu.vue';
 import TabBar, { type TabItem } from '@/shared/components/TabBar.vue';
 import { confirmDialog } from '@/shared/dialogs';
 import { fmtDateTime } from '@/shared/format';
@@ -278,7 +279,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
     <aside class="wf-list" aria-labelledby="wf-list-title">
       <div class="wf-list-head">
         <h2 id="wf-list-title">Workflows</h2>
-        <button id="new-workflow" type="button" class="small primary" @click="openNew">Create workflow…</button>
+        <button id="new-workflow" type="button" class="link-button small" @click="openNew">New workflow…</button>
       </div>
       <ul id="workflows" class="plain">
         <li v-for="w in workflows" :key="w.key">
@@ -293,7 +294,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
     </aside>
 
     <section class="wf-main" aria-live="polite">
-      <div v-if="!wf" id="empty" class="empty">Pick a workflow on the left, or create one with <strong>Create workflow</strong>.</div>
+      <div v-if="!wf" id="empty" class="empty">Pick a workflow on the left, or create one with <strong>New workflow</strong>.</div>
       <div v-else id="detail">
         <div class="wf-head">
           <div>
@@ -308,9 +309,11 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
                 <option v-if="hasDraft && !published.length" value="draft">Draft (unpublished)</option>
               </select>
             </label>
-            <button v-if="stage === 'published'" id="retire-wf" type="button" class="small danger" title="No new jobs start on it; running jobs carry on" @click="retire">Retire workflow…</button>
-            <button v-if="stage === 'retired'" id="restore-wf" type="button" class="small" @click="restore">Restore workflow</button>
-            <button id="delete-wf" type="button" class="small danger" title="Only possible while no job or job type uses it" @click="remove">Delete workflow…</button>
+            <MoreMenu :label="`More for ${wf.name}`">
+              <button v-if="stage === 'published'" id="retire-wf" type="button" role="menuitem" class="danger" @click="retire">Retire workflow…</button>
+              <button v-if="stage === 'retired'" id="restore-wf" type="button" role="menuitem" @click="restore">Restore workflow</button>
+              <button id="delete-wf" type="button" role="menuitem" class="danger" @click="remove">Delete workflow…</button>
+            </MoreMenu>
           </div>
         </div>
 

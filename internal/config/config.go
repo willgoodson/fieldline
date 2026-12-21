@@ -6,6 +6,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/willgoodson/fieldline/internal/netguard"
 )
 
 // Port range services may bind in (local policy).
@@ -30,6 +32,11 @@ type Config struct {
 	// Storage is the initial file storage, from the environment. Admins change it afterwards in /ops/ (it is then
 	// kept in the database and these values are only used the first time).
 	Storage Storage
+	// Outbound is the outbound network policy for admin-supplied destinations (webhooks, action targets, URL checks,
+	// SMTP, S3 and FTP): FIELDLINE_OUTBOUND_PRIVATE (allow or block loopback and private networks, default allow)
+	// and FIELDLINE_OUTBOUND_ALLOW (exceptions when they are blocked). Link-local and cloud metadata addresses are
+	// always refused.
+	Outbound netguard.Policy
 	// Deprecations lists the old JMS_* variables that were still in use (one entry per variable); log them once.
 	Deprecations []string
 }
@@ -168,9 +175,29 @@ func Load(env Getenv) (*Config, error) {
 	if len(c.TokenSecret) < 32 {
 		return nil, fmt.Errorf("FIELDLINE_TOKEN_SECRET must be at least 32 characters")
 	}
+	if c.Outbound, err = outboundFromEnv(env); err != nil {
+		return nil, err
+	}
 	c.Storage, err = storageFromEnv(env)
 	c.Deprecations = deprecations
 	return c, err
+}
+
+func outboundFromEnv(env Getenv) (netguard.Policy, error) {
+	var p netguard.Policy
+	switch mode := strings.ToLower(strings.TrimSpace(get(env, "FIELDLINE_OUTBOUND_PRIVATE", "allow"))); mode {
+	case "", "allow":
+	case "block":
+		p.BlockPrivate = true
+	default:
+		return p, fmt.Errorf("FIELDLINE_OUTBOUND_PRIVATE must be allow or block, got %q", mode)
+	}
+	allow, err := netguard.ParseAllow(get(env, "FIELDLINE_OUTBOUND_ALLOW", ""))
+	if err != nil {
+		return p, fmt.Errorf("FIELDLINE_OUTBOUND_ALLOW: %w", err)
+	}
+	p.Allow = allow
+	return p, nil
 }
 
 func storageFromEnv(env Getenv) (Storage, error) {

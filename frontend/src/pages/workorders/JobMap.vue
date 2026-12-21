@@ -22,6 +22,8 @@ function drawMarker() {
     marker = L.marker(ll, { draggable: true, title: 'Job location', alt: 'Job location' }).addTo(map);
     marker.on('dragend', () => { const p = marker!.getLatLng(); emit('update:pin', [round(p.lng), round(p.lat)]); });
   } else marker.setLatLng(ll);
+  // A pin placed from a typed address can be far from the map's view: bring it into view.
+  if (props.editing && !map.getBounds().contains(ll)) map.setView(ll, Math.max(map.getZoom(), 16));
   if (props.editing) marker.dragging?.enable(); else marker.dragging?.disable();
 }
 

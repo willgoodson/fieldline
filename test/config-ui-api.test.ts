@@ -190,7 +190,7 @@ describe('configuration API used by /admin and /ops', () => {
     expect(first).toMatch(/^whsec_/);
     expect(created.json().integration.inboundUrl).toBe('/integrations/test_gis/inbound');
     const off = await admin.req('PUT', '/integrations/test_gis', { adapter: 'gis', name: 'GIS', active: false });
-    expect(off.json()).toMatchObject({ created: false, inboundSecret: null, integration: { active: false, config: { system: 'gis' } } });
+    expect(off.json()).toMatchObject({ created: false, inboundSecret: null, integration: { active: false, config: { preset: 'gis', settings: { system: 'gis', retiredHoldType: 'design_change' } } } });
     const rotated = (await admin.req('POST', '/integrations/test_gis/rotate-secret')).json().inboundSecret;
     expect(rotated).toMatch(/^whsec_/);
     expect(rotated).not.toBe(first);

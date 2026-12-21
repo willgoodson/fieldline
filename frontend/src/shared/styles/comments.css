@@ -7,7 +7,7 @@
 .cm-note.pending { border-style: dashed; }
 .cm-note.deleted { background: transparent; }
 .cm-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 12px; color: var(--muted); }
-.cm-author { color: var(--ink); font-weight: 600; font-size: 13px; }
+.cm-author { color: var(--ink); font-weight: 600; font-size: var(--text-md); }
 .cm-badge { display: inline-block; padding: 0 6px; border-radius: 999px; font-size: 11px; background: var(--subtle); color: var(--ink-2); }
 .cm-badge.office { background: var(--warn-bg); color: var(--warn-ink); border: 1px solid var(--warn-line); }
 .cm-badge.pending { background: var(--info-bg); color: var(--info-ink); }
@@ -23,9 +23,10 @@
 .cm-error:empty { display: none; }
 .cm-edit { display: grid; gap: 6px; }
 @media (pointer: coarse) {
-  .cm button { min-height: 44px; padding: 8px 14px; }
+  .cm button { min-height: var(--tap-min); padding: 8px 14px; }
   .cm button.small { min-height: 40px; padding: 6px 12px; font-size: 14px; }
   .cm textarea { font-size: 16px; min-height: 88px; }
-  .cm label.inline { min-height: 44px; font-size: 14px; }
-  .cm label.inline input { width: 20px; height: 20px; }
+  .cm label.inline { min-height: var(--tap-min); font-size: 14px; }
+  .cm label.inline { gap: var(--space-2); padding-right: var(--space-3); }
+  .cm label.inline input { width: 24px; height: 24px; }
 }

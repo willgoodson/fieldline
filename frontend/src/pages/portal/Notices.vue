@@ -2,9 +2,28 @@
 // Under the top bar: the alerts panel, the urgent banner and the list of changes the server refused.
 import { fmtDateTime, humanize } from '@/shared/format';
 import { confirmDialog } from '@/shared/dialogs';
+import { toast } from '@/shared/toast';
 import { alertsOpen, markRead, openJob, state } from './store';
 import * as offline from './offline';
 import type { Alert } from './types';
+
+// The sync bar: shown only while there is no signal or something waits to be sent. Tapping it tries to send now.
+let sending = false;
+async function trySend() {
+  if (sending) return;
+  sending = true;
+  try {
+    const r = await offline.flush();
+    if (r.applied) toast(`Sent ${r.applied} saved change${r.applied === 1 ? '' : 's'}`);
+    else if (!offline.status().online) toast('Still no signal. Your changes stay saved on this phone.', 'warn');
+  } finally { sending = false; }
+}
+const syncText = () => {
+  const n = offline.syncState.pending;
+  const things = `${n} change${n === 1 ? '' : 's'}`;
+  if (!offline.syncState.online) return n ? `No signal · ${things} saved on this phone` : 'No signal · showing what this phone saved';
+  return `${things} waiting to send`;
+};
 
 const urgent = () => state.alerts.items.filter((n) => n.urgent && !n.readAt);
 
@@ -33,6 +52,16 @@ async function dismissOne(r: offline.Refused) {
 </script>
 
 <template>
+  <div class="sync-wrap" aria-live="polite">
+  <button
+    v-if="!offline.syncState.online || offline.syncState.pending" id="sync-pill" type="button" class="sync-bar" :class="{ off: !offline.syncState.online }"
+    :title="offline.syncState.pending ? 'Saved on this phone. Sent automatically when there is signal.' : 'Showing what this phone saved last.'" @click="trySend"
+  >
+    <span class="sync-dot" aria-hidden="true" />
+    <span class="sync-text">{{ syncText() }}</span>
+    <span v-if="offline.syncState.pending" class="sync-act">{{ offline.syncState.online ? 'Send now' : 'Try now' }}</span>
+  </button>
+  </div>
   <section v-show="alertsOpen" id="alerts-panel" class="alerts-panel" aria-label="Alerts">
     <header><strong>Alerts</strong> <button id="alerts-read-all" type="button" class="small" :disabled="state.alerts.unread === 0" @click="markRead({ all: true })">Mark all alerts read</button></header>
     <ul id="alerts-list" class="alerts-list">

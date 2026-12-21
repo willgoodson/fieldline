@@ -7,10 +7,21 @@ Releases and versioning explains how Fieldline numbers its versions, how the cha
 Fieldline uses [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`.
 
 - **PATCH** for fixes that change no behaviour anyone relies on.
-- **MINOR** for new features. While the major version is `0`, the public API and the settings may still change in a minor release. Say so in the changelog.
-- **MAJOR** for an incompatible change once Fieldline reaches `1.0.0`.
+- **MINOR** for new features that keep everything below working as before.
+- **MAJOR** for an incompatible change to anything below.
 
-The current version is **0.2.0**. Three files hold it and must match:
+### What the version covers
+
+Since 1.0.0 these are stable, and an incompatible change to them needs a new major version:
+
+- The REST API as described by `openapi/openapi.json`: paths, methods, request and response fields, status codes and error codes. New optional fields and new endpoints are not breaking.
+- Webhook deliveries and `GET /events`: CloudEvents attributes, event `type` strings and their `data` fields. New event types and new fields are not breaking.
+- Environment variables and their defaults, and the `fieldline` command-line commands.
+- Stored data: an upgrade migrates it forward on start, with no manual step.
+
+Not covered: the HTML pages and their layout, log lines, the `/_test` hooks, and anything under `internal/`.
+
+The current version is **1.0.0**. Three files hold it and must match:
 
 - `package.json` (`"version"`)
 - `frontend/package.json` (`"version"`)
@@ -18,7 +29,7 @@ The current version is **0.2.0**. Three files hold it and must match:
 
 `go test ./internal/version` fails if the three differ, so CI catches a missed bump.
 
-There are no git tags in the repository yet. See [Cutting a release](#cutting-a-release) for the tag format.
+Releases are tagged `vX.Y.Z`. See [Cutting a release](#cutting-a-release).
 
 ## The changelog
 
@@ -46,7 +57,9 @@ Work from an up-to-date `main` where CI is green.
 3. **Move the notes.** In `CHANGELOG.md`, leave `## [Unreleased]` empty at the top and put its entries under `## [X.Y.Z] – YYYY-MM-DD`. Use the release date.
 4. **Read the upgrade notes.** Update `docs/upgrading.md` for anything that changes an existing install, and check that every migration since the last release is listed.
 5. **Merge to `main`.** Open a pull request with the version bump, the notes and the upgrade notes, and wait for CI to pass.
-6. **Tag the merge commit** on `main` with `vX.Y.Z` and push the tag:
+6. **Let CI publish it.** The **Release** workflow (`.github/workflows/release.yml`) runs on every push to `main` that changes `package.json`. If no `vX.Y.Z` tag exists for the version, it tags the merge commit and creates the GitHub release with the version's changelog section as its notes. It stops if that section is missing. It can also be run by hand from the Actions tab.
+
+   To do the same by hand instead, tag the merge commit on `main` and push the tag:
 
    ```bash
    git switch main && git pull
@@ -54,7 +67,7 @@ Work from an up-to-date `main` where CI is green.
    git push origin vX.Y.Z
    ```
 
-7. **Create the GitHub release** for the tag. Its notes are the version's section of the changelog:
+7. **By hand only: create the GitHub release** for the tag. Its notes are the version's section of the changelog:
 
    ```bash
    notes=$(mktemp)

@@ -1,0 +1,48 @@
+name: Release
+
+# When the version in package.json changes on main, tag the commit vX.Y.Z and publish a GitHub release whose notes
+# are that version's section of CHANGELOG.md. Does nothing if the tag already exists.
+on:
+  push:
+    branches: [main]
+    paths:
+      - package.json
+  workflow_dispatch:
+
+permissions:
+  contents: write # create the tag and the release
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Tag and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          tag="v$version"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
+            echo "$tag already exists; nothing to release."
+            exit 0
+          fi
+          # The version's changelog section, with repository links made absolute (release notes are not in the repo).
+          awk -v v="$version" '
+            index($0, "## [" v "]") == 1 { f = 1; next }
+            /^## \[/ { f = 0 }
+            f
+          ' CHANGELOG.md \
+            | sed -E "s#\]\((docs/|CHANGELOG\.md|LICENSE)#](https://github.com/$GITHUB_REPOSITORY/blob/$tag/\1#g" > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "CHANGELOG.md has no section for [$version]. Add it before releasing." >&2
+            exit 1
+          fi
+          prerelease=()
+          case "$version" in *-*) prerelease=(--prerelease) ;; esac
+          gh release create "$tag" --target "$GITHUB_SHA" --title "Fieldline $version" --notes-file notes.md "${prerelease[@]}"
+          echo "Published $tag."

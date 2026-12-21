@@ -67,6 +67,13 @@ multicast and reserved ranges. See [Outbound network safety](wiki/operations.md#
   integration in `poll` mode now answers 409 `integration_polls` (it used to run the message). Switch the integration
   to push mode if a system still sends to it.
 
+## From 0.2.0 to 1.0.0
+
+No migration runs and no setting must change. Two things to know:
+
+- **Failed client ID and secret sign-ins are rate limited.** After 30 failures from one address in 15 minutes, every `client_credentials` request from that address gets `429` until the window ends. Check that no integration retries with a wrong secret in a loop.
+- **Behind a reverse proxy**, set `FIELDLINE_TRUSTED_PROXIES` to the proxy's address so sign-in limits count each user's address. See [Installation](wiki/installation.md#8-run-behind-a-reverse-proxy).
+
 ## Environment variables
 
 `JMS_*` is now `FIELDLINE_*` (`FIELDLINE_PORT`, `_HOST`, `_TOKEN_SECRET`, `_TOKEN_TTL_SECONDS`, `_REFRESH_TTL_DAYS`,

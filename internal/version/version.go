@@ -2,4 +2,4 @@
 package version
 
 // Version is the release version, kept equal to "version" in package.json (version_test.go checks this).
-const Version = "0.2.0"
+const Version = "1.0.0"

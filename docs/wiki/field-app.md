@@ -1,5 +1,9 @@
 # Field app
 
+The field app is the phone app for crews: their day, each job's next step, checklists, photos, forms and time, with or without signal.
+
+![Field app on a phone](../images/field-app-phone.png)
+
 Page: `/portal/`. For field technicians and contractors. Office roles can open it too. It works on a phone and keeps working with no signal.
 
 ## Open your day
@@ -166,3 +170,10 @@ The app has an icon and a manifest. It has no install button of its own. Use the
 - iPhone Safari: select Share, then **Add to Home Screen**.
 
 It then opens full screen as **Field app**.
+
+## Related pages
+
+- [Dispatch](dispatch.md)
+- [Work orders](work-orders.md)
+- [People and crews](people-and-crews.md)
+- [Troubleshooting](troubleshooting.md)

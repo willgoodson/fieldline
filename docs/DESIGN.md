@@ -15,7 +15,7 @@ Goals:
 - Works for offline crews.
 - One simple deployable that can grow.
 
-For using the app, see the [user guide](wiki/README.md).
+For using the app, see the [user guide](wiki/Home.md).
 
 ## Stack
 

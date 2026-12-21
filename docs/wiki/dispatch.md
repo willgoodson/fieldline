@@ -1,5 +1,9 @@
 # Dispatch
 
+Dispatch is the office board where dispatchers book crews, move bookings, plan routes and review time and materials.
+
+![Dispatch board](../images/dispatch-board.png)
+
 Page: `/board/`. For admins, dispatchers, department leads and read-only users. Read-only users can look but not change anything: the board shows them no booking, moving or step buttons, and the job drawer says **Read-only access**. A department lead changes only jobs that are with one of their departments; on other jobs the drawer says the job is with another department and shows no buttons for it. Field technicians and contractors use the [Field app](field-app.md).
 
 ## Read the board
@@ -152,3 +156,11 @@ Select a job number to open that job.
 You can also review one entry at a time. In the drawer's **T&M** tab, use **Approve**, **Reject…** or **Reopen for review…**.
 
 Approved entries go to billing and contractor pay. Only an admin can approve their own entries.
+
+## Related pages
+
+- [Work orders](work-orders.md)
+- [Field app](field-app.md)
+- [Workflows and forms](workflows-and-forms.md)
+- [People and crews](people-and-crews.md)
+- [Glossary](glossary.md)

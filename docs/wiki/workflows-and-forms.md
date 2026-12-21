@@ -1,5 +1,9 @@
 # Workflows and forms
 
+Workflows and forms covers how a job type moves through stages, the rules and actions on each move, and the forms and T&M codes crews use.
+
+![Workflow editor](../images/workflow-editor.png)
+
 Page: `/admin/`. It needs the `admin:config` permission. The tabs are **Workflows**, **Forms** and **T&M codes**.
 
 ## Create a workflow
@@ -171,3 +175,12 @@ To import many:
 4. Select **Apply** (the button shows the count).
 
 On a row: **Edit…**, and under **More**: **Deactivate code…** (existing entries stay), **Activate code**, and **Delete code…** (only if unused). Inactive codes are marked **Inactive**. **Search code or name** and the kind and status filters narrow the list.
+
+## Related pages
+
+- [Glossary](glossary.md)
+- [Dispatch](dispatch.md)
+- [Work orders](work-orders.md)
+- [Operations](operations.md#set-up-action-targets)
+- [Admin tasks](admin-tasks.md)
+- [Decisions and known gaps](decisions-and-known-gaps.md)

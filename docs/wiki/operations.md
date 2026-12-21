@@ -1,5 +1,9 @@
 # Operations
 
+Operations is the page for SLA reports, inbound and outbound integrations, action targets, email, file storage, and the settings behind them.
+
+![Outbound webhooks](../images/outbound-webhooks.png)
+
 The Operations page is at `/ops/`. Each tab needs a permission, and a tab you lack is hidden. Contractors can't use this page.
 
 | Tab | Permission | Use it to |
@@ -397,3 +401,13 @@ What a template can read:
 Filters follow a `|`: `default: "text"` (when empty), `upper`, `lower`, `json`, `truncate: 140`, `prefix: "text"` and `suffix: "text"` (added only when the value is not empty), and `date` (`2 Jan 2026 14:05 UTC`). For example `{{ link | prefix: "\n<" | suffix: "|Open job>" }}` writes a Slack link only when there is one.
 
 A template with a mistake (an unknown filter, a missing `}}`) is refused when saving. **Send test event** renders the `webhook.test` event through the template, so the chat room shows a real message.
+
+## Related pages
+
+- [Configuration](configuration.md)
+- [Security](security.md)
+- [Installation](installation.md)
+- [Admin tasks](admin-tasks.md)
+- [Integrations](integrations.md)
+- [API](api.md)
+- [Troubleshooting](troubleshooting.md)

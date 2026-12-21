@@ -2,6 +2,9 @@
 
 This guide takes a new admin from a fresh clone to a first job. It takes about 15 minutes.
 
+![Fieldline sign-in page](../images/sign-in.png)
+
+
 ## Before you start
 
 | You need | Why |
@@ -110,3 +113,14 @@ The job opens in the drawer. To send a crew, select **Book crew…** on the job,
 - **Pages**: the top bar links to **Dispatch**, **Work orders**, **Workflows**, **Operations**, **People** and **Field app**. A page your role can't use says so. Field technicians and contractors see no page links.
 - **Home**: select the Fieldline name to go to your home page.
 - **Sign out**: select **Sign out** in the top bar.
+
+## Related pages
+
+- [Installation](installation.md)
+- [Configuration](configuration.md)
+- [People and crews](people-and-crews.md)
+- [Dispatch](dispatch.md)
+- [Work orders](work-orders.md)
+- [Workflows and forms](workflows-and-forms.md)
+- [Admin tasks](admin-tasks.md)
+- [Troubleshooting](troubleshooting.md)

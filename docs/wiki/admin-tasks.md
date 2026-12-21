@@ -1,5 +1,7 @@
 # Admin tasks
 
+Admin tasks covers backups, restores, upgrades, and the roles and permissions that control access.
+
 ## Back up
 
 Back up two things together, and keep the server's `.env` safe.
@@ -76,3 +78,12 @@ Page access:
 | **Field app** | `jobs:read` |
 
 The top bar links only to the pages a person can use. If someone opens a page their role can't use (from a bookmark or a shared link), they stay signed in and see **Not available for your role**, with one sentence about who the page is for and a link to their own home page. The sign-in form appears only when nobody is signed in.
+
+## Related pages
+
+- [Installation](installation.md)
+- [Operations](operations.md)
+- [Security](security.md)
+- [People and crews](people-and-crews.md)
+- [Releases and versioning](releases-and-versioning.md)
+- [Upgrading from Field JMS](../upgrading.md)

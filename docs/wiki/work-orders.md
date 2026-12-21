@@ -1,5 +1,9 @@
 # Work orders
 
+Work orders is where you find, import and edit individual jobs, and the job page where each job is worked.
+
+![Work orders list](../images/work-orders.png)
+
 Page: `/workorders/`. For admins, dispatchers, department leads and read-only users.
 
 ## Find a job
@@ -227,3 +231,11 @@ The **History** tab lists every change with who made it. **Show older entries** 
 2. Use the browser's print dialog.
 
 The page has a print layout: site, contact, crew, priority, external record IDs, details, tasks, notes, and lines for work done, times and signatures. It always prints in light colours, even in the dark theme.
+
+## Related pages
+
+- [Dispatch](dispatch.md)
+- [Workflows and forms](workflows-and-forms.md)
+- [Field app](field-app.md)
+- [Integrations](integrations.md)
+- [Glossary](glossary.md)

@@ -1,5 +1,7 @@
 # Integrations roadmap (proposals)
 
+Proposals for further integrations that are not built yet, and the rules each one must follow.
+
 Proposals for further outbound and identity integrations. Nothing on this page is built yet. Each one follows the rules the built integrations follow:
 
 - **Configuration over code.** A vendor is a preset (data), not a code path. Presets fill in a generic mechanism that works with any provider of that kind.
@@ -86,3 +88,9 @@ What is built today: presets for chat (Slack, Teams, Google Chat, Discord, Matte
 3. Map layers.
 4. OIDC sign-in.
 5. Accounting and ERP push (batching and write-back).
+
+## Related pages
+
+- [Integrations](integrations.md)
+- [Operations](operations.md)
+- [Decisions and known gaps](decisions-and-known-gaps.md)

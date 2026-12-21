@@ -1,5 +1,7 @@
 # People and crews
 
+People and crews covers the companies, departments, people, crews and sign-in controls that decide who can do what in Fieldline.
+
 Page: `/people/`. It needs the `admin:config` permission. Managing people also needs `admin:clients`. Without it, the **People** tab is empty and **Add person…** is off.
 
 The tabs are **People**, **Crews**, **Departments** and **Companies**. Each shows a count.
@@ -127,3 +129,11 @@ Anyone with the link can read those bookings without signing in, so share it onl
 
 Who can get a link: a person's own, or anyone's with permission to manage people; a crew's members, admins, dispatchers and leads of the crew's department; a department's own people, admins and dispatchers.
 
+## Related pages
+
+- [Admin tasks](admin-tasks.md)
+- [Security](security.md)
+- [Dispatch](dispatch.md)
+- [Field app](field-app.md)
+- [Getting started](getting-started.md)
+- [Glossary](glossary.md)

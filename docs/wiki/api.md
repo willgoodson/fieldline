@@ -94,3 +94,12 @@ The change feed lists every event in the order it was saved. Use it to catch up 
 2. `GET /events?after=<cursor>&limit=1000` returns `events` and a `nextCursor`. Start with `after=0`. `limit` defaults to 100 and can be at most 1000.
 3. Filter with `types=job.*,task.*`, or with `jobId` for one job.
 4. Save `nextCursor` and send it as `after` next time.
+
+## Related pages
+
+- [Integrations](integrations.md)
+- [Security](security.md)
+- [Operations](operations.md)
+- [Architecture](architecture.md)
+- [Development](development.md)
+- [Glossary](glossary.md)

@@ -1,5 +1,9 @@
 # Inbound integrations
 
+Inbound integrations let another system send signed messages that create and change jobs, with a mapping you edit in the browser.
+
+![Inbound integrations](../images/integrations.png)
+
 An inbound integration lets another system, such as a CRM, a billing system, an 811 one-call center or a GIS, send
 signed messages that create and change jobs. You decide what each kind of message does in a **mapping**. No code is
 needed, and the same mapping language is used everywhere in the product.
@@ -341,3 +345,12 @@ All need `integrations:manage`. See `openapi/openapi.json` for the shapes.
 A failed message stores an error with a `code`: `invalid_message` (the message lacks a field or has the wrong shape),
 `mapping_failed` (an expression could not be worked out for this message) or the code of the refused change, for
 example `guard_failed`. `details.step` says which step.
+
+## Related pages
+
+- [Integrations roadmap](integrations-roadmap.md)
+- [Operations](operations.md)
+- [API](api.md)
+- [Security](security.md)
+- [Troubleshooting](troubleshooting.md)
+- [Glossary](glossary.md)

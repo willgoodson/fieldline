@@ -82,14 +82,15 @@ Sign-in attempts are counted per IP address in a fixed 15-minute window, in memo
 | Password sign-in | 30 |
 | Sign-in code | 30 |
 | Token refresh | 300 |
+| Failed client ID and secret (`client_credentials`) | 30 |
 
 Going over the limit answers `429 too_many_requests` with the minutes to wait.
 
 Three things to know:
 
-- The count uses the address the connection came from. The server does not read `X-Forwarded-For`, so behind a reverse proxy every user shares the proxy's limit. See [Installation: reverse proxy](installation.md#8-run-behind-a-reverse-proxy).
+- The count uses the address the connection came from. Behind a reverse proxy, list the proxy in `FIELDLINE_TRUSTED_PROXIES` and the server reads the client's address from `X-Forwarded-For` instead. Only proxies on that list are believed, so clients cannot pick their own address. Without it every user shares the proxy's limit. See [Installation: reverse proxy](installation.md#8-run-behind-a-reverse-proxy).
 - The limit is in memory, so each server process counts on its own. Several processes allow several times the number.
-- The client ID and secret grant (`client_credentials`) has no per-address limit in this version. Keep service secrets long and rotate them if exposed.
+- For `client_credentials` only failures count, so busy integrations are never slowed. Once an address reaches 30 failures, every `client_credentials` attempt from it, right or wrong, waits until the window ends.
 
 ## Append-only event log
 

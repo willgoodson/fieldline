@@ -128,7 +128,7 @@ Rules:
 
 - **People**: sign in with a login name and password, a one-time sign-in code, or a client ID and secret. Passwords are scrypt hashes.
 - **Sessions**: a sign-in is a family of refresh tokens, one per device. Refreshing rotates the token. Reusing a replaced token revokes the family, except a retry within 30 seconds. Access tokens carry the session ID, so signing out, deactivation and secret resets cut off access at once.
-- **Sign-in codes**: 8 characters, one time, valid 24 hours, locked after 5 wrong tries. Sign-in attempts are rate limited per IP in memory: 30 code or password attempts and 300 refreshes per 15 minutes.
+- **Sign-in codes**: 8 characters, one time, valid 24 hours, locked after 5 wrong tries. Sign-in attempts are rate limited per IP in memory: 30 code or password attempts, 300 refreshes and 30 failed client-credential attempts per 15 minutes. `X-Forwarded-For` is read only from proxies listed in `FIELDLINE_TRUSTED_PROXIES`.
 - **Services**: OAuth2 client credentials.
 - **Roles**: admin, dispatcher, department lead, technician, contractor, read only, service. Each role sets default permissions (scopes). Roles and scopes are re-read on every request.
 - **Scoping**: department leads act on their departments' jobs. Contractors see only jobs assigned to their company.

@@ -3,6 +3,7 @@ package config
 
 import (
 	"fmt"
+	"net/netip"
 	"os"
 	"strconv"
 	"strings"
@@ -37,6 +38,9 @@ type Config struct {
 	// and FIELDLINE_OUTBOUND_ALLOW (exceptions when they are blocked). Link-local and cloud metadata addresses are
 	// always refused.
 	Outbound netguard.Policy
+	// TrustedProxies are the reverse proxies whose X-Forwarded-For header is believed when working out a client's
+	// address for rate limits (FIELDLINE_TRUSTED_PROXIES: IPs and CIDRs). Empty: the header is ignored.
+	TrustedProxies []netip.Prefix
 	// Deprecations lists the old JMS_* variables that were still in use (one entry per variable); log them once.
 	Deprecations []string
 }
@@ -178,6 +182,9 @@ func Load(env Getenv) (*Config, error) {
 	if c.Outbound, err = outboundFromEnv(env); err != nil {
 		return nil, err
 	}
+	if c.TrustedProxies, err = ParseTrustedProxies(get(env, "FIELDLINE_TRUSTED_PROXIES", "")); err != nil {
+		return nil, fmt.Errorf("FIELDLINE_TRUSTED_PROXIES: %w", err)
+	}
 	c.Storage, err = storageFromEnv(env)
 	c.Deprecations = deprecations
 	return c, err
@@ -251,4 +258,37 @@ func storageFromEnv(env Getenv) (Storage, error) {
 		return st, fmt.Errorf("FIELDLINE_STORAGE=ftp needs FTP_HOST")
 	}
 	return st, nil
+}
+
+// ParseTrustedProxies reads a comma- or space-separated list of IP addresses and CIDRs (FIELDLINE_TRUSTED_PROXIES).
+func ParseTrustedProxies(s string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for _, f := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' }) {
+		if strings.Contains(f, "/") {
+			p, err := netip.ParsePrefix(f)
+			if err != nil {
+				return nil, fmt.Errorf("%q is not a valid CIDR", f)
+			}
+			out = append(out, netip.PrefixFrom(p.Addr().Unmap(), unmapBits(p)).Masked())
+			continue
+		}
+		ip, err := netip.ParseAddr(strings.Trim(f, "[]"))
+		if err != nil {
+			return nil, fmt.Errorf("%q is not an IP address or CIDR", f)
+		}
+		ip = ip.Unmap()
+		out = append(out, netip.PrefixFrom(ip, ip.BitLen()))
+	}
+	return out, nil
+}
+
+// unmapBits keeps an IPv4-mapped prefix such as ::ffff:10.0.0.0/104 meaningful once its address is unmapped.
+func unmapBits(p netip.Prefix) int {
+	if p.Addr().Is4In6() {
+		if b := p.Bits() - 96; b >= 0 {
+			return b
+		}
+		return 0
+	}
+	return p.Bits()
 }

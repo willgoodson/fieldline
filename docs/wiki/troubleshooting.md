@@ -30,7 +30,7 @@ Migrations run on start (`npm run serve`) and with `npm run db:migrate`. Each on
 
 | You see | Cause and fix |
 |---|---|
-| `Too many sign-in attempts. Try again in N minutes.` (`429`) | The per-address limit is reached. Wait for the minutes shown. Behind a proxy, every user shares the proxy's address. The counters are in memory, so a server restart also clears them. See [Security: rate limits](security.md#rate-limits-on-sign-in). |
+| `Too many sign-in attempts. Try again in N minutes.` (`429`) | The per-address limit is reached. Wait for the minutes shown. Behind a proxy, every user shares the proxy's address unless `FIELDLINE_TRUSTED_PROXIES` lists it. The counters are in memory, so a server restart also clears them. See [Security: rate limits](security.md#rate-limits-on-sign-in). |
 | `That login name or password is wrong, or this sign-in is switched off.` | Check the login name and password. Setting a password signs the person out everywhere. An admin can reset it under **Set password…**. |
 | A sign-in code is refused, or it is locked | A code works once and expires after 24 hours. Five wrong tries lock it. Issue a new one under **More > Issue sign-in code…**. |
 | `This sign-in has ended. Sign in again.` | The refresh token was replaced, the session was ended, or the person was deactivated. Sign in again. |

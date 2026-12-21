@@ -63,3 +63,22 @@ func TestOutboundPolicy(t *testing.T) {
 		t.Fatalf("bad allowlist: %v", err)
 	}
 }
+
+func TestTrustedProxies(t *testing.T) {
+	for _, s := range []string{"proxy.example.com", "10.0.0.0/99", "1.2.3"} {
+		if _, err := ParseTrustedProxies(s); err == nil {
+			t.Errorf("%q: want an error", s)
+		}
+	}
+	if p, err := ParseTrustedProxies(""); err != nil || len(p) != 0 {
+		t.Errorf("empty: %v %v", p, err)
+	}
+	p, err := ParseTrustedProxies("10.0.0.0/8, 127.0.0.1 [::1] ::ffff:192.168.0.0/112")
+	if err != nil || len(p) != 4 || p[3].String() != "192.168.0.0/16" {
+		t.Fatalf("parse: %v %v", p, err)
+	}
+	base := map[string]string{"DATABASE_URL": "postgres://x", "FIELDLINE_TOKEN_SECRET": secret, "FIELDLINE_TRUSTED_PROXIES": "nope"}
+	if _, err := Load(mapEnv(base)); err == nil || !strings.Contains(err.Error(), "FIELDLINE_TRUSTED_PROXIES") {
+		t.Fatalf("bad value: %v", err)
+	}
+}

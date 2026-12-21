@@ -4,6 +4,15 @@ All notable changes to Fieldline are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+
+- `FIELDLINE_TRUSTED_PROXIES`: behind a listed reverse proxy, sign-in rate limits count each client's address from `X-Forwarded-For` instead of the proxy's.
+
+### Changed
+
+- Failed `client_credentials` sign-ins are rate limited: 30 failures per address per 15 minutes, after which that address waits. Successful sign-ins do not count.
+- The geocoder's User-Agent carries the release version.
+
 ## [0.2.0] – 2026-12-21
 
 ### Added

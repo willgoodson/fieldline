@@ -38,12 +38,7 @@ These are not built, not tested, or known to behave in a way that matters. Check
 
 - **Inbound integration and webhook signing secrets are encrypted** with the token secret. Changing `FIELDLINE_TOKEN_SECRET` makes them unreadable until rotated or recreated. See [The token secret](operations.md#the-token-secret).
 
-- **Sign-in limits count the connection's address, not the client's.** The server does not read `X-Forwarded-For`, so behind one reverse proxy all users share one set of limits. See [Installation: reverse proxy](installation.md#8-run-behind-a-reverse-proxy) and [Security: rate limits](security.md#rate-limits-on-sign-in).
-
-- **The client ID and secret sign-in is not rate limited.** The `client_credentials` grant has no per-address limit in this version, unlike password, code and refresh sign-in.
-
 - **Rate limits are in memory.** Each server process counts on its own. Several processes need a shared limiter to enforce one limit.
-
 
 - **There are no git tags yet.** Releases are recorded in the changelog and in `package.json`, but no `vX.Y.Z` tag exists in the repository. See [Cutting a release](releases-and-versioning.md#cutting-a-release).
 

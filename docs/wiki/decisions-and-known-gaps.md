@@ -32,7 +32,6 @@ These are not built, not tested, or known to behave in a way that matters. Check
 
 - **The event log and the integration message log grow without limit.** Nothing deletes from them. See [Data growth](operations.md#data-growth) for the size check and the careful way to archive.
 
-- **The S3 storage test mode (`TEST_STORAGE=s3`) is not run in CI.** CI runs the local-disk mode only. See [Configuration: test settings](configuration.md#test-settings).
 
 - **With `HTTPS_PROXY` set, the proxy resolves host names itself.** Fieldline's address checks apply to what it resolves, so the proxy has to apply its own rules. See [Outbound network safety](operations.md#outbound-network-safety).
 
@@ -40,7 +39,6 @@ These are not built, not tested, or known to behave in a way that matters. Check
 
 - **Rate limits are in memory.** Each server process counts on its own. Several processes need a shared limiter to enforce one limit.
 
-- **There are no git tags yet.** Releases are recorded in the changelog and in `package.json`, but no `vX.Y.Z` tag exists in the repository. See [Cutting a release](releases-and-versioning.md#cutting-a-release).
 
 - **Event writing is serialized** by an advisory lock. This is ample for field volumes, and it is a limit if write volume grows a lot.
 

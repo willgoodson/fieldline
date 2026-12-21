@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
@@ -49,7 +49,7 @@ jobs:
     env:
       TEST_DATABASE_URL: postgres://fieldline:fieldline@127.0.0.1:5432/fieldline_test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
@@ -72,5 +72,57 @@ jobs:
         run: npm run go:build
       - name: Browser for the UI smoke test
         run: npx playwright install --with-deps chromium
+      - name: Keep the test port range out of the ephemeral range
+        # Mock receivers listen on fixed ports in 57000-57500, inside Linux's default ephemeral range; an outgoing
+        # connection (a database pool, for one) could hold one of them and fail the test with EADDRINUSE.
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=57000-57500
       - name: API and UI smoke test suite
         run: npx vitest run
+
+  storage-s3:
+    # The file storage tests again, against S3-compatible storage (SeaweedFS, as in compose.yaml) instead of local disk.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgis/postgis:17-3.5
+        env:
+          POSTGRES_USER: fieldline
+          POSTGRES_PASSWORD: fieldline
+          POSTGRES_DB: fieldline_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fieldline -d fieldline_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://fieldline:fieldline@127.0.0.1:5432/fieldline_test
+      TEST_STORAGE: s3
+      TEST_S3_ENDPOINT: http://127.0.0.1:57020
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+      - name: Start S3-compatible storage
+        run: |
+          docker run -d --name storage -p 127.0.0.1:57020:8333 \
+            -v "$PWD/scripts/storage/s3.json:/etc/seaweedfs/s3.json:ro" \
+            chrislusf/seaweedfs:latest server -dir=/data -ip=127.0.0.1 -ip.bind=0.0.0.0 -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json
+      - name: Install and build
+        run: npm ci && npm run fe:install && npm run go:build
+      - name: Wait for storage
+        run: |
+          for i in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:57020/ && exit 0; sleep 2; done
+          docker logs storage; exit 1
+      - name: Keep the test port range out of the ephemeral range
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=57000-57500
+      - name: Storage tests on S3
+        run: npx vitest run test/storage.test.ts test/field.test.ts test/field-checklist.test.ts test/projects.test.ts test/drop-install.e2e.test.ts

@@ -103,6 +103,7 @@ npm run go:build
 TEST_DATABASE_URL=postgres://fieldline:fieldline_dev_password@127.0.0.1:57010/fieldline_test npx vitest run
 ```
 
+- **A test fails with `EADDRINUSE` on a port in 57000-57500.** Mock receivers listen on fixed ports there, and Linux may give the same port to an outgoing connection. Reserve the range once: `sudo sysctl -w net.ipv4.ip_local_reserved_ports=57000-57500`. CI does this.
 - **vitest does not load `.env`.** `vitest.config.ts` reads `TEST_DATABASE_URL` from the shell and falls back to the development database on port 57010, database `fieldline_test`. Set the variable yourself if your test database is elsewhere. The suite refuses to reset any database whose name is not `fieldline_test` or `fieldline_test_N`.
 - The suite runs one file at a time (`fileParallelism: false`) against one test database. Do not run two copies at once against the same database.
 - `scripts/db-init/01-test-db.sql` creates the test databases in the development container.

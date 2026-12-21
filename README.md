@@ -1,7 +1,7 @@
 # Fieldline
 
 [![CI](https://github.com/willgoodson/fieldline/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/willgoodson/fieldline/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-0.2.0-blue)
+[![Release](https://img.shields.io/github/v/release/willgoodson/fieldline)](https://github.com/willgoodson/fieldline/releases)
 ![Go](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)
 ![Node](https://img.shields.io/badge/Node-22-339933?logo=node.js&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3.5-42b883?logo=vue.js&logoColor=white)
@@ -100,10 +100,10 @@ More: [Architecture](docs/wiki/architecture.md) · [Design](docs/DESIGN.md) · [
 
 ## Versioning and releases
 
-- **Current version:** 0.2.0 (see `package.json`).
-- Fieldline follows [Semantic Versioning](https://semver.org/). Before 1.0, minor versions may include breaking changes; these are called out in the changelog.
+- **Current version:** 1.0.0 (see `package.json` and the [latest release](https://github.com/willgoodson/fieldline/releases/latest)).
+- Fieldline follows [Semantic Versioning](https://semver.org/). The REST API, webhook and event payloads, and environment variables are stable: breaking changes only come in a new major version.
 - Every release is recorded in [CHANGELOG.md](CHANGELOG.md) using the [Keep a Changelog](https://keepachangelog.com/) format.
-- Releases are tagged `vMAJOR.MINOR.PATCH` on `main` and published on the [Releases](https://github.com/willgoodson/fieldline/releases) page.
+- When the version changes on `main`, CI tags the commit `vMAJOR.MINOR.PATCH` and publishes a [release](https://github.com/willgoodson/fieldline/releases) with that version's changelog section.
 - Database migrations run on startup and only move forward. Back up before upgrading; see [Operations](docs/wiki/operations.md).
 
 How to cut a release: [Releases and versioning](docs/wiki/releases-and-versioning.md).

@@ -4,14 +4,24 @@ All notable changes to Fieldline are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.0.0] – 2026-12-21
+
+First stable release. From here on, the REST API (`openapi/openapi.json`), webhook and event payloads, and the environment variables follow [Semantic Versioning](https://semver.org/): an incompatible change needs a new major version. See [Releases and versioning](docs/wiki/releases-and-versioning.md#what-the-version-covers).
+
+Upgrading from 0.2.0 needs no migration and no setting change. See [upgrading](docs/upgrading.md#from-020-to-100).
+
 ### Added
 
+- Documentation as a GitHub Wiki, published from `docs/wiki/` on every change, and a README with screenshots.
+- Releases are tagged and published on GitHub by CI when the version changes on `main`.
 - `FIELDLINE_TRUSTED_PROXIES`: behind a listed reverse proxy, sign-in rate limits count each client's address from `X-Forwarded-For` instead of the proxy's.
 
 ### Changed
 
 - Failed `client_credentials` sign-ins are rate limited: 30 failures per address per 15 minutes, after which that address waits. Successful sign-ins do not count.
 - The geocoder's User-Agent carries the release version.
+- `.env.example` shows the real `FTP_DIR` default (`/`).
+- CI also runs the file storage tests against S3-compatible storage, and no longer fails at random when a test port is taken.
 
 ## [0.2.0] – 2026-12-21
 

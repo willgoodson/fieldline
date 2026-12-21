@@ -1,7 +1,7 @@
 {
   "name": "fieldline-frontend",
   "private": true,
-  "version": "0.2.0",
+  "version": "1.0.0",
   "type": "module",
   "description": "Fieldline web client: Vue 3 + TypeScript + Vite. Its own package because vue-tsc and openapi-typescript need the TypeScript 5 compiler API, which the server's TypeScript 7 does not have.",
   "engines": {

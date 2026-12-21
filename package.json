@@ -30,8 +30,8 @@
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "pg": "^8.23.1",
-    "playwright": "^1.63.0",
-    "typescript": "^7.0.2",
+    "playwright": "^1.66.1",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   }
 }

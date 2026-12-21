@@ -64,7 +64,7 @@ Work from an up-to-date `main` where CI is green.
 
    Replace `X.Y.Z` in the `awk` pattern and the `gh` line.
 
-8. **Publish the wiki.** After the release, run `scripts/publish-wiki.sh` to update the GitHub Wiki from `docs/wiki/`. See [Publishing the wiki](#publishing-the-wiki).
+8. **Check the wiki.** The **Publish wiki** workflow updates the GitHub Wiki when `docs/wiki/` changes on `main`. See [Publishing the wiki](#publishing-the-wiki).
 
 After the tag, start the next cycle by adding a new empty `## [Unreleased]` heading if it is not already there.
 
@@ -73,6 +73,8 @@ After the tag, start the next cycle by adding a new empty `## [Unreleased]` head
 The GitHub Wiki is a separate git repository. `scripts/publish-wiki.sh` copies the pages from `docs/wiki/` into it, rewrites their links for the wiki, and pushes. The source of truth is `docs/wiki/` in this repository, so edit it there, not in the Wiki tab.
 
 Before the first run, enable the Wiki in the repository's settings and create one page in the web interface. GitHub creates the wiki's git repository only after that. The script says so if the repository is missing.
+
+The **Publish wiki** GitHub Actions workflow (`.github/workflows/wiki.yml`) runs the script on every push to `main` that changes `docs/wiki/`, and can be run by hand from the Actions tab (**Run workflow**). To publish from your own machine instead:
 
 ```bash
 scripts/publish-wiki.sh               # from the repository root

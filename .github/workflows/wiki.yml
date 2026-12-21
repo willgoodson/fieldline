@@ -1,0 +1,36 @@
+name: Publish wiki
+
+# Publishes docs/wiki to the GitHub Wiki with scripts/publish-wiki.sh.
+# The wiki must exist (one page created in the web interface) before the first run.
+on:
+  push:
+    branches: [main]
+    paths:
+      - docs/wiki/**
+      - scripts/publish-wiki.sh
+      - .github/workflows/wiki.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write # the wiki repository is written with the repository's own token
+
+concurrency:
+  group: publish-wiki
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # The script clones <repo>.wiki.git into a temporary folder, outside the checkout's credentials.
+          # Rewrite only the wiki URL, so the script still reads a plain github.com origin.
+          wiki="https://github.com/${GITHUB_REPOSITORY}.wiki.git"
+          git config --global url."https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git".insteadOf "$wiki"
+          scripts/publish-wiki.sh

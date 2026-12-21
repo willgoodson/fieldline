@@ -6,38 +6,9 @@ Fieldline is one Go process. It serves the API, the built pages, and the backgro
 
 ## The parts
 
-```mermaid
-flowchart LR
-  subgraph Clients
-    BR["Browser pages<br/>board, work orders, admin, ops, people"]
-    FA["Field app<br/>phone, offline queue"]
-    SYS["Other systems<br/>CRM, billing, GIS, 811"]
-  end
+![Architecture: clients, the Fieldline server and its parts, the database, file storage and outside services](../images/architecture.png)
 
-  subgraph Server["Fieldline server (one Go binary)"]
-    API["REST API<br/>OpenAPI contract, auth, scopes"]
-    PAGES["Pages<br/>embedded in the binary"]
-    IN["Inbound integrations<br/>mapping, message log"]
-    WK["Workers<br/>outbox relay, webhook and email delivery, SLA check, cleanup"]
-  end
-
-  DB[("PostgreSQL + PostGIS<br/>jobs, events, config")]
-  FS["File storage<br/>local disk, S3, FTP"]
-  OUT["Outbound receivers<br/>webhook URLs, SMTP"]
-  GEO["Address services<br/>US Census, Photon, Nominatim"]
-
-  BR --> API
-  FA --> API
-  BR --> PAGES
-  SYS -->|signed messages| IN
-  IN --> API
-  API --> DB
-  API --> FS
-  API -->|address lookup| GEO
-  WK --> DB
-  WK -->|signed webhooks, email| OUT
-  WK --> FS
-```
+The diagram's source is [`docs/images/architecture.mmd`](../images/architecture.mmd). After changing it, render it again with `npx -p @mermaid-js/mermaid-cli mmdc -i docs/images/architecture.mmd -o docs/images/architecture.png -s 2 -b white`.
 
 | Part | What it does |
 |---|---|

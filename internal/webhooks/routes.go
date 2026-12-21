@@ -141,6 +141,7 @@ func Register(rt *httpx.Router, a *app.App) {
 	const manage = "webhooks:manage"
 	ConfigureAuth(a.Config.TokenSecret)
 	MovePlainAuthHeaders(context.Background(), pool, a.Log)
+	SealPlainSigningSecrets(context.Background(), pool, a.Log)
 	registerOutbound(rt, a)
 
 	// Event filtering by org is not applied to webhooks, so contractors use the scoped change feed instead.
@@ -204,10 +205,14 @@ func Register(rt *httpx.Router, a *app.App) {
 			return err
 		}
 		secret := NewSecret()
+		sealedSecret, err := SealSigningSecret(secret)
+		if err != nil {
+			return err
+		}
 		s, err := ScanSubscription(pool.QueryRow(r.Context(),
 			`INSERT INTO webhook_subscriptions (id, name, url, secret, event_types, owner_client, transform, transform_config, auth, auth_sealed)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING `+SubscriptionColumns,
-			ids.New("whk"), in.Name, in.URL, secret, in.EventTypes, httpx.PrincipalOf(r).ClientID, nilIfEmpty(in.Transform), cfgJSON(in.TransformConfig), authView, authSealed))
+			ids.New("whk"), in.Name, in.URL, sealedSecret, in.EventTypes, httpx.PrincipalOf(r).ClientID, nilIfEmpty(in.Transform), cfgJSON(in.TransformConfig), authView, authSealed))
 		if err != nil {
 			return err
 		}
@@ -444,6 +449,10 @@ func Register(rt *httpx.Router, a *app.App) {
 		if err != nil {
 			return httpx.BadRequest("invalid_auth", err.Error())
 		}
+		signing, err := OpenSigningSecret(s.Secret)
+		if err != nil {
+			return httpx.BadRequest("invalid_secret", err.Error())
+		}
 		var send, show *transforms.Rendered
 		var body string
 		var res PostResult
@@ -471,14 +480,14 @@ func Register(rt *httpx.Router, a *app.App) {
 				return httpx.BadRequest("invalid_template", err.Error())
 			}
 			body = string(b)
-			if res, err = SendRendered(r.Context(), s.URL, s.Secret, ev.ID, send, auth, 10*time.Second); err != nil {
+			if res, err = SendRendered(r.Context(), s.URL, signing, ev.ID, send, auth, 10*time.Second); err != nil {
 				return httpx.BadRequest("invalid_template", err.Error())
 			}
 		} else if !email.IsMailto(s.URL) {
 			if body, err = CloudEventJSON(ev); err != nil {
 				return err
 			}
-			res = PostSignedWith(r.Context(), s.URL, s.Secret, ev.ID, body, "application/cloudevents+json", auth.Headers(), 10*time.Second)
+			res = PostSignedWith(r.Context(), s.URL, signing, ev.ID, body, "application/cloudevents+json", auth.Headers(), 10*time.Second)
 		}
 		if res.Error != nil {
 			m := auth.Scrub(*res.Error)

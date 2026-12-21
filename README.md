@@ -33,6 +33,7 @@ The step-by-step guide, including first-run setup and your first job, is in [Get
 - [User guide](docs/wiki/README.md): daily use, operations and the API
 - [Design](docs/DESIGN.md): architecture, data model and rules
 - [Upgrading from Field JMS](docs/upgrading.md): renamed settings and containers
+- [Handover notes](docs/HANDOFF.md) for maintainers, and the [Changelog](CHANGELOG.md)
 
 ## Tests
 

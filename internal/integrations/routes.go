@@ -1,6 +1,7 @@
 package integrations
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 
@@ -12,11 +13,13 @@ import (
 func Register(rt *httpx.Router, a *app.App) {
 	pool := a.Pool
 	sealKey := SealKey(a.Config.TokenSecret)
+	inKey := InboundKey(a.Config.TokenSecret)
+	SealPlainInboundSecrets(context.Background(), pool, inKey, a.Log)
 	const manage = "integrations:manage"
 
 	// The signature covers the exact bytes sent, so the body is kept raw. No bearer token.
 	rt.Handle(httpx.Route{Method: http.MethodPost, Path: "/integrations/{key}/inbound", Raw: true, Handler: func(w http.ResponseWriter, r *http.Request) error {
-		out, err := Receive(r.Context(), pool, r.PathValue("key"),
+		out, err := Receive(r.Context(), pool, inKey, r.PathValue("key"),
 			r.Header.Get("webhook-id"), r.Header.Get("webhook-timestamp"), r.Header.Get("webhook-signature"),
 			string(httpx.InputOf(r).RawBody), httpx.RequestID(r))
 		if err != nil {
@@ -78,7 +81,7 @@ func Register(rt *httpx.Router, a *app.App) {
 		if err := httpx.Bind(r, &in); err != nil {
 			return err
 		}
-		out, err := Put(r.Context(), pool, sealKey, r.PathValue("key"), in)
+		out, err := Put(r.Context(), pool, sealKey, inKey, r.PathValue("key"), in)
 		if err != nil {
 			return err
 		}
@@ -97,7 +100,7 @@ func Register(rt *httpx.Router, a *app.App) {
 	}, manage)
 
 	rt.Post("/integrations/{key}/rotate-secret", func(w http.ResponseWriter, r *http.Request) error {
-		secret, err := RotateSecret(r.Context(), pool, r.PathValue("key"))
+		secret, err := RotateSecret(r.Context(), pool, inKey, r.PathValue("key"))
 		if err != nil {
 			return err
 		}

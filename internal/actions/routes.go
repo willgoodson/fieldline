@@ -134,6 +134,10 @@ func Register(rt *httpx.Router, a *app.App) {
 			return err
 		}
 		secret := webhooks.NewSecret()
+		sealedSecret, err := webhooks.SealSigningSecret(secret)
+		if err != nil {
+			return err
+		}
 		cfg := "{}"
 		if len(b.TransformConfig) > 0 {
 			cfg = string(b.TransformConfig)
@@ -145,7 +149,7 @@ func Register(rt *httpx.Router, a *app.App) {
 		s, err := webhooks.ScanSubscription(pool.QueryRow(ctx,
 			`INSERT INTO webhook_subscriptions (id, name, url, secret, event_types, owner_client, transform, transform_config, target_key, active, auth, auth_sealed)
        VALUES ($1, $2, $3, $4, '{}', $5, $6, $7, $8, $9, $10, $11) RETURNING `+webhooks.SubscriptionColumns,
-			ids.New("whk"), b.Name, b.URL, secret, httpx.PrincipalOf(r).ClientID, transform, cfg, key, active, authView, authSealed))
+			ids.New("whk"), b.Name, b.URL, sealedSecret, httpx.PrincipalOf(r).ClientID, transform, cfg, key, active, authView, authSealed))
 		if err != nil {
 			return err
 		}

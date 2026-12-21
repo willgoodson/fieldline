@@ -44,7 +44,6 @@ These are not built, not tested, or known to behave in a way that matters. Check
 
 - **Rate limits are in memory.** Each server process counts on its own. Several processes need a shared limiter to enforce one limit.
 
-- **The geocoder's user-agent string names version 0.1.** It is written into `internal/geocode/geocode.go` and does not follow `package.json`. See [Releases and versioning](releases-and-versioning.md).
 
 - **There are no git tags yet.** Releases are recorded in the changelog and in `package.json`, but no `vX.Y.Z` tag exists in the repository. See [Cutting a release](releases-and-versioning.md#cutting-a-release).
 

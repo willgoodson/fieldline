@@ -18,6 +18,7 @@ import (
 
 	"github.com/willgoodson/fieldline/internal/app"
 	"github.com/willgoodson/fieldline/internal/httpx"
+	"github.com/willgoodson/fieldline/internal/version"
 )
 
 // Suggestion is one address the user can pick.
@@ -313,7 +314,7 @@ func getJSON(ctx context.Context, lim *limiter, u string, into any) error {
 	if err != nil {
 		return err
 	}
-	req.Header.Set("User-Agent", "Fieldline/0.1 (self-hosted field job management)")
+	req.Header.Set("User-Agent", "Fieldline/"+version.Version+" (self-hosted field job management)")
 	res, err := client.Do(req)
 	if err != nil {
 		return err

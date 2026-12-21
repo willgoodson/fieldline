@@ -48,7 +48,7 @@ These settings are saved in the database on the first start, and they choose the
 | `FTP_PORT` | `21` | FTP port. |
 | `FTP_USER` | `anonymous` | FTP user name. |
 | `FTP_PASSWORD` | empty | FTP password. Stored encrypted once saved. |
-| `FTP_DIR` | `/` | Folder on the FTP server. The example file shows `/fieldline` as one choice. |
+| `FTP_DIR` | `/` | Folder on the FTP server, for example `/fieldline`. |
 | `FTP_TLS` | `none` | `none` (plain FTP), `explicit` (FTPS, AUTH TLS) or `implicit` (FTPS on a TLS port). |
 | `FTP_TLS_SKIP_VERIFY` | `false` | Set to `true` to accept a self-signed FTPS certificate. |
 

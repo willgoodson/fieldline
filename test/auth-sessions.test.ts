@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { caller, setupTestEnv, type Caller, type TestEnv } from './helpers.js';
 // Code attempts per IP address per 15 minutes (internal/auth CodeGrantLimit).
 const CODE_GRANT_LIMIT = 30;
+const CLIENT_FAILURE_LIMIT = 30;
 
 const CODE_GRANT = 'urn:fieldline:sign-in-code';
 
@@ -288,5 +289,19 @@ describe('rate limiting', () => {
       status = (await token({ grant_type: CODE_GRANT, code: 'ZZZZ-ZZZZ' })).statusCode;
     }
     expect(status).toBe(429);
+  });
+
+  it('counts only failed client credentials, then refuses the address', async () => {
+    const svc = (await admin.req('POST', '/clients', { name: 'limit-check', role: 'service', scopes: ['jobs:read'] })).json();
+    const good = () => token({ grant_type: 'client_credentials', client_id: svc.client.id, client_secret: svc.secret });
+    const bad = () => token({ grant_type: 'client_credentials', client_id: svc.client.id, client_secret: 'wrong' });
+    // Successes never count: well past the failure limit, a working integration keeps getting tokens.
+    for (let i = 0; i < CLIENT_FAILURE_LIMIT + 5; i++) expect((await good()).statusCode).toBe(200);
+    for (let i = 0; i < CLIENT_FAILURE_LIMIT; i++) expect((await bad()).statusCode).toBe(401);
+    const blocked = await bad();
+    expect(blocked.statusCode).toBe(429);
+    expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
+    // Once the address is over the limit, correct credentials from it wait too.
+    expect((await good()).statusCode).toBe(429);
   });
 });

@@ -108,7 +108,7 @@ What the code expects from the proxy:
 
 - **`FIELDLINE_PUBLIC_URL`** should be the public `https://` address. It makes upload and download links absolute, and it is the base for job links in webhook payloads.
 - **`X-Forwarded-Proto` and `X-Forwarded-Host`.** Calendar feed links use these when `FIELDLINE_PUBLIC_URL` is empty. Pass them through.
-- **Client address.** The server does not read `X-Forwarded-For`. Sign-in limits are counted per the address the connection came from, which behind a proxy is the proxy itself. All users behind one proxy then share one limit: 30 password or sign-in code attempts and 300 refreshes per 15 minutes. See [Security](security.md#rate-limits-on-sign-in) and [Troubleshooting](troubleshooting.md#sign-in).
+- **Client address.** Set `FIELDLINE_TRUSTED_PROXIES` to the proxy's address (for example `127.0.0.1`) and have the proxy set `X-Forwarded-For` (`proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` in nginx). Sign-in limits then count each user's own address. Without it they count the proxy's address, and all users share one limit: 30 password or sign-in code attempts and 300 refreshes per 15 minutes. See [Security](security.md#rate-limits-on-sign-in) and [Troubleshooting](troubleshooting.md#sign-in).
 - **Body size.** For local disk and FTP storage, uploads pass through the server, so the proxy's request-body limit must allow the largest accepted file. The largest type is 60 MB (TIFF). Photos and documents up to that size need a limit of at least 64 MB.
 - **Timeouts.** Allow long enough upload times for large files on slow mobile links.
 
@@ -125,6 +125,7 @@ server {
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     }
 }
 ```

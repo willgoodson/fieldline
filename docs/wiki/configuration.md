@@ -65,6 +65,7 @@ These apply to webhook and action target URLs, the URLs that inbound integration
 | Variable | Default | What it does |
 |---|---|---|
 | `FIELDLINE_OUTBOUND_PRIVATE` | `allow` | `allow` lets outbound connections reach loopback and private networks. `block` refuses `127.0.0.0/8`, `::1`, `10/8`, `172.16/12`, `192.168/16` and `fc00::/7`. Link-local and cloud metadata addresses are refused in both modes. Any other value is refused at start. |
+| `FIELDLINE_TRUSTED_PROXIES` | empty | Reverse proxies whose `X-Forwarded-For` header is believed for sign-in rate limits: comma-separated IP addresses and CIDR ranges, such as `127.0.0.1` or `10.0.0.0/8`. Empty: the header is ignored and the connection's address is used. See [Security](security.md#rate-limits-on-sign-in). |
 | `FIELDLINE_OUTBOUND_ALLOW` | empty | With `block`: a comma-separated list of IP addresses, CIDR ranges and host names that stay reachable, such as `10.20.0.0/16,mail.corp.example,*.erp.corp.example`. It never opens the always-refused ranges. Ignored when `FIELDLINE_OUTBOUND_PRIVATE` is `allow`. |
 
 ## Older names

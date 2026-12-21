@@ -42,6 +42,9 @@ const (
 	CodeGrantLimit = 30
 	// RefreshGrantLimit is refreshes per IP address per 15 minutes.
 	RefreshGrantLimit = 300
+	// ClientCredentialsFailureLimit is failed client_credentials attempts per IP address per 15 minutes. Once it is
+	// reached, every client_credentials attempt from that address is refused until the window ends.
+	ClientCredentialsFailureLimit = 30
 )
 
 var codeStrip = regexp.MustCompile(`[\s-]`)
@@ -523,6 +526,18 @@ type window struct {
 // NewRateLimiter allows limit hits per key per window.
 func NewRateLimiter(limit int, w time.Duration) *RateLimiter {
 	return &RateLimiter{limit: limit, window: w, hits: map[string]*window{}}
+}
+
+// Wait returns 0 when key is under its limit, else the seconds until the window ends. It does not count a hit.
+func (l *RateLimiter) Wait(key string) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	h := l.hits[key]
+	now := time.Now()
+	if h == nil || now.Sub(h.start) >= l.window || h.count < l.limit {
+		return 0
+	}
+	return int(math.Ceil(float64(h.start.Add(l.window).Sub(now)) / float64(time.Second)))
 }
 
 // Hit returns 0 when allowed, else the seconds until the key may try again.

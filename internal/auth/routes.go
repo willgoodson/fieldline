@@ -3,7 +3,6 @@ package auth
 import (
 	"context"
 	"encoding/base64"
-	"net"
 	"net/http"
 	"net/url"
 	"slices"
@@ -27,6 +26,7 @@ type Service struct {
 	codeLimit     *RateLimiter
 	passwordLimit *RateLimiter
 	refreshLimit  *RateLimiter
+	clientLimit   *RateLimiter // failed client_credentials attempts
 }
 
 // NewService makes the auth service.
@@ -38,6 +38,7 @@ func NewService(a *app.App) *Service {
 		codeLimit:     NewRateLimiter(CodeGrantLimit, 15*time.Minute),
 		passwordLimit: NewRateLimiter(PasswordGrantLimit, 15*time.Minute),
 		refreshLimit:  NewRateLimiter(RefreshGrantLimit, 15*time.Minute),
+		clientLimit:   NewRateLimiter(ClientCredentialsFailureLimit, 15*time.Minute),
 	}
 }
 
@@ -151,13 +152,8 @@ func limited(w http.ResponseWriter, wait int) error {
 		"error_description": "Too many sign-in attempts. Try again in " + itoa(minutes) + " minutes."})
 }
 
-func clientIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
-}
+// clientIP is the address rate limits count against (see httpx.ClientIP and FIELDLINE_TRUSTED_PROXIES).
+func (s *Service) clientIP(r *http.Request) string { return httpx.ClientIP(r, s.cfg.TrustedProxies) }
 
 func filterScopes(have, want []string) []string {
 	out := []string{}
@@ -187,7 +183,7 @@ func (s *Service) token(w http.ResponseWriter, r *http.Request) error {
 
 	switch body.GrantType {
 	case "refresh_token":
-		if wait := s.refreshLimit.Hit(clientIP(r)); wait > 0 {
+		if wait := s.refreshLimit.Hit(s.clientIP(r)); wait > 0 {
 			return limited(w, wait)
 		}
 		if body.RefreshToken == "" {
@@ -219,7 +215,7 @@ func (s *Service) token(w http.ResponseWriter, r *http.Request) error {
 		return s.tokenResponse(w, p.ClientID, scopes, issued)
 
 	case PasswordGrant:
-		if wait := s.passwordLimit.Hit(clientIP(r)); wait > 0 {
+		if wait := s.passwordLimit.Hit(s.clientIP(r)); wait > 0 {
 			return limited(w, wait)
 		}
 		if body.Username == "" || body.Password == "" {
@@ -240,7 +236,7 @@ func (s *Service) token(w http.ResponseWriter, r *http.Request) error {
 		return s.tokenResponse(w, p.ClientID, p.Scopes, refresh)
 
 	case SignInCodeGrant, legacySignInCodeGrant:
-		if wait := s.codeLimit.Hit(clientIP(r)); wait > 0 {
+		if wait := s.codeLimit.Hit(s.clientIP(r)); wait > 0 {
 			return limited(w, wait)
 		}
 		if body.Code == "" {
@@ -272,7 +268,12 @@ func (s *Service) token(w http.ResponseWriter, r *http.Request) error {
 		return s.tokenResponse(w, p.ClientID, p.Scopes, refresh)
 	}
 
-	// client_credentials
+	// client_credentials. Only failures count against the address, so busy integrations are never slowed down,
+	// but guessing secrets is.
+	ip := s.clientIP(r)
+	if wait := s.clientLimit.Wait(ip); wait > 0 {
+		return limited(w, wait)
+	}
 	var id, secret string
 	if body.ClientID != nil {
 		id = *body.ClientID
@@ -299,6 +300,7 @@ func (s *Service) token(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	if p == nil {
+		s.clientLimit.Hit(ip)
 		w.Header().Set("www-authenticate", `Basic realm="fieldline"`)
 		return httpx.JSON(w, 401, map[string]string{"error": "invalid_client"})
 	}

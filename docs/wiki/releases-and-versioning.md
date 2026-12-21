@@ -10,12 +10,13 @@ Fieldline uses [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`.
 - **MINOR** for new features. While the major version is `0`, the public API and the settings may still change in a minor release. Say so in the changelog.
 - **MAJOR** for an incompatible change once Fieldline reaches `1.0.0`.
 
-The current version is **0.2.0**. Two files hold it and must match:
+The current version is **0.2.0**. Three files hold it and must match:
 
 - `package.json` (`"version"`)
 - `frontend/package.json` (`"version"`)
+- `internal/version/version.go` (`Version`), which the server uses, for example in the geocoder's User-Agent
 
-The server does not read these files at run time. Its outgoing geocoder identifies itself with a version string written into code (`Fieldline/0.1` in `internal/geocode/geocode.go`). It does not match 0.2.0, so align it when you release if you want it to match.
+`go test ./internal/version` fails if the three differ, so CI catches a missed bump.
 
 There are no git tags in the repository yet. See [Cutting a release](#cutting-a-release) for the tag format.
 
@@ -41,7 +42,7 @@ Add entries to `[Unreleased]` as you merge changes. Do not leave the release not
 Work from an up-to-date `main` where CI is green.
 
 1. **Check.** Run the checks in [Development](development.md#checks-before-a-change). `npm run fe:types` must leave no diff in `frontend/src/shared/api-types.ts`.
-2. **Bump the version** in `package.json` and `frontend/package.json`. Both must say the same version. `npm version X.Y.Z --no-git-tag-version` in each folder changes the version and the lock file together. Align the geocoder's user-agent string as well (see above).
+2. **Bump the version** in `package.json` and `frontend/package.json`. Also set `Version` in `internal/version/version.go`; all three must say the same version. `npm version X.Y.Z --no-git-tag-version` in each folder changes the version and the lock file together.
 3. **Move the notes.** In `CHANGELOG.md`, leave `## [Unreleased]` empty at the top and put its entries under `## [X.Y.Z] – YYYY-MM-DD`. Use the release date.
 4. **Read the upgrade notes.** Update `docs/upgrading.md` for anything that changes an existing install, and check that every migration since the last release is listed.
 5. **Merge to `main`.** Open a pull request with the version bump, the notes and the upgrade notes, and wait for CI to pass.
